@@ -723,7 +723,7 @@
             @endif
 
         {{-- ═══ Deploy ═══ --}}
-        {{-- ═══ Page cache: nginx answers with the page PHP made (Cipi 5.17.0) ═══ --}}
+        {{-- ═══ Cache: nginx answers with the page PHP made; WordPress's object cache, a Laravel app's Valkey ═══ --}}
         @elseif($activeTab === 'cache')
             @php
                 $pc = $pageCache ?? [];
@@ -763,6 +763,15 @@
                 $pcHasExclude = $pageCacheLoaded && array_key_exists('exclude', $pc) && ($pc['supported'] ?? true);
                 $pcExclude = \CipiGui\Support\PageCache::excludes($pageCache);
                 $pcExcludeHint = implode("\n", ['/cart*', '/checkout*', '/my-account*', '/feed']);
+                // Where the pages are kept: shown when the server says it.
+                $pcHasStorage = $pageCacheLoaded && $this->pageCacheHasStorage();
+                $pcInMemory = (bool) ($pc['in_memory'] ?? false);
+                $pcMem = is_array($pc['memory'] ?? null) ? $pc['memory'] : [];
+                $pcTmpfs = \CipiGui\Support\PageCache::tmpfsMb($cacheSize);
+                $pcRamMb = (int) ($pcMem['ram_mb'] ?? 0);
+                $pcLimitMb = (int) ($pcMem['limit_mb'] ?? 0);
+                $pcOthersMb = (int) ($pcMem['others_mb'] ?? 0);
+                $pcMemoryFits = $pcLimitMb === 0 || $pcOthersMb + $pcTmpfs <= $pcLimitMb;
             @endphp
             <div class="grid grid-cols-1 lg:grid-cols-5 gap-4" data-page-cache>
                 <div class="lg:col-span-3 space-y-4">
@@ -786,18 +795,21 @@
                             @if($pcOn)
                                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
                                     <div class="card p-4 bg-raised"><p class="stat-label">Pages kept now</p><p class="stat-value-sm tabular-nums mt-1" data-page-cache-files>{{ number_format((int) ($pc['files'] ?? 0)) }}</p></div>
-                                    <div class="card p-4 bg-raised"><p class="stat-label">On disk</p><p class="stat-value-sm tabular-nums mt-1">{{ \CipiGui\Support\PageCache::bytes((int) ($pc['bytes'] ?? 0)) }} <span class="stat-meta">of {{ \CipiGui\Support\PageCache::sizeLabel((string) ($pc['size'] ?? '')) }}</span></p></div>
+                                    <div class="card p-4 bg-raised"><p class="stat-label" data-page-cache-where>{{ $pcInMemory ? 'In memory' : 'On disk' }}</p><p class="stat-value-sm tabular-nums mt-1">{{ \CipiGui\Support\PageCache::bytes((int) ($pc['bytes'] ?? 0)) }} <span class="stat-meta">of {{ \CipiGui\Support\PageCache::sizeLabel((string) ($pc['size'] ?? '')) }}</span></p></div>
                                     <div class="card p-4 bg-raised"><p class="stat-label">Kept for</p><p class="stat-value-sm mt-1">{{ \CipiGui\Support\PageCache::ttlLabel((string) ($pc['ttl'] ?? '')) }}</p></div>
                                 </div>
                                 @if(! $pcLive)
                                     <x-cipi::alert type="warn" class="mb-4">The cache is saved but not in the app's vhost right now — a suspended app answers with its maintenance page. It is back when the app is.</x-cipi::alert>
+                                @endif
+                                @if($pcHasStorage && ($pc['storage'] ?? 'disk') === 'memory' && ! $pcInMemory)
+                                    <x-cipi::alert type="warn" class="mb-4" data-page-cache-memory-missing>Memory was asked for and is not mounted: the pages are kept on disk meanwhile. On the server: <code>sudo cipi cache {{ $app['app'] }} storage</code>.</x-cipi::alert>
                                 @endif
                             @else
                                 <p class="text-sm text-muted mb-4">Off: every request runs PHP. Turn it on for a WordPress site, a blog, a catalogue, a landing page — any app whose pages are the same for everyone who is not signed in.</p>
                             @endif
 
                             @if($can['edit'] ?? false)
-                                <form wire:submit="savePageCache" class="space-y-4">
+                                <form wire:submit="savePageCache" class="space-y-4" data-page-cache-settings>
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div>
                                             <label for="cache-ttl">Keep a page for</label>
@@ -823,9 +835,31 @@
                                                 @endforeach
                                             </select>
                                             @error('cacheSize') <p class="field-error">{{ $message }}</p> @enderror
-                                            <p class="field-hint">Of the server's disk. Past it nginx drops the pages asked for least.</p>
+                                            <p class="field-hint">{{ $pcHasStorage && $cacheStorage === 'memory' ? 'Of its memory.' : 'Of the server\'s disk.' }} Past it nginx drops the pages asked for least.</p>
                                         </div>
                                     </div>
+                                    @if($pcHasStorage)
+                                        <div data-page-cache-storage>
+                                            <label for="cache-storage">Keep the pages</label>
+                                            <select id="cache-storage" wire:model.live="cacheStorage">
+                                                @foreach(\CipiGui\Support\PageCache::STORAGES as $value => $label)
+                                                    <option value="{{ $value }}">{{ $label }}</option>
+                                                @endforeach
+                                            </select>
+                                            @error('cacheStorage') <p class="field-error">{{ $message }}</p> @enderror
+                                            @if($cacheStorage === 'memory')
+                                                <p class="field-hint">A tmpfs of its own on the same folder: {{ number_format($pcTmpfs) }} MB of RAM at most (the size and room for what nginx writes before it deletes the oldest pages){{ $pcRamMb > 0 ? ', of the server\'s '.number_format($pcRamMb).' MB' : '' }}. Every cache in memory may take {{ number_format($pcLimitMb) }} MB together, and the other caches take {{ number_format($pcOthersMb) }} MB. Empty after a reboot.</p>
+                                                @unless($pcMemoryFits)
+                                                    <p class="field-error" data-page-cache-memory-over>More than this server gives caches in memory: a smaller size, or on disk.</p>
+                                                @endunless
+                                                @if($pcRamMb > 0 && $pcRamMb < 2048)
+                                                    <p class="field-hint text-warn">This server has {{ number_format($pcRamMb) }} MB of RAM: what the cache keeps in memory is taken from PHP and the database.</p>
+                                                @endif
+                                            @else
+                                                <p class="field-hint">The default. The kernel keeps the pages read most in RAM already: memory gains on a slow or shared disk, where every new page is a write next to the database's.</p>
+                                            @endif
+                                        </div>
+                                    @endif
                                     <label class="check"><input type="checkbox" wire:model="cacheClearOnDeploy"> Empty it after every deploy and rollback</label>
                                     @if($pageCacheRefused)
                                         <x-cipi::alert type="danger" title="Refused — nothing changed on the server" data-page-cache-refused>
@@ -850,6 +884,159 @@
                             @endif
                         @endif
                     </div>
+
+                    @if($kind === 'custom')
+                        @php
+                            $oc = $objectCache ?? [];
+                            $ocState = \CipiGui\Support\ObjectCache::state($objectCacheLoaded ? $objectCache : null);
+                            [$ocBadge, $ocBadgeLabel] = \CipiGui\Support\ObjectCache::badge($ocState);
+                            $ocOn = (bool) ($oc['enabled'] ?? false);
+                            $ocRam = is_array($oc['ram'] ?? null) ? $oc['ram'] : [];
+                            $ocMayFlush = ($can['deploy'] ?? false) || ($can['edit'] ?? false);
+                            $ocChoices = \CipiGui\Support\ObjectCache::MEMORY_CHOICES;
+                            $ocConflict = is_string($oc['config']['conflict'] ?? null) ? $oc['config']['conflict'] : null;
+                        @endphp
+                        <div class="card" data-object-cache>
+                            <div class="card-header">
+                                <div>
+                                    <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="database" /> Object cache · WordPress</h2>
+                                    <p class="card-subtitle">For what the page cache never answers — wp-admin, signed-in visitors, carts and checkouts: WordPress keeps in memory what it would ask the database again at every request.</p>
+                                </div>
+                                @if($objectCacheLoaded)
+                                    <span class="badge {{ $ocBadge }}" data-object-cache-state>{{ $ocBadgeLabel }}</span>
+                                @endif
+                            </div>
+                            @if($objectCacheUnavailable)
+                                <p class="text-muted" data-object-cache-unavailable>{{ $objectCacheUnavailable }}</p>
+                            @elseif(! $objectCacheLoaded)
+                                <div class="skeleton h-16 w-full"></div>
+                            @elseif($ocState === 'not-wordpress' || $ocState === 'unsupported')
+                                <p class="text-sm text-muted" data-object-cache-no-wordpress>No WordPress in this app: Cipi looks for a <code>wp-config.php</code> that loads <code>wp-settings.php</code> in the folder the app is served from, or the one above it.</p>
+                            @else
+                                @if($ocOn)
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                                        <div class="card p-4 bg-raised"><p class="stat-label">Keys</p><p class="stat-value-sm tabular-nums mt-1" data-object-cache-keys>{{ number_format((int) ($oc['keys'] ?? 0)) }}</p></div>
+                                        <div class="card p-4 bg-raised"><p class="stat-label">Memory used</p><p class="stat-value-sm tabular-nums mt-1">{{ $oc['used_memory'] ?? '—' }} <span class="stat-meta">of {{ \CipiGui\Support\ObjectCache::memoryLabel((string) ($oc['memory'] ?? '64mb')) }}</span></p></div>
+                                        <div class="card p-4 bg-raised"><p class="stat-label">Reads found</p><p class="stat-value-sm tabular-nums mt-1" data-object-cache-hit-ratio>{{ \CipiGui\Support\ObjectCache::hitRatio($oc['hit_ratio'] ?? null) }}</p></div>
+                                    </div>
+                                @else
+                                    <p class="text-sm text-muted mb-4">Off: every request that the page cache does not answer asks the database for options, posts, terms and transients again. On, the app gets a Valkey of its own and Cipi writes its address in <code>wp-config.php</code>.</p>
+                                @endif
+                                @switch($ocState)
+                                    @case('plugin')
+                                        <x-cipi::alert type="info" class="mb-4" title="One step in WordPress" data-object-cache-next-step>
+                                            <ol class="space-y-1" style="list-style:decimal;padding-left:1.1rem;">
+                                                <li>Plugins → Add New → search <strong>Redis Object Cache</strong> → Install, then Activate.</li>
+                                                <li>Settings → Redis → <strong>Enable Object Cache</strong>.</li>
+                                            </ol>
+                                            <p class="mt-2">The plugin reads the <code>WP_REDIS_*</code> lines Cipi wrote: nothing to fill in. <a href="{{ \CipiGui\Support\ObjectCache::PLUGIN_URL }}" target="_blank" rel="noopener" class="text-link">wordpress.org/plugins/redis-cache <x-cipi::icon name="external" /></a></p>
+                                        </x-cipi::alert>
+                                        @break
+                                    @case('other-dropin')
+                                        <x-cipi::alert type="warn" class="mb-4">Another plugin's object cache is in <code>wp-content/object-cache.php</code>, and it does not read the <code>WP_REDIS_*</code> lines: turn that object cache off in WordPress, and enable the one of Redis Object Cache.</x-cipi::alert>
+                                        @break
+                                    @case('config')
+                                        <x-cipi::alert type="danger" class="mb-4">Cipi's lines are not in <code>wp-config.php</code> any more: WordPress does not reach its Valkey. <em>Save</em> writes them again.</x-cipi::alert>
+                                        @break
+                                    @case('stopped')
+                                        <x-cipi::alert type="danger" class="mb-4">Its Valkey is not running. On the server: <code>sudo cipi valkey restart {{ $app['app'] }}</code>.</x-cipi::alert>
+                                        @break
+                                    @case('disabled')
+                                        <x-cipi::alert type="info" class="mb-4" data-object-cache-disabled>Off. The drop-in of Redis Object Cache is still in <code>wp-content</code>, so <code>wp-config.php</code> says <code>WP_REDIS_DISABLED</code> and WordPress does not look for a Valkey. In WordPress: Settings → Redis → <em>Disable Object Cache</em> — then <em>Remove Cipi's line</em>, here.</x-cipi::alert>
+                                        @break
+                                @endswitch
+                                @if($can['edit'] ?? false)
+                                    <form wire:submit="saveObjectCache" class="space-y-4">
+                                        <div class="sm:w-1/2">
+                                            <label for="object-cache-memory">Memory of its Valkey</label>
+                                            <select id="object-cache-memory" wire:model="objectCacheMemory">
+                                                @unless(array_key_exists($objectCacheMemory, $ocChoices))
+                                                    <option value="{{ $objectCacheMemory }}">{{ \CipiGui\Support\ObjectCache::memoryLabel($objectCacheMemory) }}</option>
+                                                @endunless
+                                                @foreach($ocChoices as $value => $label)
+                                                    <option value="{{ $value }}">{{ $label }}</option>
+                                                @endforeach
+                                            </select>
+                                            @error('objectCacheMemory') <p class="field-error">{{ $message }}</p> @enderror
+                                            <p class="field-hint">At the limit, the keys used least recently go first. Nothing is saved to disk: an object cache is rebuilt, never restored.@if(($ocRam['limit_mb'] ?? 0) > 0) Every cache in memory may take {{ number_format((int) $ocRam['limit_mb']) }} MB together on this server; the others take {{ number_format((int) ($ocRam['others_mb'] ?? 0)) }} MB.@endif</p>
+                                        </div>
+                                        @if($ocConflict)
+                                            <x-cipi::alert type="warn" data-object-cache-conflict><code>wp-config.php</code> defines <code>{{ $ocConflict }}</code> itself: it would win over Cipi's lines. Remove the <code>WP_REDIS_*</code> lines of your own first.</x-cipi::alert>
+                                        @endif
+                                        @if($objectCacheRefused)
+                                            <x-cipi::alert type="danger" title="Refused — nothing changed on the server" data-object-cache-refused>
+                                                <span class="font-mono text-xs break-words">{{ $objectCacheRefused }}</span>
+                                            </x-cipi::alert>
+                                        @endif
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <button type="submit" class="btn btn-primary btn-sm" wire:loading.attr="disabled" wire:target="saveObjectCache" data-object-cache-save>
+                                                <x-cipi::icon name="{{ $ocOn ? 'check' : 'bolt' }}" /> {{ $ocOn ? 'Save' : 'Turn the object cache on' }}
+                                            </button>
+                                            @if($ocOn)
+                                                <button type="button" wire:click="flushObjectCache" class="btn btn-secondary btn-sm" wire:loading.attr="disabled" wire:target="flushObjectCache" data-object-cache-flush><x-cipi::icon name="trash" /> Empty it now</button>
+                                                <button type="button" wire:click="disableObjectCache" data-confirm="Turn the object cache of {{ $app['app'] }} off? Its Valkey and what it holds go, and Cipi's lines leave wp-config.php." class="btn btn-ghost btn-sm danger" data-object-cache-off>Turn off</button>
+                                            @elseif($ocState === 'disabled')
+                                                <button type="button" wire:click="disableObjectCache" class="btn btn-ghost btn-sm" data-object-cache-cleanup>Remove Cipi's line</button>
+                                            @endif
+                                        </div>
+                                    </form>
+                                @else
+                                    @if($ocOn && $ocMayFlush)
+                                        <button type="button" wire:click="flushObjectCache" class="btn btn-secondary btn-sm" wire:loading.attr="disabled" wire:target="flushObjectCache" data-object-cache-flush><x-cipi::icon name="trash" /> Empty it now</button>
+                                    @endif
+                                    <p class="field-hint">Turning the object cache on or off needs the Edit ability on this app{{ $ocMayFlush ? '; emptying it comes with Deploy' : '' }}.</p>
+                                @endif
+                                <p class="field-hint mt-3">On the server: <code>sudo cipi cache {{ $app['app'] }} object</code>. No password goes through the panel: it is in <code>wp-config.php</code>, on the server.</p>
+                            @endif
+                        </div>
+                    @elseif($isLaravel)
+                        @php
+                            $vk = $appValkey ?? [];
+                            $vkUses = (string) ($vk['uses'] ?? '');
+                            $vkManage = $this->canManageValkey();
+                            $vkBadge = ['own' => ['badge-green', 'Its own'], 'shared' => ['badge-amber', 'Shared'], 'external' => ['badge-gray', 'Elsewhere'], 'none' => ['badge-gray', 'Not used']][$vkUses] ?? ['badge-gray', '—'];
+                        @endphp
+                        <div class="card" data-app-valkey>
+                            <div class="card-header">
+                                <div>
+                                    <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="database" /> Valkey</h2>
+                                    <p class="card-subtitle">The cache, the sessions and the queues of the app. On the server's shared instance every app holds the same password and can read and write the others' keys; with an instance of its own — its port, its password, its memory — it cannot.</p>
+                                </div>
+                                @if($appValkeyLoaded && $vkUses !== '')
+                                    <span class="badge {{ $vkBadge[0] }}" data-app-valkey-state>{{ $vkBadge[1] }}</span>
+                                @endif
+                            </div>
+                            @if($appValkeyUnavailable)
+                                <p class="text-muted" data-app-valkey-unavailable>{{ $appValkeyUnavailable }}</p>
+                            @elseif(! $appValkeyLoaded)
+                                <div class="skeleton h-12 w-full"></div>
+                            @elseif($vkUses === 'own')
+                                <dl class="kv mb-4">
+                                    <dt>Instance</dt><dd><span class="font-mono">127.0.0.1:{{ $vk['port'] ?? '—' }}</span> · {{ $vk['instance'] ?? '—' }}</dd>
+                                    <dt>Memory</dt><dd>{{ $vk['memory'] ?? '—' }}</dd>
+                                    <dt>Keys</dt><dd class="tabular-nums">{{ isset($vk['keys']) ? number_format((int) $vk['keys']) : '—' }}</dd>
+                                </dl>
+                                @if($vkManage)
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <button type="button" wire:click="restartAppValkey" data-confirm="Restart the Valkey of {{ $app['app'] }}? It saves on the way down and loads on the way up." class="btn btn-secondary btn-sm" data-app-valkey-restart><x-cipi::icon name="refresh" /> Restart</button>
+                                        <button type="button" wire:click="shareAppValkey" data-confirm="Move {{ $app['app'] }} back to the shared Valkey and remove its instance? Every other app on the shared instance can then read its cache, sessions and queues." class="btn btn-ghost btn-sm danger" data-app-valkey-share>Share again</button>
+                                    </div>
+                                @endif
+                            @elseif($vkUses === 'shared')
+                                <p class="text-sm text-soft mb-4">On the server's shared instance, with every other app that is there. An instance of its own: its keys are copied with the app in maintenance mode for the seconds it takes, and its workers restart.</p>
+                                @if($vkManage)
+                                    <button type="button" wire:click="isolateAppValkey" data-confirm="Give {{ $app['app'] }} its own Valkey instance? It goes into maintenance mode for the seconds its keys take to copy, and its workers restart." class="btn btn-primary btn-sm" data-app-valkey-isolate><x-cipi::icon name="shield" /> Give it a Valkey of its own</button>
+                                @else
+                                    <p class="field-hint">Giving it an instance of its own is for whoever manages the server.</p>
+                                @endif
+                            @elseif($vkUses === 'external')
+                                <p class="text-sm text-muted">Its <code>.env</code> points Redis at another host, another port or a <code>REDIS_URL</code>: Cipi leaves it as it is.</p>
+                            @else
+                                <p class="text-sm text-muted">Its <code>.env</code> does not use Valkey.</p>
+                            @endif
+                            <p class="field-hint mt-3">On the server: <code>sudo cipi valkey isolate {{ $app['app'] }}</code> — every app at once: the server's Services tab.</p>
+                        </div>
+                    @endif
 
                     @if($pcHasExclude)
                         <div class="card" data-page-cache-exclude>
@@ -936,7 +1123,7 @@
                                     <span class="text-warn">Not emptied</span> — "Empty it after every deploy" is off for this app: the old pages stay until they expire.
                                 @endif
                             </dd>
-                            <dt>From this page</dt><dd><em>Empty the cache now</em>, above — or <code>sudo cipi cache {{ $app['app'] }} clear</code> on the server.</dd>
+                            <dt>From this page</dt><dd><em>Empty the cache now</em>, above — or <code>sudo cipi cache {{ $app['app'] }} clear</code> on the server. It is immediate however many pages there are: the old ones are deleted afterwards, at the lowest priority.</dd>
                             <dt>Anything else</dt><dd>One command, as the app's own user (no password asked, and it can empty this app's cache only) — every page, or the ones named:</dd>
                         </dl>
                         <x-cipi::secret label="Command" :value="$pcClear" />
@@ -982,7 +1169,7 @@
                             <li>Signed-in visitors and carts: WordPress and WooCommerce cookies, PHP and Laravel sessions.</li>
                             <li>Anything but GET and HEAD — a form, a checkout, an API write.</li>
                             <li><code>/wp-admin</code>, <code>wp-login.php</code>, <code>/wp-json</code>, <code>xmlrpc.php</code>, and a request with an <code>Authorization</code> header.</li>
-                            <li>A URL with a query string — searches, filters, previews — unless it only carries tracking parameters (<code>utm_*</code>, <code>fbclid</code>, <code>gclid</code>).</li>
+                            <li>A URL with a query string — searches, filters, previews — unless it only carries tracking parameters (<code>utm_*</code>, <code>fbclid</code>, <code>gclid</code>, <code>msclkid</code>…): the links of a campaign are cached as one page, apart from the page without them.</li>
                             <li>Whatever the app marks <code>private</code> or <code>no-cache</code>, or answers with a cookie.</li>
                             @if($pcHasExclude)
                                 <li>The paths this app adds itself, in <em>Paths that are never cached</em> — {{ count($pcExclude) === 0 ? 'none for now' : count($pcExclude).' now' }}.</li>

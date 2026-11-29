@@ -5,6 +5,7 @@ namespace CipiGui\Support;
 /**
  * The nginx page cache of an app (`cipi cache`, Cipi 5.17.0): the values its
  * form takes, checked as the server checks them, and how its numbers read.
+ * From Cipi 5.20.0 it is kept on disk or in memory (a tmpfs of its own).
  *
  * The page cache is not OPcache. OPcache is on already on every Cipi server
  * and keeps PHP's compiled code in memory — PHP still runs at every request.
@@ -115,6 +116,32 @@ final class PageCache
     }
 
     /** "256m" → "256 MB", "2g" → "2 GB". */
+    /** Where the pages are kept (Cipi 5.20.0): the disk, or a tmpfs of the app's own. */
+    public const STORAGES = ['disk' => 'On disk', 'memory' => 'In memory'];
+
+    /** Megabytes of a size as the page cache writes it ("256m", "2g"); 0 when it is not one. */
+    public static function sizeMb(string $size): int
+    {
+        return preg_match('/^([1-9][0-9]{0,5})(m|g)$/', $size, $m) === 1 ? (int) $m[1] * ($m[2] === 'g' ? 1024 : 1) : 0;
+    }
+
+    /**
+     * The tmpfs a cache of this size gets in memory, as the server counts it:
+     * the size and a quarter more, 32 MB at least — room for what nginx writes
+     * before its cache manager deletes the oldest pages.
+     */
+    public static function tmpfsMb(string $size): int
+    {
+        $mb = self::sizeMb($size);
+
+        return $mb === 0 ? 0 : $mb + max(intdiv($mb, 4), 32);
+    }
+
+    public static function storageValid(string $storage): bool
+    {
+        return array_key_exists($storage, self::STORAGES);
+    }
+
     public static function sizeLabel(string $size): string
     {
         return preg_match('/^([1-9][0-9]{0,5})(m|g)$/', $size, $m) === 1 ? $m[1].' '.($m[2] === 'g' ? 'GB' : 'MB') : $size;

@@ -25,6 +25,8 @@ error_reporting(E_ALL);
 const API_VERSION = '1.36.0';
 const JOB_PENDING_SECONDS = 0.6;
 const JOB_RUNNING_SECONDS = 2.4;
+/** The RAM of a demo server, for the share every cache in memory may take (a quarter). */
+const DEMO_RAM_MB = 4096;
 
 $statePath = getenv('CIPI_DEMO_STATE') ?: dirname(__DIR__).'/storage/state.json';
 
@@ -632,13 +634,27 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
 
         // The nginx page cache of an app (cipi/api 1.47, Cipi 5.17.0).
         case $sub === '/cache' && $method === 'GET':
-            return [200, ['data' => pageCacheView($name, $info)]];
+            return [200, ['data' => pageCacheView($name, $info, $s)]];
         case $sub === '/cache' && $method === 'PUT':
             if ($isNode) {
                 throw new DemoHttpError(422, "'{$name}' is a Node app: its pages come from its own server, and the page cache is written for PHP apps");
             }
-            $cache = ($info['page_cache'] ?? []) + ['enabled' => false, 'ttl' => '10m', 'size' => '256m', 'clear_on_deploy' => true, 'files' => 0];
+            $cache = ($info['page_cache'] ?? []) + ['enabled' => false, 'ttl' => '10m', 'size' => '256m', 'clear_on_deploy' => true, 'files' => 0, 'storage' => 'disk'];
             if (! empty($body['enabled'])) {
+                if (isset($body['storage']) && $body['storage'] !== '') {
+                    if (! in_array($body['storage'], ['disk', 'memory'], true)) {
+                        throw new DemoHttpError(422, 'storage: disk or memory');
+                    }
+                    if ($body['storage'] === 'memory' && demoMemoryCommitted($s, $name, 'page') + demoTmpfsMb((string) ($body['size'] ?? $cache['size'])) > DEMO_RAM_MB / 4) {
+                        throw new DemoHttpError(422, 'In memory, the caches of this server would take more than the 25% ('.(DEMO_RAM_MB / 4).' MB) of its '.DEMO_RAM_MB.' MB of RAM Cipi lets them have. Give it less or keep it on disk');
+                    }
+                    if ($body['storage'] !== $cache['storage']) {
+                        // A new place: what was cached stays behind.
+                        $cache['files'] = 0;
+                        $cache['since'] = time();
+                    }
+                    $cache['storage'] = (string) $body['storage'];
+                }
                 foreach (['ttl' => '/^[1-9][0-9]{0,6}(s|m|h|d)$/', 'size' => '/^[1-9][0-9]{0,5}(m|g)$/'] as $key => $pattern) {
                     if (isset($body[$key]) && $body[$key] !== '') {
                         if (preg_match($pattern, (string) $body[$key]) !== 1) {
@@ -660,15 +676,15 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
                 }
                 $cache['enabled'] = true;
             } else {
-                if (array_filter(array_intersect_key($body, array_flip(['ttl', 'size', 'clear_on_deploy', 'exclude'])), fn ($v) => $v !== null && $v !== '') !== []) {
-                    throw new DemoHttpError(422, 'ttl, size, clear_on_deploy and exclude apply when enabled is true (the list alone: PUT /apps/{name}/cache/exclude)');
+                if (array_filter(array_intersect_key($body, array_flip(['ttl', 'size', 'storage', 'clear_on_deploy', 'exclude'])), fn ($v) => $v !== null && $v !== '') !== []) {
+                    throw new DemoHttpError(422, 'ttl, size, storage, clear_on_deploy and exclude apply when enabled is true (the list alone: PUT /apps/{name}/cache/exclude)');
                 }
                 $cache['enabled'] = false;
                 $cache['files'] = 0;
             }
             $info['page_cache'] = $cache;
 
-            return [200, ['data' => pageCacheView($name, $info)]];
+            return [200, ['data' => pageCacheView($name, $info, $s)]];
         // The app's own paths that are never cached: the whole list, cache on or off.
         case $sub === '/cache/exclude' && $method === 'PUT':
             if ($isNode) {
@@ -679,15 +695,15 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
             }
             $info['page_cache'] = ['exclude' => pageCacheExclude($body['exclude'])] + ($info['page_cache'] ?? []);
 
-            return [200, ['data' => pageCacheView($name, $info)]];
+            return [200, ['data' => pageCacheView($name, $info, $s)]];
         case $sub === '/cache/clear' && $method === 'POST':
-            $cleared = (int) (pageCacheView($name, $info)['files'] ?? 0);
+            $cleared = (int) (pageCacheView($name, $info, $s)['files'] ?? 0);
             if (isset($info['page_cache'])) {
                 $info['page_cache']['files'] = 0;
                 $info['page_cache']['since'] = time();
             }
 
-            return [200, ['data' => pageCacheView($name, $info) + ['cleared' => $cleared]]];
+            return [200, ['data' => pageCacheView($name, $info, $s) + ['cleared' => $cleared]]];
         case $sub === '/cache/purge' && $method === 'POST':
             $paths = is_array($body['paths'] ?? null) ? array_values($body['paths']) : [];
             if ($paths === [] || count($paths) > 500) {
@@ -698,7 +714,7 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
                     throw new DemoHttpError(422, 'paths: a page is a path (/blog/post/), a prefix (/blog/*) or a URL on a domain of the app');
                 }
             }
-            $view = pageCacheView($name, $info);
+            $view = pageCacheView($name, $info, $s);
             $on = (bool) ($view['enabled'] ?? false);
             // About two files a page (http and https, a ?utm variant), never more than there are.
             $purged = $on ? min((int) ($view['files'] ?? 0), 2 * count($paths)) : 0;
@@ -707,6 +723,45 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
             }
 
             return [200, ['data' => ['app' => $name, 'enabled' => $on, 'purged' => $purged, 'targets' => $paths]]];
+
+        // The WordPress object cache of an app (cipi/api 1.50, Cipi 5.20.0). The demo's
+        // custom apps run WordPress; its drop-in is there once the cache has been on a while.
+        case $sub === '/cache/object' && $method === 'GET':
+            return [200, ['data' => objectCacheView($s, $name, $info)]];
+        case $sub === '/cache/object' && $method === 'PUT':
+            if (empty($info['custom']) || $isNode) {
+                throw new DemoHttpError(422, $isNode ? "'{$name}' is a Node app — the object cache is for WordPress" : "'{$name}' is a Laravel app: its cache, sessions and queues are on Valkey through its .env already — its own instance: sudo cipi valkey isolate {$name}");
+            }
+            $oc = ($info['object_cache'] ?? []) + ['enabled' => false, 'memory' => '64mb', 'since' => time()];
+            if (! empty($body['enabled'])) {
+                $memory = isset($body['memory']) && $body['memory'] !== '' ? strtolower((string) $body['memory']) : $oc['memory'];
+                if (preg_match('/^([1-9][0-9]{0,4})(mb|gb)$/', $memory, $mm) !== 1 || ((int) $mm[1] * ($mm[2] === 'gb' ? 1024 : 1)) < 16 || ((int) $mm[1] * ($mm[2] === 'gb' ? 1024 : 1)) > 8192) {
+                    throw new DemoHttpError(422, 'Invalid --memory — megabytes or gigabytes, 16mb to 8gb (64mb, 256mb, 1gb)');
+                }
+                if (demoMemoryCommitted($s, $name, 'object') + (int) $mm[1] * ($mm[2] === 'gb' ? 1024 : 1) > DEMO_RAM_MB / 4) {
+                    throw new DemoHttpError(422, 'In memory, the caches of this server would take more than the 25% ('.(DEMO_RAM_MB / 4).' MB) of its '.DEMO_RAM_MB.' MB of RAM Cipi lets them have. Give it less or keep it on disk');
+                }
+                if (! $oc['enabled']) {
+                    $oc['since'] = time();
+                }
+                $oc['enabled'] = true;
+                $oc['memory'] = $memory;
+            } else {
+                if (isset($body['memory']) && $body['memory'] !== '') {
+                    throw new DemoHttpError(422, 'memory applies when enabled is true');
+                }
+                $oc['enabled'] = false;
+            }
+            $info['object_cache'] = $oc;
+
+            return [200, ['data' => objectCacheView($s, $name, $info)]];
+        case $sub === '/cache/object/flush' && $method === 'POST':
+            $view = objectCacheView($s, $name, $info);
+            if (! empty($info['object_cache']['enabled'])) {
+                $info['object_cache']['since'] = time();
+            }
+
+            return [200, ['data' => objectCacheView($s, $name, $info) + ['flushed' => (int) ($view['keys'] ?? 0)]]];
 
         // The PHP of an Octane app (cipi/api 1.47, Cipi 5.17.0).
         case $sub === '/octane' && $method === 'GET':
@@ -2348,9 +2403,9 @@ function pageCacheExclude(array $paths): array
 }
 
 /** What `cipi cache <app> status --json` answers; the pages on disk grow with the minutes since the cache was emptied. */
-function pageCacheView(string $name, array $info): array
+function pageCacheView(string $name, array $info, array $s = []): array
 {
-    $cache = ($info['page_cache'] ?? []) + ['enabled' => false, 'ttl' => '10m', 'size' => '256m', 'clear_on_deploy' => true, 'exclude' => [], 'files' => 0, 'since' => time() - 5400];
+    $cache = ($info['page_cache'] ?? []) + ['enabled' => false, 'ttl' => '10m', 'size' => '256m', 'clear_on_deploy' => true, 'exclude' => [], 'files' => 0, 'since' => time() - 5400, 'storage' => 'disk'];
     $node = ! empty($info['node']);
     $files = $cache['enabled'] ? min(1800, (int) $cache['files'] + (int) ((time() - (int) $cache['since']) / 20)) : 0;
     $seconds = (int) $cache['ttl'] * ['s' => 1, 'm' => 60, 'h' => 3600, 'd' => 86400][substr((string) $cache['ttl'], -1)];
@@ -2360,8 +2415,66 @@ function pageCacheView(string $name, array $info): array
         'enabled' => (bool) $cache['enabled'], 'active' => $cache['enabled'] && empty($info['suspended']),
         'ttl' => $cache['ttl'], 'ttl_seconds' => $seconds, 'size' => $cache['size'], 'clear_on_deploy' => (bool) $cache['clear_on_deploy'],
         'exclude' => array_values((array) $cache['exclude']), 'exclude_max' => 50,
+        'storage' => (string) $cache['storage'], 'in_memory' => $cache['enabled'] && $cache['storage'] === 'memory',
+        'memory' => ['tmpfs_mb' => demoTmpfsMb((string) $cache['size']), 'ram_mb' => DEMO_RAM_MB, 'share_percent' => 25, 'limit_mb' => DEMO_RAM_MB / 4, 'others_mb' => demoMemoryCommitted($s, $name, 'page')],
         'files' => $files, 'bytes' => $files * 41800, 'path' => "/var/cache/nginx/cipi/{$name}",
         'suspended' => ! empty($info['suspended']), 'clear_command' => "sudo /usr/local/bin/cipi-cache-clear {$name}",
+    ];
+}
+
+/** The tmpfs a page cache of this size takes in memory: the size and a quarter more, 32 MB at least. */
+function demoTmpfsMb(string $size): int
+{
+    $mb = preg_match('/^([1-9][0-9]{0,5})(m|g)$/', $size, $m) === 1 ? (int) $m[1] * ($m[2] === 'g' ? 1024 : 1) : 0;
+
+    return $mb === 0 ? 0 : $mb + max(intdiv($mb, 4), 32);
+}
+
+/** MB the caches of the other apps keep in memory (and this app's of the other kind). */
+function demoMemoryCommitted(array $s, string $skip, string $kind): int
+{
+    $total = 0;
+    foreach ((array) ($s['apps'] ?? []) as $name => $a) {
+        $info = (array) ($a['info'] ?? []);
+        $pc = (array) ($info['page_cache'] ?? []);
+        $oc = (array) ($info['object_cache'] ?? []);
+        if (! empty($pc['enabled']) && ($pc['storage'] ?? 'disk') === 'memory' && ! ($name === $skip && $kind === 'page')) {
+            $total += demoTmpfsMb((string) ($pc['size'] ?? '256m'));
+        }
+        if (! empty($oc['enabled']) && ! ($name === $skip && $kind === 'object')) {
+            $total += (int) ($oc['memory'] ?? 64) * (str_ends_with((string) ($oc['memory'] ?? ''), 'gb') ? 1024 : 1);
+        }
+    }
+
+    return $total;
+}
+
+/** What `cipi cache <app> object status --json` answers: no password, ever. */
+function objectCacheView(array $s, string $name, array $info): array
+{
+    $custom = ! empty($info['custom']) && empty($info['node']);
+    $oc = ($info['object_cache'] ?? []) + ['enabled' => false, 'memory' => '64mb', 'since' => time()];
+    $on = $custom && ! empty($oc['enabled']);
+    $age = max(0, time() - (int) $oc['since']);
+    $keys = $on ? min(4800, 120 + intdiv($age, 3)) : null;
+    $hits = $on ? 40 * $age + 900 : null;
+    $misses = $on ? 3 * $age + 400 : null;
+    // The drop-in: WordPress has it once the cache has been on for a minute (someone pressed Enable).
+    $dropin = $on && $age > 60 ? 'redis-cache' : 'none';
+    $memMb = (int) $oc['memory'] * (str_ends_with((string) $oc['memory'], 'gb') ? 1024 : 1);
+
+    return [
+        'app' => $name, 'supported' => $custom, 'wordpress' => $custom, 'enabled' => $on,
+        'memory' => (string) $oc['memory'], 'memory_mb' => $memMb,
+        'ready' => $on && $dropin === 'redis-cache',
+        'config' => ['path' => $custom ? "/home/{$name}/htdocs/".(! empty($info['docroot']) ? trim((string) $info['docroot'], '/').'/' : '').'wp-config.php' : null, 'state' => $on ? 'on' : 'none', 'conflict' => null],
+        'dropin' => $dropin, 'plugin' => 'redis-cache',
+        'instance' => $on ? 'running' : null, 'port' => $on ? 6410 : null,
+        'used_memory' => $on ? sprintf('%.2fM', $keys * 0.0021) : null, 'used_bytes' => $on ? (int) ($keys * 2200) : null,
+        'keys' => $keys, 'hits' => $hits, 'misses' => $misses, 'evicted' => $on ? 0 : null,
+        'hit_ratio' => $on && ($hits + $misses) > 0 ? round($hits * 100 / ($hits + $misses), 1) : null,
+        'ram' => ['ram_mb' => DEMO_RAM_MB, 'share_percent' => 25, 'limit_mb' => DEMO_RAM_MB / 4, 'others_mb' => demoMemoryCommitted($s, $name, 'object')],
+        'flush_command' => "sudo cipi cache {$name} object flush",
     ];
 }
 

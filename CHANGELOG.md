@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.12.0] — 2026-11-29
+
+**The Cache tab of an app.** The page cache can keep its pages in memory, and next to it each app gets the cache that fits it: a **WordPress** its object cache on a Valkey of its own, a **Laravel** app its Valkey — shared or its own, turned on from its own page. For Cipi 5.20.0 and cipi/api 1.50; on a server without them, the tab is the page cache as before.
+
+### Added
+
+- **Page cache → Keep the pages: on disk or in memory.** In memory is a tmpfs of the app's own on the same folder: the card says the RAM it takes (its size and a quarter more), the server's RAM, what every cache in memory may take together (a quarter) and what the other caches take — and says before saving when it would be more than that. A server that refuses (its own count of the RAM) is shown in the card, nothing changed. Memory asked and not mounted is said, with the command to look at it. The *storage* field is sent only to a server whose page cache says where it keeps its pages.
+- **Object cache · WordPress** (custom apps): on with a memory of its own (32 MB to 1 GB, or any size the server takes), off, *Empty it now*; the keys, the memory used and the share of reads found. Where WordPress is: *One step in WordPress* (install Redis Object Cache, *Settings → Redis → Enable Object Cache*) until the drop-in is there, then *On — WordPress uses it*; another plugin's drop-in, Cipi's lines gone from wp-config.php, a Valkey that is not running, a `WP_REDIS_` constant of the site's own — each said, with what to do. Off while the drop-in is still in wp-content: *Remove Cipi's line* once it is gone. On, off and the memory need Edit on the app; emptying it, Deploy or Edit — like the page cache. No password goes through the panel.
+- **Valkey** (Laravel apps), on the app's page: own, shared, elsewhere or not used; *Give it a Valkey of its own* (asked first: maintenance mode for the seconds its keys take to copy, workers restarted — a job), *Restart*, *Share again*. For whoever manages the server, as on Server → Services.
+- `CipiApiClient`: `objectCache()`, `setObjectCache()`, `flushObjectCache()`. `Support\ObjectCache` (the memory as the server takes it, the state of the card); `PageCache::tmpfsMb()`, `STORAGES`. Demo API: storage on the page cache, the object cache of the WordPress of the demo (`blog`, on and in use). Screenshots: `app-object-cache`, `app-page-cache-memory`, `app-valkey` (one card each).
+
+### Changed
+
+- The app tab **Page cache** is **Cache**. *What is never cached* says the links of a campaign are one page; *When the content changes* says a clear is immediate.
+
 ## [4.11.1] — 2026-11-28
 
 **Environment → Edit as text is the file itself.** The text was the list of values written back as `KEY=value` lines: comments, blank lines and the spaces of the file were not there, a value that already had quotes got new ones around them, and blanks after a value ended up inside quotes. Now the text is the `.env` as the server has it, and **Save .env** writes exactly what is typed — nothing quoted, trimmed or moved. For Cipi 5.19.2 and cipi/api 1.49.1; on a server without them, *Edit as text* is the list as text, as before.

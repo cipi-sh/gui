@@ -597,7 +597,8 @@ namespace {
         'the Page cache tab has the app\'s own paths: one per line, saved on their own, kept while the cache is off — shown when the server gives them');
     $check(preg_match('/public function saveCacheExclude\(\): void\s*\{\s*if \(! \$this->allowed\(\'edit\'\)\)/', $ad) === 1 && str_contains($ad, 'PageCache::excludeError($paths)') && str_contains($ad, '$this->cacheExcludeRefused = self::plainCliText($e->getMessage());') && str_contains((string) file_get_contents($root.'/src/Services/CipiApiClient.php'), '"/apps/{$app}/cache/exclude"'),
         'saving the paths needs Edit, checks them first, and shows a refusal in the server\'s words');
-    $check(str_contains($ad, "\$tabs['cache'] = 'Page cache';") && str_contains($ad, "\$tabs['octane'] = 'Octane';") && str_contains($ad, "'cache' => \$this->loadPageCache(),") && str_contains($ad, "'octane' => \$this->loadOctane(),"), 'an app has a Page cache tab (not a Node app) and, on Octane, an Octane tab');
+    // 4.12.0: the tab is "Cache" — the page cache, and next to it WordPress's object cache or a Laravel app's Valkey.
+    $check(str_contains($ad, "\$tabs['cache'] = 'Cache';") && str_contains($ad, "\$tabs['octane'] = 'Octane';") && str_contains($ad, "'cache' => [\$this->loadPageCache(), \$this->loadCacheExtras()],") && str_contains($ad, "'octane' => \$this->loadOctane(),"), 'an app has a Cache tab (not a Node app) and, on Octane, an Octane tab');
     $check(str_contains($adv, 'OPcache is on already') && str_contains($adv, 'PHP still runs') && str_contains($adv, 'The page cache keeps the page itself.') && str_contains($adv, 'Not OPcache — the other cache'), 'the tab says what OPcache does and what the page cache adds');
     $check(str_contains($adv, 'WordPress, WooCommerce, blogs, catalogues, landing pages') && str_contains($adv, 'Traffic peaks') && str_contains($adv, 'What is never cached') && str_contains($adv, 'A Laravel app chooses its pages'), 'what one gets (WordPress and the like), what is never cached, and Laravel\'s own case');
     $check(str_contains($adv, 'Cipi empties the cache by itself after every successful deploy and rollback') && str_contains($adv, "after('deploy:symlink', function () {") && str_contains($adv, 'data-page-cache-wordpress') && str_contains($adv, '$pcRecipe') && str_contains($adv, 'data-page-cache-purge'),
@@ -900,7 +901,7 @@ namespace {
     $check(array_filter(array_unique($ic[1]), fn ($n) => ! str_contains($iconsSrc, "'{$n}' =>")) === [], 'every icon of the two tabs exists');
 
     echo "--- Backups set up and managed from the panel: on the server first, S3 buckets and SFTP servers on a par, the key, the retention\n";
-    $check(str_contains($theme, "VERSION = '4.11.1'") && str_contains($theme, "API = '1.49'") && str_contains($changelog, '## [4.11.0]') && str_contains($changelog, '## [4.11.1]'), 'version 4.11.1 for API 1.49');
+    $check(preg_match("/VERSION = '(\d+\.\d+\.\d+)'/", $theme, $tv411) === 1 && version_compare($tv411[1], '4.11.1', '>=') && preg_match("/API = '(\d+\.\d+)'/", $theme, $ta411) === 1 && version_compare($ta411[1], '1.49', '>=') && str_contains($changelog, '## [4.11.0]') && str_contains($changelog, '## [4.11.1]'), 'version 4.11.1 or later, for API 1.49 or later');
 
     echo "--- The .env as text: the file itself, saved as typed (4.11.1)\n";
     $check((bool) preg_match('/function openEnvText\(string \$mode\): void\s*\{\s*if \(! \$this->allowed\(\'env\'\)/', $ad) && str_contains($ad, '$data = $this->client()->showEnvRaw($this->appName);') && str_contains($ad, 'if (! $this->isUnsupported($e)) {'), 'Edit as text reads the file itself; a server without it: the list as text, as before');
@@ -950,6 +951,50 @@ namespace {
     $check(substr_count($s3v, '@if(') + substr_count($s3v, '@if (') === substr_count($s3v, '@endif') && substr_count($s3v, '<div') === substr_count($s3v, '</div>') && substr_count($bv, '@if(') + substr_count($bv, '@if (') === substr_count($bv, '@endif') && substr_count($bv, '<div') === substr_count($bv, '</div>'), 'server-backups and the S3 form: balanced');
     preg_match_all('/<x-cipi::icon name="([a-z-]+)"/', $s3v.$bv.$uv, $ic);
     $check(array_filter(array_unique($ic[1]), fn ($n) => ! str_contains($iconsSrc, "'{$n}' =>")) === [], 'every icon of the S3 form exists');
+
+    echo "--- 4.12.0: the page cache in memory, the WordPress object cache, a Laravel app's Valkey from its page\n";
+    require_once $root.'/src/Support/ObjectCache.php';
+    $OC = \CipiGui\Support\ObjectCache::class;
+    $ad = (string) file_get_contents($root.'/src/Livewire/AppDetail.php');
+    $adv = (string) file_get_contents($root.'/resources/views/livewire/app-detail.blade.php');
+    $api = (string) file_get_contents($root.'/src/Services/CipiApiClient.php');
+    $theme = (string) file_get_contents($root.'/src/Support/Theme.php');
+    $changelog = (string) file_get_contents($root.'/CHANGELOG.md');
+    $check(preg_match("/VERSION = '(\d+\.\d+\.\d+)'/", $theme, $tv412) === 1 && version_compare($tv412[1], '4.12.0', '>=') && preg_match("/API = '(\d+\.\d+)'/", $theme, $ta412) === 1 && version_compare($ta412[1], '1.50', '>=') && str_contains($changelog, '## [4.12.0]'), 'version 4.12.0 or later, for API 1.50 or later');
+    // where the pages are kept: the server's own numbers
+    $check($PC::tmpfsMb('256m') === 320 && $PC::tmpfsMb('64m') === 96 && $PC::tmpfsMb('1g') === 1280 && $PC::tmpfsMb('16m') === 48 && $PC::tmpfsMb('nope') === 0, 'the tmpfs of a cache in memory: its size and a quarter more, 32 MB at least — as the server counts it');
+    $check($PC::storageValid('disk') && $PC::storageValid('memory') && ! $PC::storageValid('ram') && ! $PC::storageValid(''), 'storage: disk or memory');
+    $check(str_contains($ad, 'if ($this->pageCacheHasStorage()) {') && str_contains($ad, "\$payload['storage'] = \$this->cacheStorage;") && str_contains($ad, "return is_array(\$this->pageCache) && array_key_exists('storage', \$this->pageCache);"), 'storage is sent only to a server that says where its pages are (an older one would not know the field)');
+    $check(str_contains($adv, 'data-page-cache-storage') && str_contains($adv, 'wire:model.live="cacheStorage"') && str_contains($adv, '@if($pcHasStorage)') && str_contains($adv, 'data-page-cache-memory-over') && str_contains($adv, 'data-page-cache-memory-missing') && str_contains($adv, "{{ \$pcInMemory ? 'In memory' : 'On disk' }}"),
+        'the Cache tab: on disk or in memory, the RAM it takes and what is left, memory asked and not mounted said');
+    // the object cache: the form's values are the server's rules
+    $check($OC::memoryNormalize('64m') === '64mb' && $OC::memoryNormalize('1G') === '1gb' && $OC::memoryNormalize('256MB') === '256mb' && $OC::memoryNormalize('15mb') === null && $OC::memoryNormalize('9gb') === null && $OC::memoryNormalize('64mb;x') === null && $OC::memoryNormalize('') === null, 'object cache memory: 16 MB to 8 GB, as Valkey writes it');
+    $check($OC::memoryLabel('64mb') === '64 MB' && $OC::memoryLabel('1gb') === '1 GB' && $OC::hitRatio(94.7) === '94.7%' && $OC::hitRatio(90) === '90%' && $OC::hitRatio(null) === '—', 'object cache: memory and reads found for people');
+    $base = ['supported' => true, 'wordpress' => true, 'enabled' => true, 'instance' => 'running', 'config' => ['state' => 'on'], 'dropin' => 'redis-cache'];
+    $check($OC::state($base) === 'ready' && $OC::state(['dropin' => 'none'] + $base) === 'plugin' && $OC::state(['dropin' => 'object-cache-pro'] + $base) === 'other-dropin' && $OC::state(['config' => ['state' => 'none']] + $base) === 'config'
+        && $OC::state(['instance' => 'stopped'] + $base) === 'stopped' && $OC::state(['enabled' => false, 'config' => ['state' => 'disabled']] + $base) === 'disabled' && $OC::state(['enabled' => false, 'config' => ['state' => 'none']] + $base) === 'off'
+        && $OC::state(['wordpress' => false] + $base) === 'not-wordpress' && $OC::state(['supported' => false] + $base) === 'unsupported' && $OC::state(null) === 'unsupported', 'object cache: ready, one step in WordPress, another drop-in, wp-config.php changed, stopped, off, off with the drop-in still there');
+    $check(str_contains($api, '"/apps/{$app}/cache/object"') && str_contains($api, '"/apps/{$app}/cache/object/flush"') && str_contains($api, 'public function setObjectCache(string $app, array $payload): array'), 'the client: the object cache, its change, its flush');
+    $check(preg_match('/public function saveObjectCache\(\): void\s*\{\s*if \(! \$this->allowed\(\'edit\'\)\)/', $ad) === 1 && preg_match('/public function disableObjectCache\(\): void\s*\{\s*if \(! \$this->allowed\(\'edit\'\)\)/', $ad) === 1
+        && preg_match('/public function flushObjectCache\(\): void\s*\{\s*if \(! \$this->allowed\(\(\$this->can\[\'deploy\'\] \?\? false\) \? \'deploy\' : \'edit\'\)\)/', $ad) === 1, 'object cache: on and off with Edit, emptied by whoever may empty the page cache');
+    $check(str_contains($ad, 'ObjectCache::memoryNormalize($this->objectCacheMemory)') && str_contains($ad, "\$this->objectCacheRefused = self::plainCliText(\$e->getMessage());"), 'object cache: the memory checked before it is sent; a refusal shown in its card, nothing changed');
+    $check(str_contains($adv, "@if(\$kind === 'custom')") && str_contains($adv, 'data-object-cache') && str_contains($adv, 'wire:submit="saveObjectCache"') && str_contains($adv, 'wire:click="flushObjectCache"') && str_contains($adv, 'wire:click="disableObjectCache"') && str_contains($adv, 'data-object-cache-next-step') && str_contains($adv, 'Settings → Redis → <strong>Enable Object Cache</strong>') && str_contains($adv, 'data-object-cache-conflict') && str_contains($adv, 'data-object-cache-cleanup'),
+        'a custom app: the object cache card — on, its memory, empty it, off; the one step left in WordPress; a WP_REDIS_ constant of its own; the line left while the drop-in is there');
+    $check(! str_contains($adv, 'WP_REDIS_PASSWORD') && ! preg_match('/\[\'password\'\]|\["password"\]/', $adv), 'no password in the card: it stays in wp-config.php, on the server');
+    // a Laravel app's Valkey, from its own page
+    $check(str_contains($adv, "@elseif(\$isLaravel)") && str_contains($adv, 'data-app-valkey') && str_contains($adv, 'wire:click="isolateAppValkey"') && str_contains($adv, 'wire:click="shareAppValkey"') && str_contains($adv, 'wire:click="restartAppValkey"') && str_contains($adv, 'data-confirm="Give {{ $app[\'app\'] }} its own Valkey instance?'),
+        'a Laravel app: its Valkey on its page — own or shared, Give it a Valkey of its own (asked first), restart, share again');
+    $check(substr_count($ad, "if (! \$this->serverAllowed(Access::MANAGE, (int) (\$this->serverId ?? 0)) || (\$this->appValkey['uses'] ?? null) !== ") === 3 && str_contains($ad, "\$this->startJob(\"Valkey of its own for {\$this->appName}\", fn (CipiApiClient \$api) => \$api->valkeyIsolate(\$this->appName));")
+        && str_contains($ad, 'return Access::canManageServer($this->panelUser(), (int) ($this->serverId ?? 0));'), 'a Valkey instance is the server\'s: isolate, share and restart need Manage on the server, as on its Services tab; isolate is a job');
+    $check(str_contains($ad, "'cache' => [\$this->loadPageCache(), \$this->loadCacheExtras()],   // a deploy empties it; a Valkey job changes it"), 'after a job, the Cache tab is read again — the Valkey of the app with it');
+    // What people read: not the comments of the template, not its @php blocks.
+    $advText = (string) preg_replace(['/\{\{--.*?--\}\}/s', '/@php.*?@endphp/s'], '', $adv);
+    $check(! preg_match('/\b(Cipi|API|cipi\/api|cipi\/gui) \d+\.\d+/', $advText), 'app-detail: no version of Cipi or of its API in its text');
+    preg_match_all('/<x-cipi::icon name="([a-z-]+)"/', $adv, $ic412);
+    $check(array_filter(array_unique($ic412[1]), fn ($n) => ! str_contains($iconsSrc, "'{$n}' =>")) === [], 'every icon of the app page exists');
+    $check(substr_count($adv, '<div') === substr_count($adv, '</div>') && substr_count($adv, '@switch(') === substr_count($adv, '@endswitch'), 'app-detail: balanced');
+    $demo = (string) file_get_contents($root.'/dev/demo/api/index.php');
+    $check(str_contains($demo, "case \$sub === '/cache/object' && \$method === 'GET':") && str_contains($demo, "case \$sub === '/cache/object/flush' && \$method === 'POST':") && str_contains($demo, "'storage' => (string) \$cache['storage']") && preg_match('/function objectCacheView\(.*?\n\}\n/s', $demo, $ocv) === 1 && ! str_contains($ocv[0], 'password'), 'the demo API: storage, the object cache — no password in it');
 
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);

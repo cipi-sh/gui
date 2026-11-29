@@ -13,6 +13,7 @@ use CipiGui\Support\BuildCommand;
 use CipiGui\Support\Clock;
 use CipiGui\Support\DeployLog;
 use CipiGui\Support\EnvText;
+use CipiGui\Support\ObjectCache;
 use CipiGui\Support\PageCache;
 use CipiGui\Support\PhpVersions;
 use CipiGui\Support\Presets;
@@ -185,6 +186,33 @@ class AppDetail extends Component
     public string $cachePurge = '';
 
     public ?string $cachePurgeRefused = null;
+
+    /** Where the pages are kept (Cipi 5.20.0): disk or memory. Sent only to a server that says it has it. */
+    public string $cacheStorage = 'disk';
+
+    // ── the WordPress object cache of the app (Cipi 5.20.0) ──
+
+    /** As the server has it: supported, wordpress, enabled, memory, ready, config, dropin, instance, port, keys, hits, misses, hit_ratio, ram. */
+    public ?array $objectCache = null;
+
+    public bool $objectCacheLoaded = false;
+
+    /** Why the card cannot be used on this server; null when it can. */
+    public ?string $objectCacheUnavailable = null;
+
+    /** Why the last change was refused (the server's words); nothing changed. */
+    public ?string $objectCacheRefused = null;
+
+    public string $objectCacheMemory = '64mb';
+
+    // ── the Valkey of a Laravel app (Cipi 5.17.0), from its own page ──
+
+    /** Its row of GET /valkey: uses (own, shared, external, none), port, instance, memory, keys. */
+    public ?array $appValkey = null;
+
+    public bool $appValkeyLoaded = false;
+
+    public ?string $appValkeyUnavailable = null;
 
     // ── the PHP of an Octane app (Cipi 5.17.0) ──
 
@@ -552,8 +580,10 @@ class AppDetail extends Component
             'routing' => 'Routing',
         ];
         if (! $isNode) {
-            // nginx answers with the page PHP made, without running PHP (not OPcache, which is always on).
-            $tabs['cache'] = 'Page cache';
+            // The page cache — nginx answers with the page PHP made, without running PHP (not
+            // OPcache, which is always on) — and, next to it, WordPress's object cache or a
+            // Laravel app's own Valkey.
+            $tabs['cache'] = 'Cache';
         }
         if ($this->isOctaneApp($app)) {
             $tabs['octane'] = 'Octane';
@@ -599,7 +629,7 @@ class AppDetail extends Component
         match ($tab) {
             'domains' => $this->loadWwwStatus(),
             'routing' => [$this->loadRouting(), $this->loadNginx()],
-            'cache' => $this->loadPageCache(),
+            'cache' => [$this->loadPageCache(), $this->loadCacheExtras()],
             'octane' => $this->loadOctane(),
             'deploy' => $this->loadDeployTab(),
             'yml' => $this->loadYml(),
@@ -1057,6 +1087,183 @@ class AppDetail extends Component
 
     // ── Routing: app/path redirects + proxies ─────────────────────────
 
+    // ── next to the page cache: WordPress's object cache, a Laravel app's Valkey ──
+
+    /** What the Cache tab shows next to the page cache: for WordPress its object cache, for Laravel its Valkey. */
+    protected function loadCacheExtras(): void
+    {
+        $app = $this->app ?? [];
+        if ($this->isCustomApp($app) && ! $this->isNodeApp($app)) {
+            $this->loadObjectCache();
+        } elseif ($this->isLaravelApp($app)) {
+            $this->loadAppValkey();
+        }
+    }
+
+    public function loadObjectCache(): void
+    {
+        $this->objectCacheLoaded = false;
+        $this->objectCacheUnavailable = null;
+        $this->objectCacheRefused = null;
+
+        try {
+            $this->syncObjectCache($this->client()->objectCache($this->appName));
+        } catch (CipiApiException $e) {
+            $this->objectCache = null;
+            $this->objectCacheUnavailable = match (true) {
+                $e->getStatusCode() === 403 => 'The panel\'s token lacks the services-view and services-manage abilities: create a new one from Connections.',
+                in_array($e->getStatusCode(), [404, 405, 501], true) => 'The object cache needs an up-to-date Cipi on this server (sudo cipi self-update && sudo cipi api update).',
+                default => self::versionless(self::plainCliText($e->getMessage())),
+            };
+        }
+    }
+
+    /** @param  array<string, mixed>  $data */
+    protected function syncObjectCache(array $data): void
+    {
+        $this->objectCache = $data;
+        $memory = is_string($data['memory'] ?? null) ? ObjectCache::memoryNormalize($data['memory']) : null;
+        $this->objectCacheMemory = $memory ?? '64mb';
+        $this->objectCacheRefused = null;
+        $this->objectCacheLoaded = true;
+    }
+
+    /** On with the memory the form says — or, on already, its new memory (what it holds stays). */
+    public function saveObjectCache(): void
+    {
+        if (! $this->allowed('edit')) {
+            return;
+        }
+        $this->resetErrorBag('objectCacheMemory');
+        $memory = ObjectCache::memoryNormalize($this->objectCacheMemory);
+        if ($memory === null) {
+            $this->addError('objectCacheMemory', 'Megabytes or gigabytes, from 16 MB to 8 GB — 64mb, 256mb, 1gb.');
+
+            return;
+        }
+
+        $wasOn = (bool) ($this->objectCache['enabled'] ?? false);
+        $this->objectCacheChange(
+            fn (CipiApiClient $api) => $api->setObjectCache($this->appName, ['enabled' => true, 'memory' => $memory]),
+            $wasOn ? 'Object cache: its memory is '.ObjectCache::memoryLabel($memory).' now — what it holds stays.' : 'Object cache on — a Valkey of its own, and its lines in wp-config.php.',
+        );
+    }
+
+    public function disableObjectCache(): void
+    {
+        if (! $this->allowed('edit')) {
+            return;
+        }
+
+        $this->objectCacheChange(
+            fn (CipiApiClient $api) => $api->setObjectCache($this->appName, ['enabled' => false]),
+            'Object cache off — its Valkey and its memory are gone; WordPress asks the database again.',
+        );
+    }
+
+    /** Empty it now. Whoever may empty the page cache may empty this one. */
+    public function flushObjectCache(): void
+    {
+        if (! $this->allowed(($this->can['deploy'] ?? false) ? 'deploy' : 'edit')) {
+            return;
+        }
+
+        try {
+            $data = $this->client()->flushObjectCache($this->appName);
+            $keys = (int) ($data['flushed'] ?? 0);
+            $this->syncObjectCache($data);
+            $this->dispatch('notify', type: 'success', message: $keys === 1 ? 'Object cache emptied — 1 key.' : "Object cache emptied — {$keys} keys.");
+        } catch (CipiApiException $e) {
+            $this->handleApiError($e);
+        }
+    }
+
+    /** @param  callable(CipiApiClient): array  $request */
+    protected function objectCacheChange(callable $request, string $success): void
+    {
+        $this->objectCacheRefused = null;
+        try {
+            $this->syncObjectCache($request($this->client()));
+            $this->dispatch('notify', type: 'success', message: $success);
+        } catch (CipiApiException $e) {
+            if ($e->getStatusCode() === 422) {
+                // Refused — not WordPress, a WP_REDIS_ constant of its own, the RAM — and nothing changed.
+                $this->objectCacheRefused = self::plainCliText($e->getMessage());
+
+                return;
+            }
+            $this->handleApiError($e);
+        }
+    }
+
+    /**
+     * A Valkey instance is the server's: giving an app one, moving it back,
+     * restarting it — whoever manages the server, as on its Services tab.
+     */
+    public function canManageValkey(): bool
+    {
+        return Access::canManageServer($this->panelUser(), (int) ($this->serverId ?? 0));
+    }
+
+    public function loadAppValkey(): void
+    {
+        $this->appValkeyLoaded = false;
+        $this->appValkeyUnavailable = null;
+
+        try {
+            $data = $this->client()->valkey();
+            $this->appValkey = null;
+            foreach ((array) ($data['apps'] ?? []) as $row) {
+                if (is_array($row) && ($row['app'] ?? null) === $this->appName) {
+                    $this->appValkey = $row;
+                }
+            }
+            $this->appValkeyLoaded = true;
+        } catch (CipiApiException $e) {
+            $this->appValkey = null;
+            $this->appValkeyUnavailable = match (true) {
+                in_array($e->getStatusCode(), [404, 405, 501], true) => 'Valkey per app needs an up-to-date Cipi on this server (sudo cipi self-update && sudo cipi api update).',
+                $e->getStatusCode() === 403 => 'The panel\'s token lacks the services-view and services-manage abilities: create a new one from Connections.',
+                default => self::versionless(self::plainCliText($e->getMessage())),
+            };
+        }
+    }
+
+    /** Give this app a Valkey of its own: its keys copied with it in maintenance mode for seconds, its workers restarted. */
+    public function isolateAppValkey(): void
+    {
+        if (! $this->serverAllowed(Access::MANAGE, (int) ($this->serverId ?? 0)) || ($this->appValkey['uses'] ?? null) !== 'shared') {
+            return;
+        }
+
+        $this->startJob("Valkey of its own for {$this->appName}", fn (CipiApiClient $api) => $api->valkeyIsolate($this->appName));
+    }
+
+    /** Back to the shared instance: every other app on it can read this app's cache, sessions and queues. */
+    public function shareAppValkey(): void
+    {
+        if (! $this->serverAllowed(Access::MANAGE, (int) ($this->serverId ?? 0)) || ($this->appValkey['uses'] ?? null) !== 'own') {
+            return;
+        }
+
+        $this->startJob("{$this->appName} back on the shared Valkey", fn (CipiApiClient $api) => $api->valkeyShare($this->appName));
+    }
+
+    public function restartAppValkey(): void
+    {
+        if (! $this->serverAllowed(Access::MANAGE, (int) ($this->serverId ?? 0)) || ($this->appValkey['uses'] ?? null) !== 'own') {
+            return;
+        }
+
+        try {
+            $this->client()->valkeyRestart($this->appName);
+            $this->loadAppValkey();
+            $this->dispatch('notify', type: 'success', message: "The Valkey of {$this->appName} was restarted.");
+        } catch (CipiApiException $e) {
+            $this->handleApiError($e);
+        }
+    }
+
     // ── nginx directives of the app ──────────────────────────────────
 
     /**
@@ -1177,6 +1384,7 @@ class AppDetail extends Component
         $this->cacheSize = is_string($data['size'] ?? null) && $data['size'] !== '' ? $data['size'] : '256m';
         $this->cacheClearOnDeploy = (bool) ($data['clear_on_deploy'] ?? true);
         $this->cacheExclude = implode("\n", PageCache::excludes($data));
+        $this->cacheStorage = is_string($data['storage'] ?? null) && PageCache::storageValid($data['storage']) ? $data['storage'] : 'disk';
         $this->pageCacheRefused = null;
         $this->cacheExcludeRefused = null;
         $this->pageCacheLoaded = true;
@@ -1202,11 +1410,33 @@ class AppDetail extends Component
             return;
         }
 
+        $payload = ['enabled' => true, 'ttl' => $this->cacheTtl, 'size' => $this->cacheSize, 'clear_on_deploy' => $this->cacheClearOnDeploy];
+        // Only to a server that says where its pages are: an older one would not know the field.
+        if ($this->pageCacheHasStorage()) {
+            if (! PageCache::storageValid($this->cacheStorage)) {
+                $this->addError('cacheStorage', 'On disk or in memory.');
+
+                return;
+            }
+            $payload['storage'] = $this->cacheStorage;
+        }
         $wasOn = (bool) ($this->pageCache['enabled'] ?? false);
+        $wasMemory = ($this->pageCache['storage'] ?? 'disk') === 'memory';
         $this->pageCacheChange(
-            ['enabled' => true, 'ttl' => $this->cacheTtl, 'size' => $this->cacheSize, 'clear_on_deploy' => $this->cacheClearOnDeploy],
-            $wasOn ? 'Page cache updated — nginx reloaded with it.' : 'Page cache on — nginx keeps the pages PHP makes from now.',
+            $payload,
+            match (true) {
+                ! $wasOn => 'Page cache on — nginx keeps the pages PHP makes from now'.(($payload['storage'] ?? 'disk') === 'memory' ? ', in memory.' : '.'),
+                ($payload['storage'] ?? null) === 'memory' && ! $wasMemory => 'Page cache in memory now — a tmpfs of its own; it fills again as pages are asked for.',
+                ($payload['storage'] ?? null) === 'disk' && $wasMemory => 'Page cache back on disk — its memory was freed.',
+                default => 'Page cache updated — nginx reloaded with it.',
+            },
         );
+    }
+
+    /** The server keeps the pages on disk or in memory (Cipi 5.20.0+). */
+    public function pageCacheHasStorage(): bool
+    {
+        return is_array($this->pageCache) && array_key_exists('storage', $this->pageCache);
     }
 
     public function disablePageCache(): void
@@ -2975,7 +3205,7 @@ class AppDetail extends Component
         match ($this->activeTab) {
             'domains' => $this->loadWwwStatus(),
             'routing' => $this->loadRouting(),
-            'cache' => $this->loadPageCache(),   // a deploy empties it
+            'cache' => [$this->loadPageCache(), $this->loadCacheExtras()],   // a deploy empties it; a Valkey job changes it
             'octane' => $this->loadOctane(),
             'deploy' => $this->loadDeployTab(),
             'yml' => $this->loadYml(),
