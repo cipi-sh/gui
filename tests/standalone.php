@@ -1025,6 +1025,10 @@ namespace {
     $own = $off; $own['http3']['elsewhere'] = ['/etc/nginx/sites-enabled/own']; $own['http2']['elsewhere'] = ['/etc/nginx/sites-enabled/legacy'];
     $p = $F::protocols(['protocols' => $own]);
     $check(! $p['http3']['can_enable'] && $p['http3']['elsewhere'] === ['/etc/nginx/sites-enabled/own'] && $p['http2']['can_enable'], 'QUIC already set up by hand: HTTP/3 is not offered (the server would refuse); HTTP/2 elsewhere is only named');
+    $un = $on; $un['nginx']['autoupdate'] = false;
+    $quiet = $off; $quiet['nginx']['autoupdate'] = false;
+    $check($F::protocols(['protocols' => $un])['unattended'] === true && $F::protocols(['protocols' => $quiet])['unattended'] === false && $F::protocols(['protocols' => $on])['unattended'] === false,
+        'nginx\'s nightly update off: said while one of the two is on — not while both are off, nor on a server that does not say');
     $check($F::managedLabel('http3') === 'HTTP/3' && $F::managedLabel('zero-trust') === 'Zero Trust', 'the rule of 443/udp is HTTP/3\'s');
 
     $fwView = (string) file_get_contents($root.'/resources/views/livewire/firewall.blade.php');
@@ -1034,11 +1038,11 @@ namespace {
     $check(str_contains($card, 'data-firewall-protocols') && str_contains($card, 'data-protocol="http2"') && str_contains($card, 'data-protocol="http3"')
         && str_contains($card, "wire:click=\"setProtocol('http2', true)\"") && str_contains($card, "wire:click=\"setProtocol('http2', false)\"")
         && str_contains($card, "wire:click=\"setProtocol('http3', true)\"") && str_contains($card, "wire:click=\"setProtocol('http3', false)\""), 'Firewall tab: the HTTP/2 and HTTP/3 card — each on and off');
-    $check(str_contains($card, 'data-protocols-unsupported') && str_contains($card, 'data-protocols-blocked') && str_contains($card, 'data-protocol-held') && str_contains($card, 'data-protocol-closed') && str_contains($card, 'data-protocol-unavailable'),
-        '…a word for an older server, an nginx to update first, a port a lock holds, a port left closed, an nginx that cannot');
+    $check(str_contains($card, 'data-protocols-unsupported') && str_contains($card, 'data-protocols-blocked') && str_contains($card, 'data-protocol-held') && str_contains($card, 'data-protocol-closed') && str_contains($card, 'data-protocol-unavailable') && str_contains($card, 'data-protocols-unattended'),
+        '…a word for an older server, an nginx to update first, a port a lock holds, a port left closed, an nginx that cannot, an nginx nobody updates at night');
     $check(substr_count($card, "@if(\$h2['enabled'])") >= 2 && str_contains($card, "@elseif(\$h2['can_enable'])") && str_contains($card, "@elseif(\$h3['can_enable'])") && substr_count($card, 'data-confirm="Turn HTTP/') === 4, '…Turn on only where the server says it may be; every on and off asks first');
     $cardText = (string) preg_replace(['/\{\{--.*?--\}\}/s', '/@php.*?@endphp/s'], '', $card);
-    $check(! preg_match('/\b(Cipi|API|cipi\/api|cipi\/gui) \d+\.\d+/', $cardText) && ! preg_match('/[^o] cipi (nginx|self-update)/', $cardText), '…no version of Cipi or of its API in its text; every command with sudo');
+    $check(! preg_match('/\b(Cipi|API|cipi\/api|cipi\/gui) \d+\.\d+/', $cardText) && ! preg_match('/[^o] cipi (nginx|self-update|autoupdate)/', $cardText), '…no version of Cipi or of its API in its text; every command with sudo');
     $check(substr_count($card, '<div') === substr_count($card, '</div>') && substr_count($card, '@if(') === substr_count($card, '@endif') && substr_count($card, '<li') === substr_count($card, '</li>'), '…balanced');
     $check(str_contains($fwView, "@if((\$rule['managed_by'] ?? '') === 'http3')") && strpos($fwView, "=== 'http3')") < strpos($fwView, "@elseif(! empty(\$rule['protected']))"), 'the rules table: 443/udp reads HTTP/3, not "Kept open"');
     $check(preg_match('/public function setProtocol\(string \$protocol, bool \$on\): void\s*\{\s*if \(! \$this->serverAllowed\(Access::MANAGE, \(int\) \$this->serverId\)\) \{\s*return;/', $fwComp) === 1

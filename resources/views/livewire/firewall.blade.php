@@ -335,6 +335,9 @@
                     @if($protocols['blocked'] !== null)
                         <x-cipi::alert type="warn" class="mb-4" data-protocols-blocked>{{ $protocols['blocked'] }} Neither is turned on until nginx is updated, at the server: <code>sudo cipi nginx upgrade</code>.</x-cipi::alert>
                     @endif
+                    @if($protocols['unattended'])
+                        <x-cipi::alert type="warn" class="mb-4" data-protocols-unattended>nginx's nightly update is off on this server: with {{ $h2['enabled'] && $h3['enabled'] ? 'HTTP/2 and HTTP/3' : ($h3['enabled'] ? 'HTTP/3' : 'HTTP/2') }} on, its next security fixes wait for someone to install them. Turn it back on at the server: <code>sudo cipi autoupdate on nginx</code>.</x-cipi::alert>
+                    @endif
                     <ul>
                         <li class="list-row items-start" data-protocol="http2">
                             <div class="flex-1 min-w-0" style="min-width: 16rem;">

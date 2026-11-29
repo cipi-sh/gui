@@ -149,8 +149,9 @@ try {
   if (want('server-api-access')) { await goto('/server/1?tab=ip'); await ready(); await shoot('server-api-access'); }
   if (want('server-firewall', 'server-firewall-light')) { await goto('/server/1?tab=firewall'); await ready(); await shoot('server-firewall'); await theme('light'); await shoot('server-firewall-light'); await theme('dark'); }
   // HTTP/2 and HTTP/3, both turned on (the card alone), then off again as a server starts.
+  // On the second server: no Zero Trust lock there, so 443/udp is open, as on most servers.
   if (want('firewall-protocols', 'firewall-protocols-light')) {
-    await goto('/server/1?tab=firewall'); await ready();
+    await goto('/server/2?tab=firewall'); await ready();
     await callOn('firewall', 'setProtocol', 'http2', true); await callOn('firewall', 'setProtocol', 'http3', true);
     await shootElement('firewall-protocols', '[data-firewall-protocols]');
     await theme('light'); await shootElement('firewall-protocols-light', '[data-firewall-protocols]'); await theme('dark');

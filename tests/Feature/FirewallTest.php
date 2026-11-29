@@ -358,6 +358,16 @@ class FirewallTest extends TestCase
     }
 
     #[Test]
+    public function an_nginx_nobody_updates_at_night_is_said_while_one_of_them_is_on(): void
+    {
+        $this->withProtocols($this->protocols(['enabled' => true], nginx: ['autoupdate' => false]));
+        $this->tab()->assertSeeHtml('data-protocols-unattended')->assertSee('sudo cipi autoupdate on nginx');
+
+        $this->withProtocols($this->protocols(nginx: ['autoupdate' => false]));
+        $this->tab()->assertDontSeeHtml('data-protocols-unattended');
+    }
+
+    #[Test]
     public function the_servers_refusal_of_a_protocol_is_shown_as_it_said_it(): void
     {
         $this->withProtocols($this->protocols());

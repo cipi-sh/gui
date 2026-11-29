@@ -114,9 +114,11 @@ final class Firewall
      *    which the server refuses rather than write over;
      *  - `port` (HTTP/3): `open`, `held` (a Zero Trust lock keeps 443/udp
      *    closed with 80/443: `holders`), `unfiltered` (no firewall is active
-     *    on the server) or `closed` — on, and nothing lets it in.
+     *    on the server) or `closed` — on, and nothing lets it in;
+     *  - `unattended`: one of the two is on while nginx's nightly update is
+     *    off — its next security fixes wait for someone to install them.
      *
-     * @return array{blocked: ?string, nginx: ?string, http2: array, http3: array}|null
+     * @return array{blocked: ?string, nginx: ?string, unattended: bool, http2: array, http3: array}|null
      */
     public static function protocols(array $firewall): ?array
     {
@@ -169,7 +171,13 @@ final class Firewall
             default => 'closed',
         };
 
-        return ['blocked' => $blocked, 'nginx' => $version, 'http2' => $h2, 'http3' => $h3];
+        return [
+            'blocked' => $blocked,
+            'nginx' => $version,
+            'unattended' => ($nginx['autoupdate'] ?? null) === false && ($h2['enabled'] || $h3['enabled']),
+            'http2' => $h2,
+            'http3' => $h3,
+        ];
     }
 
     /**

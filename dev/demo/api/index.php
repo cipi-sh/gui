@@ -974,7 +974,7 @@ function demoFirewall(): array
             'refreshed_at' => null, 'nightly_refresh' => false, 'can_disable' => false, 'bans_active' => true],
         // HTTP/2 and HTTP/3: off, as a server is installed.
         'protocols' => [
-            'nginx' => ['version' => '1.31.9', 'security' => 'patched', 'floor' => '1.31.9'],
+            'nginx' => ['version' => '1.31.9', 'security' => 'patched', 'floor' => '1.31.9', 'autoupdate' => true],
             'http2' => ['enabled' => false, 'available' => true, 'reason' => null, 'elsewhere' => []],
             'http3' => ['enabled' => false, 'available' => true, 'reason' => null, 'elsewhere' => [], 'https_vhosts' => 0, 'vhosts' => 0, 'without' => [], 'udp' => 'closed', 'held_by' => []],
         ],
