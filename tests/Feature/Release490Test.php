@@ -311,7 +311,7 @@ class Release490Test extends TestCase
     public function an_app_on_php_fpm_has_no_octane_tab(): void
     {
         Livewire::test(AppDetail::class, ['name' => 'blog'])
-            ->assertSee('Page cache')
+            ->assertSeeHtml("wire:click=\"setTab('cache')\"")
             ->assertDontSeeHtml("wire:click=\"setTab('octane')\"")
             ->call('setTab', 'octane')
             ->assertSet('activeTab', 'overview');

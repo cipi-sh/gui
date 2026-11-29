@@ -662,6 +662,26 @@ class CipiApiClient
         return $this->post("/apps/{$app}/cache/purge", ['paths' => array_values($pages)])['data'] ?? [];
     }
 
+    // The WordPress object cache of an app (Cipi ≥ 5.20.0): a Valkey of its own and
+    // Cipi's WP_REDIS_* lines in wp-config.php. Synchronous; no password is ever in an answer.
+
+    public function objectCache(string $app): array
+    {
+        return $this->get("/apps/{$app}/cache/object")['data'] ?? [];
+    }
+
+    /** `{enabled: true, memory: "64mb"}` turns it on (or sets its memory); `{enabled: false}` turns it off. */
+    public function setObjectCache(string $app, array $payload): array
+    {
+        return $this->put("/apps/{$app}/cache/object", $payload)['data'] ?? [];
+    }
+
+    /** The object cache after it, with `flushed` (keys deleted). */
+    public function flushObjectCache(string $app): array
+    {
+        return $this->post("/apps/{$app}/cache/object/flush")['data'] ?? [];
+    }
+
     // The PHP of an Octane app (API 1.47+ / Cipi ≥ 5.17.0): what answers
     // requests (inside its FrankenPHP build), what runs the rest.
 

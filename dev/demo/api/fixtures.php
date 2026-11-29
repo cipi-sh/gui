@@ -482,6 +482,8 @@ return [
                 'info' => $app([
                     'app' => 'blog', 'domain' => 'blog.example.com', 'custom' => true, 'php' => '8.4', 'docroot' => 'public',
                     'repository' => null, 'branch' => null, 'created_at' => '2026-03-11', 'www_redirect' => null,
+                    // WordPress with its object cache in use: on for an hour and a half, the plugin's drop-in installed.
+                    'object_cache' => ['enabled' => true, 'memory' => '128mb', 'since' => time() - 5400],
                 ]),
                 'auth' => null,
                 'basic_auth' => ['enabled' => false, 'users' => []],

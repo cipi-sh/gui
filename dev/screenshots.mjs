@@ -201,15 +201,28 @@ try {
     await theme('light'); await checked(); await shoot('server-transfer-light'); await callOn('server-manage', 'forgetSyncTrust'); await theme('dark');
   }
 
-  // Page cache: blog (WordPress) with the cache on — purge some pages, the plugin, the PHP package.
-  if (want('app-page-cache', 'app-page-cache-light')) {
+  // Cache: blog (WordPress) with the page cache on and its object cache in use — purge some pages, the plugin,
+  // the PHP package. Then two cards of that tab: the object cache, and the page cache's settings with
+  // "In memory" chosen (not saved: what the RAM hint says). The order matters: the last one changes the form.
+  if (want('app-page-cache', 'app-page-cache-light', 'app-object-cache', 'app-object-cache-light', 'app-page-cache-memory', 'app-page-cache-memory-light')) {
     const on = async () => {
       await goto('/apps/blog?server=1&tab=cache'); await ready();
       if (!(await evaluate(`${wireOf('app-detail')}.get('pageCache')?.enabled`))) await callOn('app-detail', 'savePageCache');
       await setOn('app-detail', 'cachePurge', '/hello-world/\n/category/news/*\n/');
     };
-    await on(); await shoot('app-page-cache');
-    await theme('light'); await on(); await shoot('app-page-cache-light'); await theme('dark');
+    const cards = async (suffix) => {
+      await on(); await shoot('app-page-cache' + suffix);
+      await shootElement('app-object-cache' + suffix, '[data-object-cache]');
+      await setOn('app-detail', 'cacheStorage', 'memory'); await shootElement('app-page-cache-memory' + suffix, '[data-page-cache-settings]', 8); // the stat cards sit 16px above
+    };
+    await cards('');
+    await theme('light'); await cards('-light'); await theme('dark');
+  }
+
+  // Cache, on a Laravel app: its Valkey — the server's shared instance, and the button that gives it one of its own.
+  if (want('app-valkey', 'app-valkey-light')) {
+    await goto('/apps/shop?server=1&tab=cache'); await ready(); await shootElement('app-valkey', '[data-app-valkey]');
+    await theme('light'); await shootElement('app-valkey-light', '[data-app-valkey]'); await theme('dark');
   }
 
   // Backups → an SFTP destination: a Hetzner Storage Box added, its key to install. Removed after each shot.
