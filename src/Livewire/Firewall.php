@@ -20,7 +20,9 @@ use Livewire\Component;
  *  - CrowdSec: on/off (jobs), its allowlist, its decisions (unbanned with the
  *    same button as fail2ban's);
  *  - the visitor's address behind Cloudflare (`cipi nginx real-ip`): on,
- *    Cloudflare's ranges fetched again, off — what fail2ban and CrowdSec ban.
+ *    Cloudflare's ranges fetched again, off — what fail2ban and CrowdSec ban;
+ *  - HTTP/2 and HTTP/3 (`cipi nginx http2|http3`): each on or off for the
+ *    whole server — HTTP/3 is a port of this firewall, 443/udp.
  *
  * Reading needs a level on the server; changing needs `manage`. What keeps the
  * server reachable — its SSH port, 80, 443, a Zero Trust lock, the panel's own
@@ -287,6 +289,46 @@ class Firewall extends Component
         $this->change(fn (CipiApiClient $api) => $api->firewallRealIpDisable(), 'nginx sees the address of each connection again.');
     }
 
+    // ── HTTP/2 and HTTP/3 ─────────────────────────────────────────────
+
+    /**
+     * One of the two, on or off. On: only what the server says it can turn on
+     * (this nginx can do it, and is not one the server would refuse). Off:
+     * only what is on.
+     */
+    public function setProtocol(string $protocol, bool $on): void
+    {
+        if (! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+            return;
+        }
+
+        $state = F::protocols($this->firewall);
+        if ($state === null || ! in_array($protocol, ['http2', 'http3'], true)) {
+            return;
+        }
+        $label = $protocol === 'http3' ? 'HTTP/3' : 'HTTP/2';
+        // HTTP/3 again while it is on: the server checks its vhosts and 443/udp once more.
+        $again = $on && $protocol === 'http3' && $state['http3']['enabled'] && $state['blocked'] === null;
+        if ($on && ! $again && ! $state[$protocol]['can_enable']) {
+            $this->dispatch('notify', type: 'error', message: $state[$protocol]['enabled']
+                ? $label.' is already on.'
+                : $label.' cannot be turned on from here: '.($state[$protocol]['reason'] ?? $state['blocked'] ?? 'the card says why.'));
+
+            return;
+        }
+        if (! $on && ! $state[$protocol]['enabled']) {
+            return;
+        }
+
+        $this->change(fn (CipiApiClient $api) => $api->firewallProtocol($protocol, $on), match (true) {
+            $protocol === 'http2' && $on => 'HTTP/2 is on for every HTTPS site of this server.',
+            $protocol === 'http2' => 'HTTP/2 is off: HTTP/1.1 over TLS.',
+            $on && $again => 'HTTP/3 checked again: its vhosts and 443/udp.',
+            $on => 'HTTP/3 is on.',
+            default => 'HTTP/3 is off: the apps answer over TCP.',
+        });
+    }
+
     // ── CrowdSec ──────────────────────────────────────────────────────
 
     public function enableCrowdsec(): void
@@ -377,6 +419,7 @@ class Firewall extends Component
             'canManage' => $this->canManage(),
             'sections' => F::sections($this->firewall),
             'bans' => F::bans($this->firewall),
+            'protocols' => F::protocols($this->firewall),
         ]);
     }
 }

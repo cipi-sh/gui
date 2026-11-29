@@ -1115,6 +1115,20 @@ class CipiApiClient
         return $this->firewallChange('delete', '/firewall/real-ip', []);
     }
 
+    /**
+     * HTTP/2 or HTTP/3 for the whole server, on or off (`PUT|DELETE
+     * /firewall/http2`, `/firewall/http3`). HTTP/2: every HTTPS vhost. HTTP/3:
+     * every app with a certificate, and 443/udp in the firewall.
+     */
+    public function firewallProtocol(string $protocol, bool $on): array
+    {
+        if (! in_array($protocol, ['http2', 'http3'], true)) {
+            throw new \InvalidArgumentException('The protocol is http2 or http3.');
+        }
+
+        return $this->firewallChange($on ? 'put' : 'delete', '/firewall/'.$protocol, []);
+    }
+
     /** Async job (`crowdsec-enable`): the panel's address goes on CrowdSec's allowlist. */
     public function crowdsecEnable(): array
     {

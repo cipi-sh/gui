@@ -355,7 +355,7 @@ function handle(string $method, string $route, array $body, array $query, string
     }
 
     // Firewall (API 1.44 / Cipi 5.14.0): UFW, fail2ban, CrowdSec
-    if ($r('/firewall(/rules|/blocks|/attempts|/bans|/crowdsec/enable|/crowdsec/disable|/crowdsec/allowlist|/real-ip|/real-ip/refresh)?')) {
+    if ($r('/firewall(/rules|/blocks|/attempts|/bans|/crowdsec/enable|/crowdsec/disable|/crowdsec/allowlist|/real-ip|/real-ip/refresh|/http2|/http3)?')) {
         return firewallRoute($method, $p(1), $body, $s, $state, $profile);
     }
 
@@ -972,7 +972,45 @@ function demoFirewall(): array
             'allowlist' => [], 'decisions' => [], 'ram_available_mb' => 2810, 'ram_required_mb' => 512, 'enable_blockers' => []],
         'real_ip' => ['enabled' => false, 'provider' => null, 'header' => null, 'kept_by' => null, 'ranges' => 0,
             'refreshed_at' => null, 'nightly_refresh' => false, 'can_disable' => false, 'bans_active' => true],
+        // HTTP/2 and HTTP/3: off, as a server is installed.
+        'protocols' => [
+            'nginx' => ['version' => '1.31.9', 'security' => 'patched', 'floor' => '1.31.9', 'autoupdate' => true],
+            'http2' => ['enabled' => false, 'available' => true, 'reason' => null, 'elsewhere' => []],
+            'http3' => ['enabled' => false, 'available' => true, 'reason' => null, 'elsewhere' => [], 'https_vhosts' => 0, 'vhosts' => 0, 'without' => [], 'udp' => 'closed', 'held_by' => []],
+        ],
     ];
+}
+
+/**
+ * HTTP/3 as the server keeps it: every app answers it while it is on, and
+ * 443/udp is its own rule — open unless a Zero Trust lock holds 80/443, which
+ * closes it with them. Run after demoFirewallZeroTrust(), which says who holds.
+ */
+function demoFirewallProtocols(array &$fw, array $s): void
+{
+    $fw['protocols'] ??= demoFirewall()['protocols'];
+    $h3 = &$fw['protocols']['http3'];
+    $held = array_values((array) ($fw['zero_trust']['by']['http'] ?? []));
+    $apps = count(array_filter((array) ($s['apps'] ?? []), 'is_array'));
+    $h3['https_vhosts'] = $apps;
+    $h3['vhosts'] = $h3['enabled'] ? $apps : 0;
+    $h3['held_by'] = $held;
+    $h3['udp'] = $h3['enabled'] && $held === [] ? 'open' : 'closed';
+
+    $rules = array_values(array_filter((array) ($fw['ufw']['rules'] ?? []), fn ($r) => ($r['managed_by'] ?? '') !== 'http3'));
+    if ($h3['udp'] === 'open') {
+        $at = count($rules);
+        foreach ($rules as $i => $r) {
+            if (($r['port'] ?? '') === '443' && ($r['proto'] ?? '') === 'tcp') {
+                $at = $i + 1;
+            }
+        }
+        array_splice($rules, $at, 0, [[
+            'action' => 'allow', 'port' => '443', 'proto' => 'udp', 'from' => 'any', 'to' => 'any', 'direction' => 'in', 'interface' => '', 'app' => '',
+            'comment' => 'cipi-http3', 'family' => 'both', 'log' => false, 'kind' => 'port', 'managed_by' => 'http3', 'protected' => true, 'removable' => false,
+        ]]);
+    }
+    $fw['ufw']['rules'] = $rules;
 }
 
 /**
@@ -1546,6 +1584,7 @@ function firewallRoute(string $method, string $action, array $body, array &$s, a
     $s['firewall'] ??= demoFirewall();
     $fw = &$s['firewall'];
     demoFirewallZeroTrust($fw, (array) ($s['zt'] ?? []));
+    demoFirewallProtocols($fw, $s);
     $addr = function (string $v): bool {
         [$ip, $mask] = array_pad(explode('/', $v, 2), 2, null);
 
@@ -1578,6 +1617,26 @@ function firewallRoute(string $method, string $action, array $body, array &$s, a
             'kept_by' => 'real-ip', 'ranges' => 22, 'refreshed_at' => gmdate('Y-m-d\TH:i:s\Z'), 'nightly_refresh' => true, 'can_disable' => true]);
 
         return $done($was ? "Already on — Cloudflare's ranges refreshed (22 ranges)" : "nginx now takes the visitor's address from Cloudflare (22 ranges, refreshed every night)");
+    }
+    if ($action === '/http2' || $action === '/http3') {
+        $which = ltrim($action, '/');
+        $label = $which === 'http3' ? 'HTTP/3' : 'HTTP/2';
+        $on = match ($method) {
+            'PUT' => true,
+            'DELETE' => false,
+            default => throw new DemoHttpError(405, 'PUT turns it on, DELETE turns it off'),
+        };
+        $was = $fw['protocols'][$which]['enabled'];
+        $fw['protocols'][$which]['enabled'] = $on;
+        demoFirewallProtocols($fw, $s);
+        if ($which === 'http2') {
+            return $done($on ? ($was ? 'HTTP/2 is already on' : 'HTTP/2 is on — every HTTPS vhost of this server answers it') : ($was ? 'HTTP/2 is off — HTTP/1.1 over TLS, as Cipi installs it' : 'HTTP/2 is already off'));
+        }
+        $n = $fw['protocols']['http3']['vhosts'];
+
+        return $done($on
+            ? ($was ? "HTTP/3 was already on — vhosts and firewall checked ({$n} app vhost(s) answer it)" : "HTTP/3 is on — {$n} app vhost(s) answer it on 443/udp")
+            : ($was ? 'HTTP/3 is off — 443/udp is closed, the apps answer over TCP' : 'HTTP/3 is already off'));
     }
     if ($action === '/rules' && $method === 'POST') {
         $p = $port($body['port'] ?? '') ?? throw new DemoHttpError(422, 'A port (1-65535) or a range such as 8000:8100.');

@@ -93,11 +93,91 @@ final class Firewall
     {
         return match ($managedBy) {
             'zero-trust' => 'Zero Trust',
+            'http3' => 'HTTP/3',
             'metrics' => 'Metrics',
             'crowdsec' => 'CrowdSec rescue',
             'cipi' => 'Cipi',
             default => null,
         };
+    }
+
+    /**
+     * HTTP/2 and HTTP/3 of `GET /api/firewall` (`protocols`), as the card
+     * shows them. Each is one setting for the whole server, off until turned
+     * on. Null when the server says nothing of them.
+     *
+     *  - `blocked`: why neither can be turned on now — an nginx below its
+     *    security floor, or one the server's nightly update does not reach;
+     *    the server refuses both, so the card does not offer them;
+     *  - `can_enable`: off, this nginx can do it, and nothing above stops it.
+     *    For HTTP/3 also: QUIC is not already set up by hand (`elsewhere`),
+     *    which the server refuses rather than write over;
+     *  - `port` (HTTP/3): `open`, `held` (a Zero Trust lock keeps 443/udp
+     *    closed with 80/443: `holders`), `unfiltered` (no firewall is active
+     *    on the server) or `closed` — on, and nothing lets it in;
+     *  - `unattended`: one of the two is on while nginx's nightly update is
+     *    off — its next security fixes wait for someone to install them.
+     *
+     * @return array{blocked: ?string, nginx: ?string, unattended: bool, http2: array, http3: array}|null
+     */
+    public static function protocols(array $firewall): ?array
+    {
+        $p = $firewall['protocols'] ?? null;
+        if (! is_array($p)) {
+            return null;
+        }
+        $nginx = is_array($p['nginx'] ?? null) ? $p['nginx'] : [];
+        $version = is_string($nginx['version'] ?? null) && $nginx['version'] !== '' ? $nginx['version'] : null;
+        $floor = is_string($nginx['floor'] ?? null) && $nginx['floor'] !== '' ? $nginx['floor'] : null;
+        $blocked = match ($nginx['security'] ?? null) {
+            'vulnerable' => 'nginx'.($version ? ' '.$version : '').' lacks the latest security fixes'.($floor ? ' ('.$floor.' has them)' : '').': with HTTP/2 or HTTP/3 on, what it lacks could be reached.',
+            'distro' => 'nginx'.($version ? ' '.$version : '').' is the build of Ubuntu\'s archive, which the server\'s nightly update does not reach.',
+            default => null,
+        };
+        $strings = static fn ($v): array => array_values(array_filter(is_array($v) ? $v : [], static fn ($x) => is_string($x) && $x !== ''));
+        $one = static function (mixed $raw) use ($blocked, $strings): array {
+            $raw = is_array($raw) ? $raw : [];
+            $enabled = ! empty($raw['enabled']);
+            $available = ! empty($raw['available']);
+
+            return [
+                'enabled' => $enabled,
+                'available' => $available,
+                'reason' => is_string($raw['reason'] ?? null) && $raw['reason'] !== '' ? $raw['reason'] : null,
+                'elsewhere' => $strings($raw['elsewhere'] ?? []),
+                'can_enable' => ! $enabled && $available && $blocked === null,
+            ];
+        };
+        $h2 = $one($p['http2'] ?? null);
+        $h3 = $one($p['http3'] ?? null);
+        $raw3 = is_array($p['http3'] ?? null) ? $p['http3'] : [];
+        $holders = array_values(array_filter(
+            array_map(static fn ($h) => is_string($h) ? strtolower($h) : '', is_array($raw3['held_by'] ?? null) ? $raw3['held_by'] : []),
+            static fn (string $h) => in_array($h, ['cloudflare', 'tailscale', 'netbird'], true),
+        ));
+        $h3['can_enable'] = $h3['can_enable'] && $h3['elsewhere'] === [];
+        $h3['https_vhosts'] = max(0, (int) ($raw3['https_vhosts'] ?? 0));
+        $h3['vhosts'] = max(0, (int) ($raw3['vhosts'] ?? 0));
+        $h3['without'] = $strings($raw3['without'] ?? []);
+        $h3['holders'] = array_map(static fn (string $h): string => match ($h) {
+            'tailscale' => 'Tailscale',
+            'netbird' => 'NetBird',
+            default => 'Cloudflare',
+        }, $holders);
+        $h3['port'] = match (true) {
+            ($raw3['udp'] ?? null) === 'open' => 'open',
+            ($raw3['udp'] ?? null) === 'no-firewall' => 'unfiltered',
+            $holders !== [] => 'held',
+            default => 'closed',
+        };
+
+        return [
+            'blocked' => $blocked,
+            'nginx' => $version,
+            'unattended' => ($nginx['autoupdate'] ?? null) === false && ($h2['enabled'] || $h3['enabled']),
+            'http2' => $h2,
+            'http3' => $h3,
+        ];
     }
 
     /**
