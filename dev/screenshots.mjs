@@ -213,7 +213,7 @@ try {
     const cards = async (suffix) => {
       await on(); await shoot('app-page-cache' + suffix);
       await shootElement('app-object-cache' + suffix, '[data-object-cache]');
-      await setOn('app-detail', 'cacheStorage', 'memory'); await shootElement('app-page-cache-memory' + suffix, '[data-page-cache-settings]');
+      await setOn('app-detail', 'cacheStorage', 'memory'); await shootElement('app-page-cache-memory' + suffix, '[data-page-cache-settings]', 8); // the stat cards sit 16px above
     };
     await cards('');
     await theme('light'); await cards('-light'); await theme('dark');
