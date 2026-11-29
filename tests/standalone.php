@@ -996,6 +996,62 @@ namespace {
     $demo = (string) file_get_contents($root.'/dev/demo/api/index.php');
     $check(str_contains($demo, "case \$sub === '/cache/object' && \$method === 'GET':") && str_contains($demo, "case \$sub === '/cache/object/flush' && \$method === 'POST':") && str_contains($demo, "'storage' => (string) \$cache['storage']") && preg_match('/function objectCacheView\(.*?\n\}\n/s', $demo, $ocv) === 1 && ! str_contains($ocv[0], 'password'), 'the demo API: storage, the object cache — no password in it');
 
+    echo "--- 4.13.0: HTTP/2 and HTTP/3 on the Firewall tab\n";
+    $F = \CipiGui\Support\Firewall::class;
+    $off = ['nginx' => ['version' => '1.31.9', 'security' => 'patched', 'floor' => '1.31.9'],
+        'http2' => ['enabled' => false, 'available' => true, 'reason' => null, 'elsewhere' => []],
+        'http3' => ['enabled' => false, 'available' => true, 'reason' => null, 'elsewhere' => [], 'https_vhosts' => 3, 'vhosts' => 0, 'without' => [], 'udp' => 'closed', 'held_by' => []]];
+    $check($F::protocols([]) === null && $F::protocols(['protocols' => null]) === null && $F::protocols(['protocols' => 'on']) === null, 'a server that says nothing of them: null (the card says to update it)');
+    $p = $F::protocols(['protocols' => $off]);
+    $check($p['blocked'] === null && $p['nginx'] === '1.31.9' && $p['http2'] === ['enabled' => false, 'available' => true, 'reason' => null, 'elsewhere' => [], 'can_enable' => true]
+        && $p['http3']['can_enable'] === true && $p['http3']['port'] === 'closed' && $p['http3']['holders'] === [] && $p['http3']['https_vhosts'] === 3, 'both off on a patched nginx: each may be turned on');
+    $on = $off; $on['http2']['enabled'] = true; $on['http3'] = ['enabled' => true, 'available' => true, 'https_vhosts' => '3', 'vhosts' => '2', 'without' => ['old', 7, ''], 'udp' => 'open', 'held_by' => []];
+    $p = $F::protocols(['protocols' => $on]);
+    $check($p['http2']['enabled'] && ! $p['http2']['can_enable'] && $p['http3']['enabled'] && ! $p['http3']['can_enable'] && $p['http3']['port'] === 'open' && $p['http3']['vhosts'] === 2 && $p['http3']['without'] === ['old'], 'both on: 443/udp open, the vhosts counted, the apps left out named');
+    $held = $on; $held['http3']['udp'] = 'closed'; $held['http3']['held_by'] = ['cloudflare', 'TAILSCALE', 'evil', 5];
+    $p = $F::protocols(['protocols' => $held]);
+    $check($p['http3']['port'] === 'held' && $p['http3']['holders'] === ['Cloudflare', 'Tailscale'], 'a Zero Trust lock keeps 443/udp closed: held, by whom — and only the three it can be');
+    $closed = $on; $closed['http3']['udp'] = 'closed';
+    $nofw = $on; $nofw['http3']['udp'] = 'no-firewall';
+    $odd = $on; $odd['http3']['udp'] = 'wide-open';
+    $check($F::protocols(['protocols' => $closed])['http3']['port'] === 'closed' && $F::protocols(['protocols' => $nofw])['http3']['port'] === 'unfiltered' && $F::protocols(['protocols' => $odd])['http3']['port'] === 'closed', 'on with the port closed and nobody holding it: closed; no firewall active: unfiltered; an unknown value is not open');
+    $vuln = $off; $vuln['nginx'] = ['version' => '1.31.8', 'security' => 'vulnerable', 'floor' => '1.31.9'];
+    $p = $F::protocols(['protocols' => $vuln]);
+    $check(str_contains((string) $p['blocked'], 'nginx 1.31.8 lacks the latest security fixes (1.31.9 has them)') && ! $p['http2']['can_enable'] && ! $p['http3']['can_enable'], 'an nginx below its floor: neither is offered, and the card says why');
+    $distro = $off; $distro['nginx'] = ['version' => '1.24.0', 'security' => 'distro', 'floor' => '1.31.9'];
+    $distro['http2'] = ['enabled' => false, 'available' => false, 'reason' => 'nginx 1.24.0 has no http2 directive (1.25.1 and later do) — nginx.org mainline has it: cipi nginx upgrade'];
+    $p = $F::protocols(['protocols' => $distro]);
+    $check(str_contains((string) $p['blocked'], "Ubuntu's archive") && ! $p['http2']['available'] && str_contains((string) $p['http2']['reason'], 'no http2 directive') && ! $p['http2']['can_enable'], 'the Ubuntu archive\'s nginx: not offered, the server\'s reason kept');
+    $own = $off; $own['http3']['elsewhere'] = ['/etc/nginx/sites-enabled/own']; $own['http2']['elsewhere'] = ['/etc/nginx/sites-enabled/legacy'];
+    $p = $F::protocols(['protocols' => $own]);
+    $check(! $p['http3']['can_enable'] && $p['http3']['elsewhere'] === ['/etc/nginx/sites-enabled/own'] && $p['http2']['can_enable'], 'QUIC already set up by hand: HTTP/3 is not offered (the server would refuse); HTTP/2 elsewhere is only named');
+    $check($F::managedLabel('http3') === 'HTTP/3' && $F::managedLabel('zero-trust') === 'Zero Trust', 'the rule of 443/udp is HTTP/3\'s');
+
+    $fwView = (string) file_get_contents($root.'/resources/views/livewire/firewall.blade.php');
+    $fwComp = (string) file_get_contents($root.'/src/Livewire/Firewall.php');
+    $client = (string) file_get_contents($root.'/src/Services/CipiApiClient.php');
+    $card = substr($fwView, (int) strpos($fwView, '{{-- ── HTTP/2 and HTTP/3'), (int) strpos($fwView, '{{-- ── CrowdSec') - (int) strpos($fwView, '{{-- ── HTTP/2 and HTTP/3'));
+    $check(str_contains($card, 'data-firewall-protocols') && str_contains($card, 'data-protocol="http2"') && str_contains($card, 'data-protocol="http3"')
+        && str_contains($card, "wire:click=\"setProtocol('http2', true)\"") && str_contains($card, "wire:click=\"setProtocol('http2', false)\"")
+        && str_contains($card, "wire:click=\"setProtocol('http3', true)\"") && str_contains($card, "wire:click=\"setProtocol('http3', false)\""), 'Firewall tab: the HTTP/2 and HTTP/3 card — each on and off');
+    $check(str_contains($card, 'data-protocols-unsupported') && str_contains($card, 'data-protocols-blocked') && str_contains($card, 'data-protocol-held') && str_contains($card, 'data-protocol-closed') && str_contains($card, 'data-protocol-unavailable'),
+        '…a word for an older server, an nginx to update first, a port a lock holds, a port left closed, an nginx that cannot');
+    $check(substr_count($card, "@if(\$h2['enabled'])") >= 2 && str_contains($card, "@elseif(\$h2['can_enable'])") && str_contains($card, "@elseif(\$h3['can_enable'])") && substr_count($card, 'data-confirm="Turn HTTP/') === 4, '…Turn on only where the server says it may be; every on and off asks first');
+    $cardText = (string) preg_replace(['/\{\{--.*?--\}\}/s', '/@php.*?@endphp/s'], '', $card);
+    $check(! preg_match('/\b(Cipi|API|cipi\/api|cipi\/gui) \d+\.\d+/', $cardText) && ! preg_match('/[^o] cipi (nginx|self-update)/', $cardText), '…no version of Cipi or of its API in its text; every command with sudo');
+    $check(substr_count($card, '<div') === substr_count($card, '</div>') && substr_count($card, '@if(') === substr_count($card, '@endif') && substr_count($card, '<li') === substr_count($card, '</li>'), '…balanced');
+    $check(str_contains($fwView, "@if((\$rule['managed_by'] ?? '') === 'http3')") && strpos($fwView, "=== 'http3')") < strpos($fwView, "@elseif(! empty(\$rule['protected']))"), 'the rules table: 443/udp reads HTTP/3, not "Kept open"');
+    $check(preg_match('/public function setProtocol\(string \$protocol, bool \$on\): void\s*\{\s*if \(! \$this->serverAllowed\(Access::MANAGE, \(int\) \$this->serverId\)\) \{\s*return;/', $fwComp) === 1
+        && str_contains($fwComp, "if (\$state === null || ! in_array(\$protocol, ['http2', 'http3'], true)) {") && str_contains($fwComp, "! \$state[\$protocol]['can_enable']") && str_contains($fwComp, "if (! \$on && ! \$state[\$protocol]['enabled']) {"),
+        'the component: Manage, one of the two, on only when the server says it may be, off only when it is on');
+    $check(str_contains($fwComp, "'protocols' => F::protocols(\$this->firewall),") && str_contains($fwComp, '$api->firewallProtocol($protocol, $on)'), '…the card is drawn from what the server last said');
+    $check(str_contains($client, "public function firewallProtocol(string \$protocol, bool \$on): array") && str_contains($client, "\$this->firewallChange(\$on ? 'put' : 'delete', '/firewall/'.\$protocol, [])") && str_contains($client, "if (! in_array(\$protocol, ['http2', 'http3'], true)) {"), 'the client: PUT|DELETE /firewall/http2 and /firewall/http3, and nothing else');
+    $demo = (string) file_get_contents($root.'/dev/demo/api/index.php');
+    $check(str_contains($demo, "'protocols' => [") && str_contains($demo, 'function demoFirewallProtocols(array &$fw, array $s): void') && str_contains($demo, "if (\$action === '/http2' || \$action === '/http3') {") && str_contains($demo, '|/real-ip/refresh|/http2|/http3)?'), 'demo API: protocols, on and off, 443/udp as its own rule');
+    $check(str_contains((string) file_get_contents($root.'/dev/screenshots.mjs'), "'firewall-protocols', 'firewall-protocols-light'") , 'screenshots: firewall-protocols');
+    $theme = (string) file_get_contents($root.'/src/Support/Theme.php');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.13.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.13.0]'), 'version 4.13.0+ (changelog 4.13.0)');
+
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

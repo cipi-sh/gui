@@ -231,6 +231,140 @@ class FirewallTest extends TestCase
         $this->tab()->assertDontSee('data-firewall-zt', false);
     }
 
+    /** HTTP/2 and HTTP/3 as a server reports them: both off, on a patched nginx, three apps on HTTPS. */
+    private function protocols(array $http2 = [], array $http3 = [], array $nginx = []): array
+    {
+        return [
+            'nginx' => $nginx + ['version' => '1.31.9', 'security' => 'patched', 'floor' => '1.31.9'],
+            'http2' => $http2 + ['enabled' => false, 'available' => true, 'reason' => null, 'elsewhere' => []],
+            'http3' => $http3 + ['enabled' => false, 'available' => true, 'reason' => null, 'elsewhere' => [], 'https_vhosts' => 3, 'vhosts' => 0, 'without' => [], 'udp' => 'closed', 'held_by' => []],
+        ];
+    }
+
+    /** The server reports them, and answers each change with the firewall as it is. */
+    private function withProtocols(array $protocols): void
+    {
+        $fw = $this->firewall() + ['protocols' => $protocols];
+        $this->answers['GET /api/firewall'] = [['data' => $fw], 200];
+        foreach (['PUT', 'DELETE'] as $method) {
+            foreach (['http2', 'http3'] as $protocol) {
+                $this->answers[$method.' /api/firewall/'.$protocol] = [['data' => $fw, 'message' => 'done'], 200];
+            }
+        }
+    }
+
+    #[Test]
+    public function http2_and_http3_are_turned_on_and_off_from_their_card(): void
+    {
+        $this->withProtocols($this->protocols());
+        $tab = $this->tab()
+            ->assertSeeHtml('data-firewall-protocols')
+            ->assertSee('HTTP/2 and HTTP/3')
+            ->assertDontSeeHtml('data-protocols-unsupported')
+            ->assertSeeHtml("wire:click=\"setProtocol('http2', true)\"")
+            ->assertSeeHtml("wire:click=\"setProtocol('http3', true)\"");
+
+        $tab->call('setProtocol', 'http2', true)->assertDispatched('notify');
+        $this->assertNotNull($this->sent('PUT', '/api/firewall/http2'));
+        $tab->call('setProtocol', 'http3', true);
+        $this->assertNotNull($this->sent('PUT', '/api/firewall/http3'));
+        // Off: only what is on.
+        $tab->call('setProtocol', 'http3', false);
+        $this->assertNull($this->sent('DELETE', '/api/firewall/http3'));
+
+        $this->withProtocols($this->protocols(['enabled' => true], ['enabled' => true, 'vhosts' => 2, 'without' => ['old'], 'udp' => 'open']));
+        $on = $this->tab()
+            ->assertSee('2 of 3 apps on HTTPS answer it')
+            ->assertSee('443/udp is open in this firewall')
+            ->assertSee('Left without it')
+            ->assertDontSeeHtml("wire:click=\"setProtocol('http2', true)\"");
+        $on->call('setProtocol', 'http3', false);
+        $on->call('setProtocol', 'http2', false);
+        $this->assertNotNull($this->sent('DELETE', '/api/firewall/http3'));
+        $this->assertNotNull($this->sent('DELETE', '/api/firewall/http2'));
+
+        // Only the two, whatever the request names.
+        $on->call('setProtocol', 'spdy', true);
+        $on->call('setProtocol', '../zt', false);
+        $this->assertCount(4, Http::recorded(fn (Request $r) => $r->method() !== 'GET'));
+    }
+
+    #[Test]
+    public function neither_is_offered_on_an_nginx_that_lacks_the_fixes_or_cannot_do_it(): void
+    {
+        $this->withProtocols($this->protocols(nginx: ['version' => '1.31.8', 'security' => 'vulnerable']));
+        $tab = $this->tab()
+            ->assertSeeHtml('data-protocols-blocked')
+            ->assertSee('nginx 1.31.8 lacks the latest security fixes')
+            ->assertSee('sudo cipi nginx upgrade')
+            ->assertDontSeeHtml("setProtocol('http2', true)")
+            ->assertDontSeeHtml("setProtocol('http3', true)");
+        // …and a request made up for it never reaches the server.
+        $tab->call('setProtocol', 'http2', true)->assertDispatched('notify');
+        $tab->call('setProtocol', 'http3', true);
+        $this->assertCount(0, Http::recorded(fn (Request $r) => $r->method() !== 'GET'));
+
+        $this->withProtocols($this->protocols(http3: ['available' => false, 'reason' => 'nginx 1.31.9 is built without HTTP/3 — nginx.org mainline has it: cipi nginx upgrade']));
+        $this->tab()
+            ->assertSee('is built without HTTP/3')
+            ->assertSeeHtml("setProtocol('http2', true)")
+            ->assertDontSeeHtml("setProtocol('http3', true)");
+
+        // QUIC set up by hand: the server would refuse, so it is not offered.
+        $this->withProtocols($this->protocols(http3: ['elsewhere' => ['/etc/nginx/sites-enabled/own']]));
+        $this->tab()->assertSee('/etc/nginx/sites-enabled/own')->assertDontSeeHtml("setProtocol('http3', true)");
+    }
+
+    #[Test]
+    public function the_port_of_http3_follows_the_zero_trust_lock_and_a_closed_one_is_said(): void
+    {
+        $this->withProtocols($this->protocols(['enabled' => true], ['enabled' => true, 'vhosts' => 3, 'udp' => 'closed', 'held_by' => ['cloudflare']]));
+        $this->tab()
+            ->assertSeeHtml('data-protocol-held')
+            ->assertSee('which Zero Trust keeps to Cloudflare')
+            ->assertDontSeeHtml('data-protocol-closed');
+
+        // Closed, and nobody holds it: said, with the way to open it again.
+        $this->withProtocols($this->protocols([], ['enabled' => true, 'vhosts' => 3, 'udp' => 'closed']));
+        $tab = $this->tab()->assertSeeHtml('data-protocol-closed')->assertSee('Check it again')->assertSee('HTTP/2 is off');
+        $tab->call('setProtocol', 'http3', true);
+        $this->assertNotNull($this->sent('PUT', '/api/firewall/http3'), 'on again while it is on: the server checks the vhosts and the port once more');
+
+        // Its rule in the list is HTTP/3's, not one of the ports the server is reached on.
+        $fw = $this->firewall() + ['protocols' => $this->protocols([], ['enabled' => true, 'vhosts' => 3, 'udp' => 'open'])];
+        $fw['ufw']['rules'] = [$this->rule(['port' => '443', 'proto' => 'udp', 'comment' => 'cipi-http3', 'managed_by' => 'http3', 'protected' => true, 'removable' => false])];
+        $this->answers['GET /api/firewall'] = [['data' => $fw], 200];
+        $this->tab()->assertSee('443/udp')->assertDontSee('Kept open')->assertSeeHtml("HTTP/3's port");
+    }
+
+    #[Test]
+    public function a_server_that_does_not_report_them_says_to_update_and_a_viewer_changes_nothing(): void
+    {
+        $tab = $this->tab()->assertSeeHtml('data-protocols-unsupported')->assertSee('sudo cipi self-update');
+        $tab->call('setProtocol', 'http2', true);
+        $this->assertNull($this->sent('PUT', '/api/firewall/http2'));
+
+        $this->withProtocols($this->protocols(['enabled' => true]));
+        $member = $this->member();
+        Access::replaceGrants((int) $member->getKey(), [$this->server->id => Access::VIEW], []);
+        $this->actingAs($member);
+        $viewer = $this->tab()
+            ->assertSee('Changing them needs Manage access')
+            ->assertDontSeeHtml("setProtocol('http2', false)")
+            ->assertDontSeeHtml("setProtocol('http3', true)");
+        $viewer->call('setProtocol', 'http2', false);
+        $viewer->call('setProtocol', 'http3', true);
+        $this->assertCount(0, Http::recorded(fn (Request $r) => $r->method() !== 'GET'));
+    }
+
+    #[Test]
+    public function the_servers_refusal_of_a_protocol_is_shown_as_it_said_it(): void
+    {
+        $this->withProtocols($this->protocols());
+        $this->answers['PUT /api/firewall/http3'] = [['error' => 'nginx did not open 443/udp — nothing changed'], 422];
+        $this->tab()->call('setProtocol', 'http3', true)->assertSet('error', 'nginx did not open 443/udp — nothing changed');
+    }
+
     #[Test]
     public function the_servers_refusal_is_shown_as_it_said_it(): void
     {

@@ -112,7 +112,9 @@
                                         <td class="font-mono text-xs">{{ F::fromLabel($rule) }}@if(($rule['interface'] ?? '') !== '')<span class="text-subtle"> on {{ $rule['interface'] }}</span>@endif</td>
                                         <td class="text-xs text-muted whitespace-nowrap">{{ F::familyLabel($rule['family'] ?? null) }}</td>
                                         <td class="text-right whitespace-nowrap">
-                                            @if(! empty($rule['protected']))
+                                            @if(($rule['managed_by'] ?? '') === 'http3')
+                                                <span class="badge badge-neutral" title="HTTP/3's port: it closes when HTTP/3 is turned off, on this page">HTTP/3</span>
+                                            @elseif(! empty($rule['protected']))
                                                 <span class="badge badge-accent" title="Keeps the server reachable: closed only with Zero Trust — the mesh network in the Zero Trust tab, Cloudflare's lock at the server">Kept open</span>
                                             @elseif($managed = F::managedLabel($rule['managed_by'] ?? null))
                                                 <span class="badge badge-neutral" title="{{ $rule['comment'] ?? '' }}">{{ $managed }}</span>
@@ -309,6 +311,102 @@
                         <button type="button" wire:click="enableRealIp" data-confirm="Take the visitor's address from Cloudflare for requests coming from Cloudflare's ranges? nginx reloads." class="btn btn-primary" wire:loading.attr="disabled" wire:target="enableRealIp"><x-cipi::icon name="power" /> Turn on</button>
                     @else
                         <p class="text-muted text-sm">Changing it needs Manage access to this server.</p>
+                    @endif
+                @endif
+            </div>
+
+            {{-- ── HTTP/2 and HTTP/3 ────────────────────────────────── --}}
+            <div class="card" data-firewall-protocols>
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="bolt" /> HTTP/2 and HTTP/3</h2>
+                        <p class="card-subtitle">Off until you turn them on, each for the whole server. Off, the sites answer HTTP/1.1 over TLS and nginx's HTTP/2 and HTTP/3 code cannot be reached at all; on, a page loads over fewer and faster connections — HTTP/3 most of all on phones and unsteady networks.</p>
+                    </div>
+                </div>
+
+                @if($protocols === null)
+                    <p class="text-sm text-muted" data-protocols-unsupported>Not available on this server yet: update Cipi on it (<code>sudo cipi self-update</code>).</p>
+                @else
+                    @php
+                        $h2 = $protocols['http2'];
+                        $h3 = $protocols['http3'];
+                        $lockedBy = $h3['holders'] !== [] ? implode(' and ', $h3['holders']) : null;
+                    @endphp
+                    @if($protocols['blocked'] !== null)
+                        <x-cipi::alert type="warn" class="mb-4" data-protocols-blocked>{{ $protocols['blocked'] }} Neither is turned on until nginx is updated, at the server: <code>sudo cipi nginx upgrade</code>.</x-cipi::alert>
+                    @endif
+                    <ul>
+                        <li class="list-row items-start" data-protocol="http2">
+                            <div class="flex-1 min-w-0" style="min-width: 16rem;">
+                                <p class="flex items-center gap-2 font-semibold text-strong">HTTP/2 <span class="badge {{ $h2['enabled'] ? 'badge-green' : 'badge-gray' }}">{{ $h2['enabled'] ? 'On' : 'Off' }}</span></p>
+                                @if($h2['enabled'])
+                                    <p class="text-sm text-soft mt-1">Every HTTPS site of this server answers it: the apps, the panel and its API. A browser that does not ask for it gets HTTP/1.1.</p>
+                                @elseif(! $h2['available'])
+                                    <p class="text-sm text-soft mt-1" data-protocol-unavailable>{{ $h2['reason'] ?? 'The nginx of this server cannot do it.' }}</p>
+                                @else
+                                    <p class="text-sm text-soft mt-1">Turned on, every HTTPS site of this server answers it: the apps, the panel and its API. A browser that does not ask for it gets HTTP/1.1, as now.</p>
+                                @endif
+                                @if($h2['elsewhere'] !== [])
+                                    <p class="text-xs text-muted mt-1">Also turned on in configuration Cipi did not write: <span class="font-mono break-words">{{ implode(', ', $h2['elsewhere']) }}</span> — that is changed at the server.</p>
+                                @endif
+                            </div>
+                            @if($canManage)
+                                @if($h2['enabled'])
+                                    <button type="button" wire:click="setProtocol('http2', false)" data-confirm="Turn HTTP/2 off? The sites go back to HTTP/1.1 over TLS.{{ $h3['enabled'] ? ' HTTP/3 stays on.' : '' }}" class="btn btn-ghost danger" wire:loading.attr="disabled" wire:target="setProtocol">Turn off</button>
+                                @elseif($h2['can_enable'])
+                                    <button type="button" wire:click="setProtocol('http2', true)" data-confirm="Turn HTTP/2 on for every HTTPS site of this server? nginx is tested first, then reloads." class="btn btn-primary" wire:loading.attr="disabled" wire:target="setProtocol"><x-cipi::icon name="power" /> Turn on</button>
+                                @endif
+                            @endif
+                        </li>
+                        <li class="list-row items-start" data-protocol="http3">
+                            <div class="flex-1 min-w-0" style="min-width: 16rem;">
+                                <p class="flex items-center gap-2 font-semibold text-strong">HTTP/3 <span class="badge {{ $h3['enabled'] ? ($h3['port'] === 'closed' ? 'badge-red' : 'badge-green') : 'badge-gray' }}">{{ $h3['enabled'] ? 'On' : 'Off' }}</span></p>
+                                @if($h3['enabled'])
+                                    <p class="text-sm text-soft mt-1">{{ $h3['vhosts'] }} of {{ $h3['https_vhosts'] }} {{ $h3['https_vhosts'] === 1 ? 'app' : 'apps' }} on HTTPS {{ $h3['vhosts'] === 1 ? 'answers' : 'answer' }} it, over QUIC on 443/udp. An app answers it from the moment it has a certificate; the panel and its API stay on TCP.</p>
+                                    @if($h3['without'] !== [])
+                                        <p class="text-xs text-muted mt-1">Left without it: <span class="font-mono">{{ implode(', ', $h3['without']) }}</span> — {{ count($h3['without']) === 1 ? 'its vhost is' : 'their vhosts are' }} not written the way Cipi writes them.</p>
+                                    @endif
+                                    @if($h3['port'] === 'open')
+                                        <p class="text-xs text-muted mt-1">443/udp is open in this firewall.</p>
+                                    @elseif($h3['port'] === 'held')
+                                        <p class="text-xs text-muted mt-1" data-protocol-held>443/udp is closed with 80/443, which Zero Trust keeps to {{ $lockedBy }}: it opens with them at the unlock. Behind Cloudflare, visitors get HTTP/3 from Cloudflare.</p>
+                                    @elseif($h3['port'] === 'unfiltered')
+                                        <p class="text-xs text-muted mt-1">No firewall is active on this server: nothing here filters 443/udp.</p>
+                                    @else
+                                        <x-cipi::alert type="danger" class="mt-3" data-protocol-closed>443/udp is closed in this firewall: HTTP/3 cannot be reached. <em>Check it again</em> opens it.</x-cipi::alert>
+                                    @endif
+                                    @if(! $h2['enabled'])
+                                        <p class="text-xs text-muted mt-1">HTTP/2 is off: a visitor whose network blocks UDP gets HTTP/1.1. The two are usually on together.</p>
+                                    @endif
+                                @elseif(! $h3['available'])
+                                    <p class="text-sm text-soft mt-1" data-protocol-unavailable>{{ $h3['reason'] ?? 'The nginx of this server cannot do it.' }}</p>
+                                @else
+                                    <p class="text-sm text-soft mt-1">Turned on, every app with a certificate answers it over QUIC, on 443/udp — opened in this firewall — and tells browsers so: a browser uses it from its second request. The panel and its API stay on TCP.</p>
+                                    @if($lockedBy !== null)
+                                        <p class="text-xs text-muted mt-1" data-protocol-held>Zero Trust keeps 80/443 to {{ $lockedBy }}: 443/udp would stay closed with them.</p>
+                                    @endif
+                                @endif
+                                @if($h3['elsewhere'] !== [])
+                                    <p class="text-xs text-muted mt-1">QUIC is already set up in configuration Cipi did not write: <span class="font-mono break-words">{{ implode(', ', $h3['elsewhere']) }}</span> — that is changed at the server, not here.</p>
+                                @endif
+                            </div>
+                            @if($canManage)
+                                @if($h3['enabled'])
+                                    <div class="flex flex-wrap justify-end gap-2">
+                                        @if($protocols['blocked'] === null && ($h3['port'] === 'closed' || $h3['without'] !== []))
+                                            <button type="button" wire:click="setProtocol('http3', true)" class="btn btn-secondary" wire:loading.attr="disabled" wire:target="setProtocol"><x-cipi::icon name="refresh" /> Check it again</button>
+                                        @endif
+                                        <button type="button" wire:click="setProtocol('http3', false)" data-confirm="Turn HTTP/3 off? 443/udp is closed and the apps answer over TCP only." class="btn btn-ghost danger" wire:loading.attr="disabled" wire:target="setProtocol">Turn off</button>
+                                    </div>
+                                @elseif($h3['can_enable'])
+                                    <button type="button" wire:click="setProtocol('http3', true)" data-confirm="Turn HTTP/3 on for every app with a certificate? 443/udp is opened in the firewall; nginx is tested first, then reloads." class="btn btn-primary" wire:loading.attr="disabled" wire:target="setProtocol"><x-cipi::icon name="power" /> Turn on</button>
+                                @endif
+                            @endif
+                        </li>
+                    </ul>
+                    <p class="text-xs text-muted mt-3">A firewall in front of the server — your provider's — has to let 443/udp through too. A domain proxied by Cloudflare gets HTTP/2 and HTTP/3 from Cloudflare, on or off here. Every change is tested with <code>nginx -t</code> first: refused, nothing changes.</p>
+                    @if(! $canManage)
+                        <p class="text-muted text-sm mt-2">Changing them needs Manage access to this server.</p>
                     @endif
                 @endif
             </div>

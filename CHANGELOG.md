@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.13.0] — 2026-11-29
+
+**HTTP/2 and HTTP/3, from the Firewall tab.** Each is one setting for the whole server, off until someone turns it on. For Cipi 5.22.0 and cipi/api 1.51; on a server without them the card says to update Cipi.
+
+### Added
+
+- **Server → Firewall → HTTP/2 and HTTP/3.** Two rows, each with *Turn on* and *Turn off* (asked first):
+  - **HTTP/2** — every HTTPS site of the server: the apps, the panel and its API.
+  - **HTTP/3** — every app with a certificate, over QUIC on 443/udp: how many of the apps on HTTPS answer it, the ones left out (a vhost not written the way Cipi writes it), and its port. The port is *open in this firewall*; *closed with 80/443* by the Zero Trust lock that holds them, named (Cloudflare, Tailscale, NetBird) — it opens with them at the unlock; *not filtered* when no firewall is active on the server; or *closed*, in red, with **Check it again**, which has the server go over the vhosts and the port once more. While HTTP/2 is off the row says what a visitor without UDP gets.
+  - **Not offered** where the server would refuse: an nginx that lacks the latest security fixes or is the build of Ubuntu's archive (the card says so, with `sudo cipi nginx upgrade`), an nginx that cannot do it (the server's own reason), QUIC already set up by hand (the files named). HTTP/2 turned on in configuration Cipi did not write is named too.
+  - The server's refusal — nginx refusing the configuration, 443/udp held by another program — is shown as it said it; nothing changed on the server.
+- **The rules list**: 443/udp reads **HTTP/3** — the feature that owns it — and not *Kept open*; it closes when HTTP/3 is turned off.
+- `CipiApiClient::firewallProtocol()` (`PUT|DELETE /api/firewall/http2`, `/api/firewall/http3`). `Support\Firewall::protocols()`: the card's state from `protocols` of `GET /api/firewall` — what may be turned on, who holds the port. `Firewall::setProtocol()` takes one of the two and nothing else, on only when the server says it may be, off only when it is on, with Manage on the server.
+- Demo API: `protocols`, on and off, 443/udp as HTTP/3's own rule, closed by a lock of the demo's Zero Trust. Screenshots: `firewall-protocols`, `firewall-protocols-light` (the card, both on).
+
 ## [4.12.0] — 2026-11-29
 
 **The Cache tab of an app.** The page cache can keep its pages in memory, and next to it each app gets the cache that fits it: a **WordPress** its object cache on a Valkey of its own, a **Laravel** app its Valkey — shared or its own, turned on from its own page. For Cipi 5.20.0 and cipi/api 1.50; on a server without them, the tab is the page cache as before.

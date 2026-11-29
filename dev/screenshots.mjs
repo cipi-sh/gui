@@ -148,6 +148,14 @@ try {
   if (want('server-monitor')) { await goto('/server/1?tab=monitor'); await ready(); await shoot('server-monitor'); }
   if (want('server-api-access')) { await goto('/server/1?tab=ip'); await ready(); await shoot('server-api-access'); }
   if (want('server-firewall', 'server-firewall-light')) { await goto('/server/1?tab=firewall'); await ready(); await shoot('server-firewall'); await theme('light'); await shoot('server-firewall-light'); await theme('dark'); }
+  // HTTP/2 and HTTP/3, both turned on (the card alone), then off again as a server starts.
+  if (want('firewall-protocols', 'firewall-protocols-light')) {
+    await goto('/server/1?tab=firewall'); await ready();
+    await callOn('firewall', 'setProtocol', 'http2', true); await callOn('firewall', 'setProtocol', 'http3', true);
+    await shootElement('firewall-protocols', '[data-firewall-protocols]');
+    await theme('light'); await shootElement('firewall-protocols-light', '[data-firewall-protocols]'); await theme('dark');
+    await callOn('firewall', 'setProtocol', 'http3', false); await callOn('firewall', 'setProtocol', 'http2', false);
+  }
   // Zero Trust: production has a tunnel and a tailnet side by side.
   if (want('server-zero-trust', 'server-zero-trust-light')) {
     await goto('/server/1?tab=zt'); await ready(); await shoot('server-zero-trust');
