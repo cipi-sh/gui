@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.13.1] — 2026-11-29
+
+**An app's logs: an empty file is shown, and no log yet is not a server to update.**
+
+### Fixed
+
+- **An empty log was dropped.** The log viewer left out every file with no lines on the page: an app whose `laravel.log` is empty since its last rotation got *Laravel logs were not returned by the server API. On the server run: sudo cipi self-update && sudo cipi api update…* — the server had sent the file. A file with no lines is now shown with its path: *empty* and *Empty — nothing has been written to it since it was created or last rotated.* A page older than a file shows the file and *No older lines in this file.*
+- **No log of a kind yet** — the PHP-FPM log of an app that never had a PHP error, the Laravel log before its first entry — no longer tells to update the server. The hint says when that log appears: PHP writes `php-fpm-error.log` at the first error a request raises (a Laravel app logs its own errors under *Laravel*), Laravel writes `storage/logs/laravel.log` at its first entry. When the server did not answer, its own warning is shown, as before, and no hint over it.
+- With cipi/api 1.51.1 the server no longer sends that warning when it answered with no file; Cipi 5.22.1 creates the PHP-FPM error log of every PHP app, empty, so the filter shows the file.
+- `tests/Feature/LogViewerEmptyTest.php` (new): an empty `laravel.log`, no PHP-FPM log, no Laravel log, a server that did not answer, a page older than the file. `tests/standalone.php`: the same in the code and the views.
+
 ## [4.13.0] — 2026-11-29
 
 **HTTP/2 and HTTP/3, from the Firewall tab.** Each is one setting for the whole server, off until someone turns it on. For Cipi 5.22.0 and cipi/api 1.51; on a server without them the card says to update Cipi.

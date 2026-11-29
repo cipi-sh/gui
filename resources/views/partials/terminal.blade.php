@@ -48,7 +48,7 @@
             @endphp
             <div class="terminal-line {{ $class }}">{{ $line === '' ? ' ' : $line }}</div>
         @empty
-            <div class="terminal-line dim">No output.</div>
+            <div class="terminal-line dim">{{ $emptyText ?? 'No output.' }}</div>
         @endforelse
     </div>
 </div>

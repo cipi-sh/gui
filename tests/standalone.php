@@ -1056,6 +1056,17 @@ namespace {
     $theme = (string) file_get_contents($root.'/src/Support/Theme.php');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.13.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.13.0]'), 'version 4.13.0+ (changelog 4.13.0)');
 
+    echo "--- 4.13.1: an empty log, or none yet, is not a server to update\n";
+    $lv = (string) file_get_contents($root.'/src/Livewire/LogViewer.php');
+    $lvv = (string) file_get_contents($root.'/resources/views/livewire/log-viewer.blade.php');
+    $term = (string) file_get_contents($root.'/resources/views/partials/terminal.blade.php');
+    $check(! str_contains($lv, 'self-update') && ! str_contains($lv, 'not returned by the server API'), 'the log viewer never tells to update the server itself: the server\'s warnings do, when it did not answer');
+    $check(str_contains($lv, "if (\$this->files === [] && \$this->warnings === []) {") && str_contains($lv, '$this->hint = $this->noFileHint($this->logType);'), 'no file and no warning: the hint says when that log appears');
+    $check(! preg_match('/if \(\$lines === \[\]\) \{\s*continue;/', $lv) && str_contains($lv, "\$file['empty'] = \$lines === [] && (int) (\$file['total_lines'] ?? 0) === 0;"), 'a file with no lines is kept, marked empty when it has none at all');
+    $check(str_contains($lvv, "'emptyText' => (\$file['empty'] ?? false)") && str_contains($lvv, 'No older lines in this file.') && str_contains($term, "{{ \$emptyText ?? 'No output.' }}"), 'the view: an empty file says so, a page older than the file says so; the terminal keeps "No output." for the rest');
+    $check(str_contains($lv, "'php' => 'No PHP-FPM log for this app yet: PHP writes php-fpm-error.log at the first error a request raises.") && str_contains($lv, "'laravel' => 'No Laravel log for this app yet: Laravel writes storage/logs/laravel.log at its first entry.'"), 'the hints for PHP-FPM and Laravel say when each file is written');
+    $check(! preg_match('/\b(Cipi|API) [0-9]+\.[0-9]+/', $lv.$lvv), 'no Cipi or API version in the texts');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.13.1', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.13.1]'), 'version 4.13.1+ (changelog 4.13.1)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

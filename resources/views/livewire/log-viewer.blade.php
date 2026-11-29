@@ -40,7 +40,10 @@
                 @include('cipi-gui::partials.terminal', [
                     'lines' => $file['lines'] ?? [],
                     'title' => $file['path'] ?? 'log',
-                    'subtitle' => number_format((int) ($file['total_lines'] ?? 0)).' lines · page '.($file['page'] ?? 1).'/'.($file['total_pages'] ?? 1),
+                    'subtitle' => ($file['empty'] ?? false) ? 'empty' : number_format((int) ($file['total_lines'] ?? 0)).' lines · page '.($file['page'] ?? 1).'/'.max(1, (int) ($file['total_pages'] ?? 1)),
+                    'emptyText' => ($file['empty'] ?? false)
+                        ? 'Empty — nothing has been written to it since it was created or last rotated.'
+                        : 'No older lines in this file.',
                     'tall' => count($files) === 1,
                 ])
             @endforeach

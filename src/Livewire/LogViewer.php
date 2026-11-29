@@ -133,13 +133,11 @@ class LogViewer extends Component
                 }
             }
 
-            if ($this->files === [] && $this->logType === 'laravel') {
-                $this->hint = 'Laravel logs were not returned by the server API. '
-                    .'On the server run: sudo cipi self-update && sudo cipi api update, then test '
-                    .'`sudo -u www-data sudo cipi app logs read '.$this->appName.' --type=laravel --page=1 --per-page=20`';
-            } elseif ($this->files === []) {
-                $this->hint = 'No log output for filter "'.ucfirst($this->logType).'". '
-                    .'On the server test: `sudo -u www-data sudo cipi app logs read '.$this->appName.' --type=all --page=1 --per-page=20`';
+            // No file at all. When the server could not answer, its warnings say
+            // so (and what to run); otherwise it answered that the app has no
+            // log of this kind yet — which is not a server to update.
+            if ($this->files === [] && $this->warnings === []) {
+                $this->hint = $this->noFileHint($this->logType);
             }
         } catch (CipiApiException $e) {
             $this->handleApiError($e);
@@ -147,6 +145,19 @@ class LogViewer extends Component
         } finally {
             $this->loading = false;
         }
+    }
+
+    /** What it means that the app has no log file of a kind: when each one appears. */
+    protected function noFileHint(string $type): string
+    {
+        return match ($type) {
+            'php' => 'No PHP-FPM log for this app yet: PHP writes php-fpm-error.log at the first error a request raises. A Laravel app logs its own errors under Laravel.',
+            'laravel' => 'No Laravel log for this app yet: Laravel writes storage/logs/laravel.log at its first entry.',
+            'worker' => 'No worker log for this app: it has no worker, or none has written yet.',
+            'deploy' => 'No deploy log for this app yet: it is written at the first deploy.',
+            'nginx' => 'No Nginx log for this app yet.',
+            default => 'No log file for this app yet.',
+        };
     }
 
     /** @return array<string, mixed> */
@@ -193,11 +204,16 @@ class LogViewer extends Component
 
             $lines = array_values(array_filter($lines, fn ($line) => is_string($line) && $line !== ''));
 
-            if ($lines === []) {
+            // A file with no lines is kept: it exists and is empty (laravel.log
+            // since its last rotation, the PHP error log before its first
+            // error), or this page is older than its first line. Dropping it
+            // made an empty laravel.log read as a server that sent nothing.
+            if (! is_string($file['path'] ?? null) || $file['path'] === '') {
                 continue;
             }
 
             $file['lines'] = $lines;
+            $file['empty'] = $lines === [] && (int) ($file['total_lines'] ?? 0) === 0;
             $normalized[] = $file;
         }
 
