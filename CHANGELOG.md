@@ -13,6 +13,7 @@
 - **The sidebar keeps only its icons next to that column.** Each icon names itself on hover and on keyboard focus (a server with its host, as before, in its tooltip); the version is left out and *Docs ↗* stays. On every other page — and on a server or app page while there is no column (no server, an app still loading or not available) — the sidebar is as before.
 - **Below 1024px** a *Section* button opens the same list in a drawer from the left, like the main menu on phones.
 - `Support\Sections::group()`: the tabs under their headings. `ServerManage::TAB_GROUPS`, `AppDetail::TAB_GROUPS`. `partials/section-nav` (the list), `partials/section-nav-drawer` (the button and its drawer), `<x-cipi::drawer>` — the drawer the main menu on phones uses too. Icon `chevron-left`.
+- Screenshots of the server and app pages retaken (`job-deploy` and `app-env` not: their step in `dev/screenshots.mjs` reaches the wrong Livewire component, as on 4.13.1).
 - `tests/Feature/SectionNavTest.php` (new): the grouping, every tab of a server and of an app in a group, the column and the drawer on both pages, no column without a server. `tests/standalone.php`: the same in the code and the views.
 
 ## [4.13.1] — 2026-11-29
