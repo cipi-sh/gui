@@ -15,6 +15,7 @@ use CipiGui\Services\CipiApiException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use CipiGui\Support\Panel;
+use CipiGui\Support\Sections;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -48,6 +49,14 @@ class ServerManage extends Component
         'sync' => 'Transfer',
         'updates' => 'Updates',
         'ip' => 'API access',
+    ];
+
+    /** The section column groups TABS under these headings, in this order. */
+    public const TAB_GROUPS = [
+        'General' => ['overview', 'metrics', 'health', 'monitor'],
+        'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages'],
+        'Security' => ['ssh', 'firewall', 'zt', 'ip'],
+        'Operations' => ['backups', 'sync', 'updates', 'smtp', 'disk'],
     ];
 
     #[Url(as: 'tab', except: 'overview')]
@@ -900,6 +909,15 @@ class ServerManage extends Component
 
             'server' => $server,
             'tabs' => self::TABS,
+            'sectionNav' => [
+                'sections' => Sections::group(self::TABS, self::TAB_GROUPS),
+                'activeTab' => $this->activeTab,
+                'counts' => [],
+                // Fleet view: the dashboard is the list of servers; one server: its overview.
+                'backHref' => route('cipi-gui.dashboard'),
+                'backLabel' => 'Dashboard',
+                'ariaLabel' => 'Server sections',
+            ],
         ])->title($server ? 'Server · '.$server->name : 'Server');
     }
 }

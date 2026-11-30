@@ -1,4 +1,8 @@
-<div>
+<div @class(['section-layout' => $app])>
+    @if($app)
+        @include('cipi-gui::partials.section-nav', $sectionNav)
+    @endif
+    <div class="min-w-0">
     @if($loading && ! $app)
         <div class="skeleton h-4 w-32 mb-3"></div>
         <div class="skeleton h-8 w-64 mb-6"></div>
@@ -148,15 +152,7 @@
             <x-cipi::alert type="info" class="mb-4">Read-only: your access lets you look at this app{{ ($can['deploy'] ?? false) ? ' and deploy it' : '' }}, not change it.</x-cipi::alert>
         @endunless
 
-        <nav class="tabs" aria-label="App sections">
-            @foreach($tabs as $tab => $label)
-                <button type="button" wire:click="setTab('{{ $tab }}')" class="tab-btn {{ $activeTab === $tab ? 'active' : '' }}" @if($activeTab === $tab) aria-current="page" @endif>
-                    {{ $label }}
-                    @if($tab === 'domains' && count($aliases))<span class="count">{{ count($aliases) + 1 }}</span>@endif
-                    @if($tab === 'routing' && (count($app['redirects']) + count($app['proxies'])))<span class="count">{{ count($app['redirects']) + count($app['proxies']) }}</span>@endif
-                </button>
-            @endforeach
-        </nav>
+        @include('cipi-gui::partials.section-nav-drawer', $sectionNav)
 
         @if($error)
             <x-cipi::alert type="danger" class="mb-4">{{ $error }}</x-cipi::alert>
@@ -2098,4 +2094,5 @@
             </x-cipi::modal>
         @endif
     @endif
+    </div>
 </div>
