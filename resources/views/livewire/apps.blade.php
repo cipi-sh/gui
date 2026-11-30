@@ -221,9 +221,10 @@
                                             @if(! $deploysLoaded)
                                                 <span class="skeleton inline-block h-3 w-16"></span>
                                             @elseif($cell = $this->lastDeployCell($app))
-                                                <span class="inline-flex items-center gap-1.5 {{ $cell['state'] === 'none' ? 'text-subtle' : 'text-soft' }}" title="{{ $cell['title'] }}">
-                                                    @if($cell['state'] !== 'none')<span class="dot {{ $cell['state'] === 'failed' ? 'dot-red' : ($cell['state'] === 'rollback' ? 'dot-amber' : 'dot-green') }}" style="width:.4rem;height:.4rem;box-shadow:none"></span>@endif
-                                                    {{ $cell['when'] }}@if($cell['state'] === 'failed') <span class="text-danger">failed</span>@elseif($cell['state'] === 'rollback') <span class="text-muted">rollback</span>@endif
+                                                {{-- "failed" / "rollback" on a line of their own: on the time's line they widen the column once it loads and push the row actions onto a second line. --}}
+                                                <span class="inline-flex items-start gap-1.5 {{ $cell['state'] === 'none' ? 'text-subtle' : 'text-soft' }}" title="{{ $cell['title'] }}">
+                                                    @if($cell['state'] !== 'none')<span class="dot {{ $cell['state'] === 'failed' ? 'dot-red' : ($cell['state'] === 'rollback' ? 'dot-amber' : 'dot-green') }}" style="width:.4rem;height:.4rem;box-shadow:none;margin-top:.3rem"></span>@endif
+                                                    <span>{{ $cell['when'] }}@if($cell['state'] === 'failed')<span class="block text-danger">failed</span>@elseif($cell['state'] === 'rollback')<span class="block text-muted">rollback</span>@endif</span>
                                                 </span>
                                             @else
                                                 <span class="text-subtle" title="This server does not report it yet: update Cipi on it">—</span>
