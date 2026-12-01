@@ -162,8 +162,9 @@ class RustAndWildcardsTest extends TestCase
     {
         Livewire::test(Firewall::class, ['serverId' => $this->server->id])->call('init')
             ->assertSeeHtml('data-firewall-wildcards')
-            ->assertSee('crm.example.com')
-            ->assertSee('*.example.com')
+            ->assertSeeHtml('wire:key="held-crm.example.com"')
+            ->assertSee('app crm')
+            ->assertSee('app shop')
             ->assertSee('Install its certificate')
             ->assertDontSeeHtml('data-wildcards-none');
     }
@@ -174,7 +175,8 @@ class RustAndWildcardsTest extends TestCase
         Livewire::test(Firewall::class, ['serverId' => $this->server->id])->call('init')
             ->call('syncWildcards')
             ->assertSeeHtml('data-wildcards-none')
-            ->assertDontSee('crm.example.com');
+            ->assertDontSeeHtml('wire:key="held-crm.example.com"')
+            ->assertDontSee('Install its certificate');
 
         $this->assertTrue($this->sent('POST', '/api/nginx/wildcards/sync'));
     }
@@ -187,7 +189,7 @@ class RustAndWildcardsTest extends TestCase
         $this->actingAs($member);
 
         Livewire::test(Firewall::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('crm.example.com')
+            ->assertSeeHtml('wire:key="held-crm.example.com"')
             ->assertDontSee('Check again')
             ->call('syncWildcards');
 
