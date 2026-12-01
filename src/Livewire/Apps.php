@@ -119,6 +119,15 @@ class Apps extends Component
 
     public bool $rustScheduler = true;
 
+    /** Laravel Rust: Inertia server-side rendering, a Node process beside the app (one app per server). */
+    public bool $rustSsr = false;
+
+    /** Symfony: a Messenger worker on the async transport, made with the app. */
+    public bool $symfonyWorker = false;
+
+    /** Symfony: a worker on the Scheduler's transport (scheduler_default). */
+    public bool $symfonyScheduler = false;
+
     public string $docroot = '';
 
     public string $engine = '';
@@ -376,7 +385,7 @@ class Apps extends Component
             'user', 'domain', 'repository', 'branch', 'env', 'docroot', 'engine', 'dbName',
             'nodeMode', 'nodeFramework', 'nodeVersion', 'nodeBuild', 'nodeStart',
             'nodeOutput', 'nodeHealthPath', 'octane', 'assetBuild',
-            'bedrock', 'noDb', 'rustQueue', 'rustScheduler',
+            'bedrock', 'noDb', 'rustQueue', 'rustScheduler', 'rustSsr', 'symfonyWorker', 'symfonyScheduler',
         ]);
         $this->appKind = 'laravel';
         $this->createDraft = false;
@@ -438,15 +447,23 @@ class Apps extends Component
         if ($this->appKind !== 'laravel') {
             $this->octane = false;
         }
-        // A Laravel and a Laravel Rust app are created with a database: an engine is chosen from the start.
-        if (in_array($this->appKind, ['laravel', 'rust'], true) && $this->engine === '' && $this->availableEngines !== []) {
+        // A Laravel, a Symfony and a Laravel Rust app are created with a database: an engine is chosen from the start.
+        if (in_array($this->appKind, ['laravel', 'symfony', 'rust'], true) && $this->engine === '' && $this->availableEngines !== []) {
             $this->engine = $this->defaultEngine();
         }
         if ($this->appKind !== 'wordpress') {
             $this->bedrock = false;
         }
-        if (! in_array($this->appKind, ['wordpress', 'rust'], true)) {
+        if (! in_array($this->appKind, ['wordpress', 'symfony', 'rust'], true)) {
             $this->noDb = false;
+        }
+        // What one type asks for does not follow to another.
+        if ($this->appKind !== 'symfony') {
+            $this->symfonyWorker = false;
+            $this->symfonyScheduler = false;
+        }
+        if ($this->appKind !== 'rust') {
+            $this->rustSsr = false;
         }
 
         // A Laravel Rust app builds its frontend with one of the server's Node versions.
@@ -603,9 +620,9 @@ class Apps extends Component
                 $rules['docroot'] = ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._\/-]*$/'];
             }
         }
-        // An engine is chosen for the database of a Laravel Rust app (it has one unless told not to)
-        // and of a Symfony app that asks for one. WordPress runs on MySQL/MariaDB: nothing to choose.
-        $wantsEngine = $engines !== [] && (($isRust && ! $this->noDb) || ($this->appKind === 'symfony' && $this->dbName !== ''));
+        // An engine is chosen for the database of a Laravel Rust and of a Symfony app (each has one
+        // unless told not to). WordPress runs on MySQL/MariaDB: nothing to choose.
+        $wantsEngine = $engines !== [] && ! $isWordPress && ! $this->noDb;
         if ($wantsEngine) {
             if ($this->engine === '') {
                 $this->engine = $this->defaultEngine();
@@ -645,8 +662,20 @@ class Apps extends Component
             if (! $this->rustScheduler) {
                 $payload['scheduler'] = false;
             }
+            if ($this->rustSsr) {
+                $payload['ssr'] = true;
+            }
         } else {
             $payload['php'] = $this->php;
+            // Symfony: Messenger workers made with the app — off unless asked for.
+            if ($this->appKind === 'symfony') {
+                if ($this->symfonyWorker) {
+                    $payload['worker'] = true;
+                }
+                if ($this->symfonyScheduler) {
+                    $payload['scheduler'] = true;
+                }
+            }
             if ($isWordPress && $this->bedrock) {
                 $payload['docroot'] = 'web';
             } elseif (! $isWordPress && trim($this->docroot) !== '') {

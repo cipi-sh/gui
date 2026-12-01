@@ -226,35 +226,88 @@ class CreateAppTest extends TestCase
     }
 
     #[Test]
-    public function a_symfony_app_gets_a_database_only_when_one_is_named(): void
+    public function a_symfony_app_has_its_database_unless_told_not_to(): void
     {
         $form = $this->createForm()->call('setAppKind', 'symfony')
             ->assertSee('Document root')
             ->assertSeeHtml('data-create-db')
+            ->assertSeeHtml('data-create-no-db')
+            ->assertSeeHtml('data-create-symfony-workers')
             ->set('dbName', 'Bad-Name')
             ->call('createApp')
             ->assertHasErrors(['dbName']);
         $this->assertNull($this->createPayload());
 
-        $form->set('dbName', 'api')->call('createApp')->assertHasNoErrors();
+        $form->set('dbName', '')->call('createApp')->assertHasNoErrors();
 
         $payload = $this->createPayload();
         $this->assertSame('symfony', $payload['framework']);
-        $this->assertSame('api', $payload['db']);
-        $this->assertSame('mariadb', $payload['engine']);
+        $this->assertArrayNotHasKey('db', $payload, 'named like the app: the server default');
+        $this->assertSame('mariadb', $payload['engine'], 'the engine of the database it gets');
         $this->assertArrayNotHasKey('docroot', $payload, 'public is the server default');
-        $this->assertArrayNotHasKey('custom', $payload);
+        foreach (['custom', 'no_db', 'worker', 'scheduler', 'ssr', 'queue'] as $absent) {
+            $this->assertArrayNotHasKey($absent, $payload);
+        }
+    }
+
+    #[Test]
+    public function a_symfony_app_can_name_its_database_or_have_none(): void
+    {
+        $this->createForm()->call('setAppKind', 'symfony')->set('dbName', 'api')->call('createApp')->assertHasNoErrors();
+        $this->assertSame('api', $this->createPayload()['db']);
     }
 
     #[Test]
     public function a_symfony_app_without_a_database_sends_no_engine(): void
     {
-        $this->createForm()->call('setAppKind', 'symfony')->set('docroot', 'web')->call('createApp')->assertHasNoErrors();
+        $this->createForm()->call('setAppKind', 'symfony')->set('docroot', 'web')->set('noDb', true)->call('createApp')->assertHasNoErrors();
 
         $payload = $this->createPayload();
         $this->assertSame('web', $payload['docroot']);
+        $this->assertTrue($payload['no_db']);
         $this->assertArrayNotHasKey('db', $payload);
         $this->assertArrayNotHasKey('engine', $payload);
+    }
+
+    #[Test]
+    public function a_symfony_app_can_be_created_with_its_messenger_worker_and_scheduler(): void
+    {
+        $this->createForm()->call('setAppKind', 'symfony')
+            ->assertSee('Messenger worker')
+            ->set('symfonyWorker', true)
+            ->set('symfonyScheduler', true)
+            ->call('createApp')
+            ->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertTrue($payload['worker']);
+        $this->assertTrue($payload['scheduler']);
+    }
+
+    #[Test]
+    public function a_laravel_rust_app_can_have_inertia_server_side_rendering(): void
+    {
+        $this->createForm()->call('setAppKind', 'rust')
+            ->assertSeeHtml('data-create-rust-ssr')
+            ->set('rustSsr', true)
+            ->call('createApp')
+            ->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertTrue($payload['ssr']);
+        $this->assertArrayNotHasKey('worker', $payload, 'a Symfony option');
+    }
+
+    #[Test]
+    public function the_options_of_one_type_do_not_follow_to_another(): void
+    {
+        $this->createForm()->call('setAppKind', 'symfony')->set('symfonyWorker', true)
+            ->call('setAppKind', 'wordpress')->call('createApp')->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertSame('wordpress', $payload['framework']);
+        $this->assertArrayNotHasKey('worker', $payload);
+        $this->assertArrayNotHasKey('scheduler', $payload);
     }
 
     #[Test]
@@ -271,7 +324,7 @@ class CreateAppTest extends TestCase
         $payload = $this->createPayload();
         $this->assertSame('laravel-rust', $payload['framework']);
         $this->assertSame('mariadb', $payload['engine'], 'its database is on the engine chosen (the only one here)');
-        foreach (['php', 'node', 'start', 'output', 'queue', 'scheduler', 'no_db', 'db', 'custom'] as $absent) {
+        foreach (['php', 'node', 'start', 'output', 'queue', 'scheduler', 'ssr', 'no_db', 'db', 'custom'] as $absent) {
             $this->assertArrayNotHasKey($absent, $payload);
         }
     }

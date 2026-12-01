@@ -125,6 +125,15 @@ class ServerManage extends Component
 
     public array $nodeRuntimes = [];
 
+    /**
+     * The Rust toolchain of Laravel Rust apps (Node tab): the server's stable
+     * Rust, pinned toolchains, the apps. Null on a server that does not report it.
+     * What the server said, not what a request says: the apps a cache may be
+     * removed for are read from it.
+     */
+    #[Locked]
+    public ?array $rustStatus = null;
+
     /** Node major to install (Node tab; API 1.39+ / Cipi ≥ 5.9.0). */
     public string $nodeInstallMajor = '';
 
@@ -289,6 +298,12 @@ class ServerManage extends Component
                 $installable = $this->nodeInstallable();
                 if (! in_array($this->nodeInstallMajor, $installable, true)) {
                     $this->nodeInstallMajor = $installable[0] ?? '';
+                }
+                // A server that does not know the route yet has no Rust card: nothing to say.
+                try {
+                    $this->rustStatus = $this->client()->rustStatus();
+                } catch (CipiApiException) {
+                    $this->rustStatus = null;
                 }
             },
             'backups' => fn () => $this->loadBackups(),
@@ -584,6 +599,30 @@ class ServerManage extends Component
         }
 
         return false;
+    }
+
+    // ── The Rust toolchain of Laravel Rust apps ───────────────────────
+
+    /** install, update, prune: each a job on the server. */
+    public function rustAction(string $action): void
+    {
+        $labels = ['install' => 'Install Rust', 'update' => 'Update Rust', 'prune' => 'Remove unused Rust toolchains'];
+        if (! isset($labels[$action]) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+            return;
+        }
+
+        $this->startJob($labels[$action], fn (CipiApiClient $api) => $api->rustJob($action));
+    }
+
+    /** The build cache of one Laravel Rust app — an app the page lists, never a name the request made up. */
+    public function cleanRust(string $app): void
+    {
+        $known = array_column((array) ($this->rustStatus['apps'] ?? []), 'app');
+        if (! preg_match('/^[a-z][a-z0-9]{2,31}$/', $app) || ! in_array($app, $known, true) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+            return;
+        }
+
+        $this->startJob('Remove the build cache of '.$app, fn (CipiApiClient $api) => $api->rustClean($app));
     }
 
     // ── Optional packages (API 1.44+ / Cipi ≥ 5.14.0) ─────────────────

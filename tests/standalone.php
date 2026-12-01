@@ -1085,6 +1085,32 @@ namespace {
     $check(! preg_match('/\b(Cipi|API) [0-9]+\.[0-9]+/', $appsV), 'no Cipi or API version in the create form');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.0', '>=') && (bool) preg_match("/API = '1\.(5[2-9]|[6-9][0-9])'/", $theme) && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.0]'), 'version 4.14.0 or later, for API 1.52 or later; 4.14.0 is in the changelog');
 
+    echo "--- Symfony's environment and workers, Inertia SSR, the Rust toolchain, names under a wildcard\n";
+    $appsC2 = (string) file_get_contents($root.'/src/Livewire/Apps.php');
+    $appsV2 = (string) file_get_contents($root.'/resources/views/livewire/apps.blade.php');
+    $check(str_contains($appsC2, '$wantsEngine = $engines !== [] && ! $isWordPress && ! $this->noDb;') && str_contains($appsC2, "in_array(\$this->appKind, ['wordpress', 'symfony', 'rust'], true)")
+        && str_contains($appsV2, "@if(in_array(\$appKind, ['wordpress', 'symfony', 'rust'], true))"), 'a Symfony app has its database unless told not to: the engine is chosen, No database is offered');
+    $check(str_contains($appsC2, "\$payload['worker'] = true;") && str_contains($appsC2, "\$payload['ssr'] = true;") && str_contains($appsC2, 'public bool $symfonyWorker = false;') && str_contains($appsC2, 'public bool $rustSsr = false;')
+        && str_contains($appsC2, '$this->symfonyWorker = false;') && str_contains($appsC2, '$this->rustSsr = false;'), 'worker, scheduler and ssr are off unless ticked, sent only for their type, and do not follow to another type');
+    $check(str_contains($appsV2, 'data-create-symfony-workers') && str_contains($appsV2, 'wire:model="symfonyWorker"') && str_contains($appsV2, 'wire:model="symfonyScheduler"') && str_contains($appsV2, 'data-create-rust-ssr')
+        && str_contains($appsV2, 'One app per server can have it'), 'the view: the two Symfony switches, SSR for Laravel Rust with its one-per-server note');
+    $api2 = (string) file_get_contents($root.'/src/Services/CipiApiClient.php');
+    $check(str_contains($api2, "\$this->get('/rust')['data']") && str_contains($api2, "\$this->post('/rust/'.rawurlencode(\$action));") && str_contains($api2, '"/apps/{$app}/rust/clean"')
+        && str_contains($api2, "\$this->get('/nginx/wildcards')['data']") && str_contains($api2, "\$this->post('/nginx/wildcards/sync')['data']"), 'the client: the Rust toolchain and the wildcard report');
+    $sm2 = (string) file_get_contents($root.'/src/Livewire/ServerManage.php');
+    $smV2 = (string) file_get_contents($root.'/resources/views/livewire/server-manage.blade.php');
+    $check((bool) preg_match('/#\[Locked\]\s+public \?array \$rustStatus = null;/', $sm2) && str_contains($sm2, "\$labels = ['install' => 'Install Rust', 'update' => 'Update Rust', 'prune' => 'Remove unused Rust toolchains'];")
+        && str_contains($sm2, "! isset(\$labels[\$action]) || ! \$this->serverAllowed(Access::MANAGE") && str_contains($sm2, "in_array(\$app, \$known, true)")
+        && ! str_contains($sm2, "'remove' => 'Remove Rust'"), 'the server page: Rust read from the server (locked), three jobs for a manager, a cache removed only for an app the server listed; nothing removes Rust');
+    $check(str_contains($smV2, 'data-rust-toolchain') && str_contains($smV2, '@if($rustStatus !== null)') && str_contains($smV2, "wire:click=\"rustAction('update')\"") && str_contains($smV2, 'wire:click="cleanRust(@js($rustApp[\'app\']))"')
+        && str_contains($smV2, 'Inertia SSR') && ! str_contains($smV2, 'badge-warning'), 'its card: shown once the server reports it, the toolchain, pinned ones, each app with what runs beside it');
+    $fwC = (string) file_get_contents($root.'/src/Livewire/Firewall.php');
+    $fwV = (string) file_get_contents($root.'/resources/views/livewire/firewall.blade.php');
+    $check((bool) preg_match('/#\[Locked\]\s+public \?array \$wildcards = null;/', $fwC) && str_contains($fwC, '$this->wildcards = $this->client()->nginxWildcards();') && str_contains($fwC, 'public function syncWildcards(): void')
+        && str_contains($fwC, '$this->wildcards === null || ! $this->serverAllowed(Access::MANAGE'), 'the firewall page reads the names held under a wildcard on its own request; writing the guard again needs Manage');
+    $check(str_contains($fwV, 'data-firewall-wildcards') && str_contains($fwV, '@if($wildcards !== null)') && str_contains($fwV, 'data-wildcards-none') && str_contains($fwV, 'Install its certificate')
+        && str_contains($fwV, "'server' => \$serverId]"), 'its card: nothing on a server that does not report it, "None held" as the normal state, each name with the way out');
+
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

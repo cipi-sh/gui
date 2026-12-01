@@ -46,6 +46,14 @@ class Firewall extends Component
     #[Locked]
     public array $firewall = [];
 
+    /**
+     * `GET /api/nginx/wildcards`: the names under another app's wildcard that
+     * the server holds until they have HTTPS of their own. Null on a server
+     * that does not report them.
+     */
+    #[Locked]
+    public ?array $wildcards = null;
+
     // ── forms ──
     public string $rulePort = '';
 
@@ -87,6 +95,13 @@ class Firewall extends Component
             $this->loaded = true;
 
             return;
+        }
+
+        // Its own request: a server (or a token) that does not answer it leaves the page as it was.
+        try {
+            $this->wildcards = $this->client()->nginxWildcards();
+        } catch (CipiApiException) {
+            $this->wildcards = null;
         }
 
         try {
@@ -397,6 +412,21 @@ class Firewall extends Component
      *
      * @param  callable(CipiApiClient): array{data: ?array, message: string}  $call
      */
+    /** The guard written again from what nginx loads — after a vhost changed by hand. */
+    public function syncWildcards(): void
+    {
+        if ($this->wildcards === null || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+            return;
+        }
+
+        try {
+            $this->wildcards = $this->client()->nginxWildcardsSync();
+            $this->dispatch('notify', type: 'success', message: 'The guard was written again from what nginx loads.');
+        } catch (CipiApiException $e) {
+            $this->handleApiError($e);
+        }
+    }
+
     protected function change(callable $call, string $success): bool
     {
         try {

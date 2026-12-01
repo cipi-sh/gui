@@ -478,6 +478,13 @@
                                     <span class="check-card-text"><code>schedule:run</code> every minute, from the release being served.</span>
                                 </span>
                             </label>
+                            <label class="check-card sm:col-span-2" data-create-rust-ssr>
+                                <input type="checkbox" wire:model="rustSsr">
+                                <span>
+                                    <span class="check-card-title">Inertia server-side rendering</span>
+                                    <span class="check-card-text">A Node process beside the app renders the first page: <code>npm run build:ssr</code> on deploy, <code>INERTIA_SSR=true</code> in the <code>.env</code>. One app per server can have it: the job refuses a second.</span>
+                                </span>
+                            </label>
                         </div>
                     @else
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -554,11 +561,30 @@
                             </div>
                         @endif
                     @endif
+                    {{-- Symfony: Messenger and the Scheduler are components an app may not have — off unless asked for. --}}
+                    @if($appKind === 'symfony')
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-create-symfony-workers>
+                            <label class="check-card">
+                                <input type="checkbox" wire:model="symfonyWorker">
+                                <span>
+                                    <span class="check-card-title">Messenger worker</span>
+                                    <span class="check-card-text"><code>messenger:consume async</code> under Supervisor, started again on each new release. For an app that has <code>symfony/messenger</code>.</span>
+                                </span>
+                            </label>
+                            <label class="check-card">
+                                <input type="checkbox" wire:model="symfonyScheduler">
+                                <span>
+                                    <span class="check-card-title">Scheduler</span>
+                                    <span class="check-card-text">A worker on <code>scheduler_default</code>, the transport of <code>symfony/scheduler</code>.</span>
+                                </span>
+                            </label>
+                        </div>
+                    @endif
                     {{-- A custom or a Node app has no database of its own: one can be made with it. --}}
                     @if($appKind !== 'laravel')
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-create-db>
                             <div>
-                                @if(in_array($appKind, ['wordpress', 'rust'], true))
+                                @if(in_array($appKind, ['wordpress', 'symfony', 'rust'], true))
                                     <label for="app-db">Database</label>
                                     <input id="app-db" type="text" wire:model="dbName" class="font-mono" placeholder="named like the app" autocomplete="off" maxlength="64" @disabled($noDb)>
                                     <label class="inline-flex items-center gap-2 mt-2 text-sm font-normal" data-create-no-db>
@@ -570,7 +596,7 @@
                                 @endif
                                 @error('dbName') <p class="field-error">{{ $message }}</p> @enderror
                             </div>
-                            @if(count($availableEngines) > 1 && $appKind !== 'wordpress' && ! ($appKind === 'rust' && $noDb))
+                            @if(count($availableEngines) > 1 && $appKind !== 'wordpress' && ! (in_array($appKind, ['rust', 'symfony'], true) && $noDb))
                                 <div>
                                     <label for="app-db-engine">Database engine</label>
                                     <select id="app-db-engine" wire:model="engine">
@@ -585,7 +611,7 @@
                                 Created with the app and shown as its own: a user of the same name and a generated password, which the result of the job shows once.
                                 @if($appKind === 'wordpress') On MySQL/MariaDB, and already written to the app's <code>.env</code> with its salts. @endif
                                 @if($appKind === 'rust') Already written to the app's <code>.env</code> as <code>DATABASE_URL</code>. @endif
-                                @if($appKind === 'symfony') Written to the app's <code>.env</code> as <code>DATABASE_URL</code> when you name one. @endif
+                                @if($appKind === 'symfony') Already written to the app's <code>.env.local</code> as <code>DATABASE_URL</code>, with Messenger on it and a Valkey instance of the app's own as <code>REDIS_URL</code>. @endif
                                 @if($appKind === 'custom') WordPress and the like ask for exactly these: database name, user, password, host <code>127.0.0.1</code>. @endif
                                 A server that does not know the option creates the app without it: the database is then one click away in <strong>Databases</strong>.
                             </p>
