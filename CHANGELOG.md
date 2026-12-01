@@ -1,5 +1,22 @@
 # Changelog
 
+## [4.14.0] — 2026-12-01
+
+**WordPress, Symfony and Laravel Rust in the create form.** Three more app types next to Laravel, Node and Custom PHP — the ones a server with the matching Cipi and cipi/api creates with `framework`. On an older server the create job is refused with the server's own words.
+
+### Added
+
+- **WordPress** — from Git, with zero-downtime releases. The form asks what the type takes: the repository (required), the PHP version, *Bedrock* (a roots.io project, served from `web/`), an optional build command for the theme's assets, and the database: one named like the app is made with it, another name can be given, or *No database*. No engine to choose: WordPress runs on MySQL/MariaDB. A note says where plugins and themes come from — the repository — and why.
+- **Symfony** — from Git, with zero-downtime releases: the repository, the PHP version, the document root when it is not `public`, an optional build command (Encore, Vite), and a database when one is named (with its engine where the server has two).
+- **Laravel Rust** — marked beta: the repository, the Node version and the command of the frontend build, the health path (`/up` unless said), the database (named like the app unless *No database*, on the engine chosen), and two switches, on by default: the queue worker and the scheduler. Only what is turned off is sent.
+- **A repository is required** for the three, as for a Laravel app, and the form says so under the field and in its error: a site uploaded over SFTP, with no repository, is a Custom PHP app — whose hint no longer names WordPress as its example.
+- **The lists and the app page name the type**: *WordPress*, *Symfony*, *Laravel Rust* in place of *Custom PHP* and *Node SSR*, from the `framework` the server reports. The filters are unchanged — a WordPress or a Symfony app is under *Custom* and a Laravel Rust app under *Node*, as the server itself has them — and so is everything that asks whether an app is a Node or a custom one (`appKind()`): the tabs of each app are the ones it had.
+
+### Notes
+
+- The app page of a WordPress or a Symfony app is still a custom app's: deploys, rollback, the `.env`, SSL, aliases, logs and backups work; texts that describe a custom app's in-place deploy are not rewritten for releases yet. A Laravel Rust app has the Node tab (slots, restart, logs); its worker and scheduler switches after creation are in the API (`PUT /api/apps/{name}`), not in the page yet.
+- `tests/Feature/CreateAppTest.php`: seven new tests — each type's payload, the repository required, Bedrock, the database three ways, what is forgotten when the type changes. `tests/standalone.php`: the same read from the code and the view.
+
 ## [4.13.1] — 2026-11-29
 
 **An app's logs: an empty file is shown, and no log yet is not a server to update.**

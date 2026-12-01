@@ -102,7 +102,22 @@ class Apps extends Component
     /** Custom and Node apps: the name of a new database to create with the app (empty: none). */
     public string $dbName = '';
 
+    /** laravel | wordpress | symfony | rust | node | custom — what the create form is making. */
     public string $appKind = 'laravel';
+
+    /** The create form's kinds that are an app type named by `framework` (API 1.52+ / Cipi 5.23.0+). */
+    public const FRAMEWORK_KINDS = ['wordpress' => 'wordpress', 'symfony' => 'symfony', 'rust' => 'laravel-rust'];
+
+    /** WordPress: a Bedrock project (served from web/, WordPress in web/wp). */
+    public bool $bedrock = false;
+
+    /** WordPress and Laravel Rust apps get a database named like the app: this says none. */
+    public bool $noDb = false;
+
+    /** Laravel Rust: its queue worker and its scheduler, on unless turned off. */
+    public bool $rustQueue = true;
+
+    public bool $rustScheduler = true;
 
     public string $docroot = '';
 
@@ -361,6 +376,7 @@ class Apps extends Component
             'user', 'domain', 'repository', 'branch', 'env', 'docroot', 'engine', 'dbName',
             'nodeMode', 'nodeFramework', 'nodeVersion', 'nodeBuild', 'nodeStart',
             'nodeOutput', 'nodeHealthPath', 'octane', 'assetBuild',
+            'bedrock', 'noDb', 'rustQueue', 'rustScheduler',
         ]);
         $this->appKind = 'laravel';
         $this->createDraft = false;
@@ -416,16 +432,25 @@ class Apps extends Component
 
     public function setAppKind(string $kind): void
     {
-        $this->appKind = in_array($kind, ['laravel', 'node', 'custom'], true) ? $kind : 'laravel';
+        $this->appKind = in_array($kind, ['laravel', 'wordpress', 'symfony', 'rust', 'node', 'custom'], true) ? $kind : 'laravel';
         $this->resetErrorBag();
 
         if ($this->appKind !== 'laravel') {
             $this->octane = false;
-        } elseif ($this->engine === '' && $this->availableEngines !== []) {
+        }
+        // A Laravel and a Laravel Rust app are created with a database: an engine is chosen from the start.
+        if (in_array($this->appKind, ['laravel', 'rust'], true) && $this->engine === '' && $this->availableEngines !== []) {
             $this->engine = $this->defaultEngine();
         }
+        if ($this->appKind !== 'wordpress') {
+            $this->bedrock = false;
+        }
+        if (! in_array($this->appKind, ['wordpress', 'rust'], true)) {
+            $this->noDb = false;
+        }
 
-        if ($this->appKind === 'node' && $this->nodeRuntimes === [] && ! $this->nodeUnsupported) {
+        // A Laravel Rust app builds its frontend with one of the server's Node versions.
+        if (in_array($this->appKind, ['node', 'rust'], true) && $this->nodeRuntimes === [] && ! $this->nodeUnsupported) {
             $this->loadNodeRuntimes();
         }
     }
@@ -539,8 +564,122 @@ class Apps extends Component
         return (string) ($this->availableEngines[0]['engine'] ?? '');
     }
 
+    /**
+     * WordPress, Symfony, Laravel Rust (API 1.52+ / Cipi 5.23.0+): `framework` names the type and a
+     * repository is required, as for a Laravel app — an SFTP-only site is a custom app.
+     */
+    protected function createFrameworkApp(): void
+    {
+        $framework = self::FRAMEWORK_KINDS[$this->appKind];
+        $isRust = $this->appKind === 'rust';
+        $isWordPress = $this->appKind === 'wordpress';
+        $reserved = implode(',', (array) config('cipi-gui.reserved_usernames', []));
+        $engines = array_column($this->availableEngines, 'engine');
+
+        $this->env = trim($this->env);
+        $this->dbName = $this->noDb ? '' : trim($this->dbName);
+        $this->assetBuild = trim($this->assetBuild);
+
+        $rules = [
+            'user' => ['required', 'regex:/^[a-z][a-z0-9]{2,31}$/', 'not_in:'.$reserved],
+            'domain' => ['required', 'string', 'max:255', 'regex:/^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i'],
+            'env' => ['required', 'string', 'max:'.AppEnv::MAX_LENGTH, AppEnv::rule()],
+            'repository' => ['required', 'string', 'max:512'],
+            'branch' => ['required', 'string', 'max:64'],
+        ];
+        if ($this->dbName !== '') {
+            $rules['dbName'] = ['regex:/^[a-z][a-z0-9_]{1,63}$/'];
+        }
+        if ($isRust) {
+            $rules += [
+                'nodeVersion' => ['nullable', 'string', 'max:8'],
+                'nodeBuild' => ['nullable', 'string', 'max:256'],
+                'nodeHealthPath' => ['nullable', 'string', 'max:128', 'regex:/^\//'],
+            ];
+        } else {
+            $rules['php'] = ['required', 'regex:/^\d+\.\d+$/'];
+            $rules['assetBuild'] = ['nullable', 'string', BuildCommand::rule()];
+            if (! $isWordPress) {
+                $rules['docroot'] = ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._\/-]*$/'];
+            }
+        }
+        // An engine is chosen for the database of a Laravel Rust app (it has one unless told not to)
+        // and of a Symfony app that asks for one. WordPress runs on MySQL/MariaDB: nothing to choose.
+        $wantsEngine = $engines !== [] && (($isRust && ! $this->noDb) || ($this->appKind === 'symfony' && $this->dbName !== ''));
+        if ($wantsEngine) {
+            if ($this->engine === '') {
+                $this->engine = $this->defaultEngine();
+            }
+            $rules['engine'] = ['required', 'in:'.implode(',', $engines)];
+        }
+
+        if ($this->createServerId === 0 || ! $this->serverAllowed(Access::MANAGE, $this->createServerId)) {
+            return;
+        }
+
+        $this->validate($rules, [
+            'repository.required' => 'A Git repository is required: each deploy is a release of it. A site uploaded over SFTP is a Custom PHP app.',
+            'dbName.regex' => 'A database name: lowercase letters, digits and _, starting with a letter (2 to 64 characters).',
+            'user.regex' => 'Use 3–32 lowercase letters or digits, starting with a letter.',
+            'user.not_in' => 'This name is reserved on Cipi servers.',
+            'domain.regex' => 'Enter a hostname such as app.example.com or *.example.com.',
+            'env.regex' => AppEnv::message(),
+            'env.max' => AppEnv::message(),
+            'nodeHealthPath.regex' => 'The health path starts with /.',
+        ]);
+
+        $payload = [
+            'user' => $this->user, 'domain' => strtolower($this->domain), 'env' => $this->env,
+            'framework' => $framework, 'repository' => $this->repository, 'branch' => $this->branch ?: 'main',
+        ];
+        if ($isRust) {
+            foreach (['node_version' => $this->nodeVersion, 'build' => $this->nodeBuild, 'health_path' => $this->nodeHealthPath] as $key => $value) {
+                if (trim($value) !== '') {
+                    $payload[$key] = trim($value);
+                }
+            }
+            // On by default on the server: only "off" is said.
+            if (! $this->rustQueue) {
+                $payload['queue'] = false;
+            }
+            if (! $this->rustScheduler) {
+                $payload['scheduler'] = false;
+            }
+        } else {
+            $payload['php'] = $this->php;
+            if ($isWordPress && $this->bedrock) {
+                $payload['docroot'] = 'web';
+            } elseif (! $isWordPress && trim($this->docroot) !== '') {
+                $payload['docroot'] = trim($this->docroot);
+            }
+            if ($this->assetBuild !== '') {
+                $payload['node_build'] = $this->assetBuild;
+            }
+        }
+        if ($this->noDb) {
+            $payload['no_db'] = true;
+        } elseif ($this->dbName !== '') {
+            $payload['db'] = $this->dbName;
+        }
+        if ($wantsEngine && $this->engine !== '') {
+            $payload['engine'] = $this->engine;
+        }
+
+        $label = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'rust' => 'Laravel Rust'][$this->appKind];
+        if ($this->startJob("Create {$label} app {$this->user}".$this->jobServerSuffix(), fn (CipiApiClient $api) => $api->createApp($payload))) {
+            $this->showCreateModal = false;
+            $this->createDraft = true;
+        }
+    }
+
     public function createApp(): void
     {
+        if (isset(self::FRAMEWORK_KINDS[$this->appKind])) {
+            $this->createFrameworkApp();
+
+            return;
+        }
+
         $isNode = $this->appKind === 'node';
         $isCustom = $this->appKind === 'custom';
         $reserved = implode(',', (array) config('cipi-gui.reserved_usernames', []));
