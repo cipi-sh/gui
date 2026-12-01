@@ -1111,6 +1111,12 @@ namespace {
     $check(str_contains($fwV, 'data-firewall-wildcards') && str_contains($fwV, '@if($wildcards !== null)') && str_contains($fwV, 'data-wildcards-none') && str_contains($fwV, 'Install its certificate')
         && str_contains($fwV, "'server' => \$serverId]"), 'its card: nothing on a server that does not report it, "None held" as the normal state, each name with the way out');
 
+    $syncT = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesSync.php');
+    require_once $root.'/src/Support/Sync.php';
+    $check(str_contains($syncT, "'kind' => \$this->appFramework(\$app) === 'laravel-rust' ? 'rust' : \$this->appKind(\$app),")
+        && \CipiGui\Support\Sync::movable([['app' => 'fast', 'kind' => 'rust'], ['app' => 'web', 'kind' => 'node'], ['app' => 'blog', 'kind' => 'custom'], ['app' => 'shop', 'kind' => 'laravel']]) === ['fast', 'blog', 'shop'],
+        'a transfer moves a Laravel Rust app with the others; a plain Node app is still left out');
+
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }
