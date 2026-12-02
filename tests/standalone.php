@@ -811,7 +811,7 @@ namespace {
     $check(str_contains($appsSrc, "'docroot', 'engine', 'dbName',") && str_contains($appsSrc, "'docroot', 'dbName', 'assetBuild'"), 'it is part of the draft: reset with the form, kept while the form has input');
     $check(str_contains($appsSrc, "\$payload['docroot'] = \$this->docroot !== '' ? \$this->docroot : '/';"), 'a custom app always sends its docroot, "/" for htdocs: an older Cipi would ask for it with no terminal and stop');
     $check(str_contains($appsView, "@if(\$appKind !== 'laravel')\n                        <div class=\"grid grid-cols-1 sm:grid-cols-2 gap-4\" data-create-db>") && str_contains($appsView, 'wire:model="dbName"')
-        && str_contains($appsView, '@if(count($availableEngines) > 1)'), 'the form: the field for custom and Node apps, the engine only where there is a choice');
+        && str_contains($appsView, '@if(count($availableEngines) > 1 && $appKind !== \'wordpress\''), 'the form: the field for custom and Node apps, the engine only where there is a choice (and never for WordPress: MySQL/MariaDB)');
     $check(substr_count($appsView, '@if(') + substr_count($appsView, '@if (') === substr_count($appsView, '@endif'), 'apps: every @if has its @endif');
 
     echo "--- Server → Transfer: apps sent to another server, with the key and the passphrase managed\n";
@@ -1067,6 +1067,56 @@ namespace {
     $check(str_contains($lv, "'php' => 'No PHP-FPM log for this app yet: PHP writes php-fpm-error.log at the first error a request raises.") && str_contains($lv, "'laravel' => 'No Laravel log for this app yet: Laravel writes storage/logs/laravel.log at its first entry.'"), 'the hints for PHP-FPM and Laravel say when each file is written');
     $check(! preg_match('/\b(Cipi|API) [0-9]+\.[0-9]+/', $lv.$lvv), 'no Cipi or API version in the texts');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.13.1', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.13.1]'), 'version 4.13.1+ (changelog 4.13.1)');
+    echo "--- 4.14.0: WordPress, Symfony and Laravel Rust in the create form\n";
+    $appsC = (string) file_get_contents($root.'/src/Livewire/Apps.php');
+    $appsV = (string) file_get_contents($root.'/resources/views/livewire/apps.blade.php');
+    $traitC = (string) file_get_contents($root.'/src/Livewire/Concerns/InteractsWithCipiServer.php');
+    $check(str_contains($appsC, "public const FRAMEWORK_KINDS = ['wordpress' => 'wordpress', 'symfony' => 'symfony', 'rust' => 'laravel-rust'];") && str_contains($appsC, "in_array(\$kind, ['laravel', 'wordpress', 'symfony', 'rust', 'node', 'custom'], true)")
+        && str_contains($appsC, 'if (isset(self::FRAMEWORK_KINDS[$this->appKind])) {'), 'the create form knows six kinds; three are a framework of their own and take their own path');
+    $check(str_contains($appsC, "'framework' => \$framework, 'repository' => \$this->repository") && str_contains($appsC, "'repository' => ['required', 'string', 'max:512'],")
+        && str_contains($appsC, "'repository.required' => 'A Git repository is required: each deploy is a release of it. A site uploaded over SFTP is a Custom PHP app.'"), 'the three are sent with framework and a repository, which is required and says where SFTP-only goes');
+    $check(str_contains($appsC, "\$payload['docroot'] = 'web';") && str_contains($appsC, "\$payload['no_db'] = true;") && str_contains($appsC, "\$payload['queue'] = false;") && str_contains($appsC, "\$payload['scheduler'] = false;")
+        && ! str_contains($appsC, "\$payload['queue'] = true"), 'Bedrock is docroot web; no_db, and queue and scheduler only when turned off');
+    $check(str_contains($appsV, "'wordpress' => ['WordPress',") && str_contains($appsV, "'symfony' => ['Symfony',") && str_contains($appsV, "'rust' => ['Laravel Rust',") && str_contains($appsV, 'data-create-repo-required')
+        && str_contains($appsV, 'data-create-bedrock') && str_contains($appsV, 'data-create-no-db') && str_contains($appsV, 'data-create-rust-beta') && str_contains($appsV, 'wire:model="rustQueue"') && str_contains($appsV, 'wire:model="rustScheduler"'), 'the view: the three types, the repository note, Bedrock, No database, the beta note, the two switches');
+    $check(str_contains($appsV, "'custom' => ['Custom PHP', 'Any PHP or static site — Git or SFTP only, your docroot']"), 'Custom PHP is what is left for SFTP-only sites, and no longer names WordPress');
+    $check(str_contains($traitC, "protected const APP_FRAMEWORKS = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'laravel-rust' => 'Laravel Rust'];") && str_contains($traitC, 'return self::APP_FRAMEWORKS[$framework];')
+        && (bool) preg_match('/protected function appKind\(array \$app\): string\s*\{\s*return match \(true\) \{\s*\$this->isNodeApp\(\$app\) => \'node\',\s*\$this->isCustomApp\(\$app\) => \'custom\',\s*default => \'laravel\',/', $traitC), 'the label is the framework; appKind() still answers node, custom or laravel, so every tab is where it was');
+    $check(! preg_match('/\b(Cipi|API) [0-9]+\.[0-9]+/', $appsV), 'no Cipi or API version in the create form');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.0', '>=') && (bool) preg_match("/API = '1\.(5[2-9]|[6-9][0-9])'/", $theme) && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.0]'), 'version 4.14.0 or later, for API 1.52 or later; 4.14.0 is in the changelog');
+
+    echo "--- Symfony's environment and workers, Inertia SSR, the Rust toolchain, names under a wildcard\n";
+    $appsC2 = (string) file_get_contents($root.'/src/Livewire/Apps.php');
+    $appsV2 = (string) file_get_contents($root.'/resources/views/livewire/apps.blade.php');
+    $check(str_contains($appsC2, '$wantsEngine = $engines !== [] && ! $isWordPress && ! $this->noDb;') && str_contains($appsC2, "in_array(\$this->appKind, ['wordpress', 'symfony', 'rust'], true)")
+        && str_contains($appsV2, "@if(in_array(\$appKind, ['wordpress', 'symfony', 'rust'], true))"), 'a Symfony app has its database unless told not to: the engine is chosen, No database is offered');
+    $check(str_contains($appsC2, "\$payload['worker'] = true;") && str_contains($appsC2, "\$payload['ssr'] = true;") && str_contains($appsC2, 'public bool $symfonyWorker = false;') && str_contains($appsC2, 'public bool $rustSsr = false;')
+        && str_contains($appsC2, '$this->symfonyWorker = false;') && str_contains($appsC2, '$this->rustSsr = false;'), 'worker, scheduler and ssr are off unless ticked, sent only for their type, and do not follow to another type');
+    $check(str_contains($appsV2, 'data-create-symfony-workers') && str_contains($appsV2, 'wire:model="symfonyWorker"') && str_contains($appsV2, 'wire:model="symfonyScheduler"') && str_contains($appsV2, 'data-create-rust-ssr')
+        && str_contains($appsV2, 'One app per server can have it'), 'the view: the two Symfony switches, SSR for Laravel Rust with its one-per-server note');
+    $api2 = (string) file_get_contents($root.'/src/Services/CipiApiClient.php');
+    $check(str_contains($api2, "\$this->get('/rust')['data']") && str_contains($api2, "\$this->post('/rust/'.rawurlencode(\$action));") && str_contains($api2, '"/apps/{$app}/rust/clean"')
+        && str_contains($api2, "\$this->get('/nginx/wildcards')['data']") && str_contains($api2, "\$this->post('/nginx/wildcards/sync')['data']"), 'the client: the Rust toolchain and the wildcard report');
+    $sm2 = (string) file_get_contents($root.'/src/Livewire/ServerManage.php');
+    $smV2 = (string) file_get_contents($root.'/resources/views/livewire/server-manage.blade.php');
+    $check((bool) preg_match('/#\[Locked\]\s+public \?array \$rustStatus = null;/', $sm2) && str_contains($sm2, "\$labels = ['install' => 'Install Rust', 'update' => 'Update Rust', 'prune' => 'Remove unused Rust toolchains'];")
+        && str_contains($sm2, "! isset(\$labels[\$action]) || ! \$this->serverAllowed(Access::MANAGE") && str_contains($sm2, "in_array(\$app, \$known, true)")
+        && ! str_contains($sm2, "'remove' => 'Remove Rust'"), 'the server page: Rust read from the server (locked), three jobs for a manager, a cache removed only for an app the server listed; nothing removes Rust');
+    $check(str_contains($smV2, 'data-rust-toolchain') && str_contains($smV2, '@if($rustStatus !== null)') && str_contains($smV2, "wire:click=\"rustAction('update')\"") && str_contains($smV2, 'wire:click="cleanRust(@js($rustApp[\'app\']))"')
+        && str_contains($smV2, 'Inertia SSR') && ! str_contains($smV2, 'badge-warning'), 'its card: shown once the server reports it, the toolchain, pinned ones, each app with what runs beside it');
+    $fwC = (string) file_get_contents($root.'/src/Livewire/Firewall.php');
+    $fwV = (string) file_get_contents($root.'/resources/views/livewire/firewall.blade.php');
+    $check((bool) preg_match('/#\[Locked\]\s+public \?array \$wildcards = null;/', $fwC) && str_contains($fwC, '$this->wildcards = $this->client()->nginxWildcards();') && str_contains($fwC, 'public function syncWildcards(): void')
+        && str_contains($fwC, '$this->wildcards === null || ! $this->serverAllowed(Access::MANAGE'), 'the firewall page reads the names held under a wildcard on its own request; writing the guard again needs Manage');
+    $check(str_contains($fwV, 'data-firewall-wildcards') && str_contains($fwV, '@if($wildcards !== null)') && str_contains($fwV, 'data-wildcards-none') && str_contains($fwV, 'Install its certificate')
+        && str_contains($fwV, "'server' => \$serverId]"), 'its card: nothing on a server that does not report it, "None held" as the normal state, each name with the way out');
+
+    $syncT = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesSync.php');
+    require_once $root.'/src/Support/Sync.php';
+    $check(str_contains($syncT, "'kind' => \$this->appFramework(\$app) === 'laravel-rust' ? 'rust' : \$this->appKind(\$app),")
+        && \CipiGui\Support\Sync::movable([['app' => 'fast', 'kind' => 'rust'], ['app' => 'web', 'kind' => 'node'], ['app' => 'blog', 'kind' => 'custom'], ['app' => 'shop', 'kind' => 'laravel']]) === ['fast', 'blog', 'shop'],
+        'a transfer moves a Laravel Rust app with the others; a plain Node app is still left out');
+
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

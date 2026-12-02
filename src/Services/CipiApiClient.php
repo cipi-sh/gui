@@ -767,6 +767,55 @@ class CipiApiClient
         return $this->delete('/node/'.rawurlencode($major));
     }
 
+    // ── The Rust toolchain of Laravel Rust apps (API 1.52+ / Cipi ≥ 5.23.0) ──
+
+    /**
+     * The server's stable Rust, the toolchains an app's rust-toolchain.toml
+     * pins and each Laravel Rust app with its options (`cipi rust status --json`).
+     *
+     * @return array{installed?: bool, version?: ?string, cargo?: ?string, min_version?: ?string, meets_minimum?: bool, apps?: list<array<string, mixed>>, toolchains?: list<array{name: string, apps: list<string>}>, toolchains_max?: ?int}
+     */
+    public function rustStatus(): array
+    {
+        $data = $this->get('/rust')['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** Async job: `install`, `update` or `prune` (rust-install, rust-update, rust-prune). */
+    public function rustJob(string $action): array
+    {
+        return $this->post('/rust/'.rawurlencode($action));
+    }
+
+    /** Async job (`rust-clean`): a Laravel Rust app's build cache removed. */
+    public function rustClean(string $app): array
+    {
+        return $this->post("/apps/{$app}/rust/clean");
+    }
+
+    // ── Names under another app's wildcard (API 1.52+ / Cipi ≥ 5.23.0) ──
+
+    /**
+     * What Cipi holds until it has HTTPS of its own (`cipi nginx wildcards --json`).
+     *
+     * @return array{active?: bool, file?: ?string, names?: list<array{name: string, wildcard: string, app: ?string, wildcard_app: ?string, https: bool, http3: bool, sockets: list<string>}>}
+     */
+    public function nginxWildcards(): array
+    {
+        $data = $this->get('/nginx/wildcards')['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** The guard written again from what nginx loads; answers the report. */
+    public function nginxWildcardsSync(): array
+    {
+        $data = $this->post('/nginx/wildcards/sync')['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
     // ── Meilisearch / Laravel Scout (API 1.31+ / Cipi ≥ 5.2.2) ────────
 
     public function searchStatus(): array

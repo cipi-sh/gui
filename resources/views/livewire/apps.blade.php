@@ -320,8 +320,11 @@
                         <div class="type-picker" role="radiogroup">
                             @foreach([
                                 'laravel' => ['Laravel', 'PHP-FPM or Octane, database, queue worker, scheduler'],
+                                'wordpress' => ['WordPress', 'From Git, zero-downtime releases — classic or Bedrock, uploads kept'],
+                                'symfony' => ['Symfony', 'From Git, zero-downtime releases — Composer, cache, Doctrine migrations'],
+                                'rust' => ['Laravel Rust', 'Beta — compiled on deploy, blue/green, database, worker, scheduler'],
                                 'node' => ['Node', 'Next, Nuxt, SvelteKit, Astro, Remix or Vite — SPA, static or SSR'],
-                                'custom' => ['Custom PHP', 'WordPress or any PHP site — Git or SFTP, your docroot'],
+                                'custom' => ['Custom PHP', 'Any PHP or static site — Git or SFTP only, your docroot'],
                             ] as $kind => [$label, $hint])
                                 <button type="button" role="radio" aria-checked="{{ $appKind === $kind ? 'true' : 'false' }}" wire:click="setAppKind('{{ $kind }}')" class="type-option {{ $appKind === $kind ? 'active' : '' }}">
                                     <strong>{{ $label }}</strong>
@@ -349,6 +352,9 @@
                             <label for="app-repo">Repository <span class="text-subtle font-normal">{{ $appKind === 'custom' ? '(optional — empty for SFTP only)' : '(Git SSH URL)' }}</span></label>
                             <input id="app-repo" type="text" wire:model="repository" placeholder="git@github.com:org/repo.git" autocomplete="off">
                             @error('repository') <p class="field-error">{{ $message }}</p> @enderror
+                            @if(in_array($appKind, ['wordpress', 'symfony', 'rust'], true))
+                                <p class="field-hint" data-create-repo-required>Required: every deploy is a release of this repository. A site uploaded over SFTP, with no repository, is a <strong>Custom PHP</strong> app.</p>
+                            @endif
                             @if($appKind === 'custom')
                                 <p class="field-hint" data-create-coming-soon>Without a repository the files come over SFTP, and the domain shows a <em>Coming soon</em> page until your <code>index.php</code> or <code>index.html</code> is in the document root.</p>
                             @endif
@@ -433,6 +439,53 @@
                             @endif
                         </div>
                         <p class="field-hint">Empty fields use the framework defaults shown as placeholders.</p>
+                    @elseif($appKind === 'rust')
+                        <x-cipi::alert type="info" data-create-rust-beta>Laravel for Rust is in beta and this app type is experimental. The first deploy installs nothing more but compiles every crate: allow several minutes. The repository's <code>Cargo.toml</code> must enable the database driver of the engine below (<code>database-postgres</code> or <code>database-mysql</code>).</x-cipi::alert>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div>
+                                <label for="rust-node-version">Node version <span class="text-subtle font-normal">(frontend build)</span></label>
+                                <select id="rust-node-version" wire:model="nodeVersion">
+                                    <option value="">Server default</option>
+                                    @foreach($nodeRuntimes as $runtime)
+                                        <option value="{{ $runtime['major'] }}">Node {{ $runtime['major'] }}{{ !empty($runtime['version']) ? ' ('.$runtime['version'].')' : '' }}{{ !empty($runtime['default']) ? ' · default' : '' }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label for="rust-build">Frontend build</label>
+                                <input id="rust-build" type="text" wire:model="nodeBuild" class="font-mono" placeholder="npm run build">
+                                <p class="field-hint">Skipped when the repository has no <code>package.json</code>.</p>
+                            </div>
+                            <div>
+                                <label for="rust-health">Health path</label>
+                                <input id="rust-health" type="text" wire:model="nodeHealthPath" class="font-mono" placeholder="/up">
+                                <p class="field-hint">Checked before each blue/green switch.</p>
+                                @error('nodeHealthPath') <p class="field-error">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <label class="check-card">
+                                <input type="checkbox" wire:model="rustQueue">
+                                <span>
+                                    <span class="check-card-title">Queue worker</span>
+                                    <span class="check-card-text">The app's own binary with <code>queue:work</code>, restarted on each new release.</span>
+                                </span>
+                            </label>
+                            <label class="check-card">
+                                <input type="checkbox" wire:model="rustScheduler">
+                                <span>
+                                    <span class="check-card-title">Scheduler</span>
+                                    <span class="check-card-text"><code>schedule:run</code> every minute, from the release being served.</span>
+                                </span>
+                            </label>
+                            <label class="check-card sm:col-span-2" data-create-rust-ssr>
+                                <input type="checkbox" wire:model="rustSsr">
+                                <span>
+                                    <span class="check-card-title">Inertia server-side rendering</span>
+                                    <span class="check-card-text">A Node process beside the app renders the first page: <code>npm run build:ssr</code> on deploy, <code>INERTIA_SSR=true</code> in the <code>.env</code>. One app per server can have it: the job refuses a second.</span>
+                                </span>
+                            </label>
+                        </div>
                     @else
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
@@ -464,8 +517,34 @@
                                     <input id="app-docroot" type="text" wire:model="docroot" class="font-mono" placeholder="(home root) or public">
                                     @error('docroot') <p class="field-error">{{ $message }}</p> @enderror
                                 </div>
+                            @elseif($appKind === 'symfony')
+                                <div>
+                                    <label for="app-docroot">Document root <span class="text-subtle font-normal">(optional)</span></label>
+                                    <input id="app-docroot" type="text" wire:model="docroot" class="font-mono" placeholder="public">
+                                    <p class="field-hint">The folder of the front controller, inside the release.</p>
+                                    @error('docroot') <p class="field-error">{{ $message }}</p> @enderror
+                                </div>
+                            @elseif($appKind === 'wordpress')
+                                <label class="check-card" data-create-bedrock>
+                                    <input type="checkbox" wire:model="bedrock">
+                                    <span>
+                                        <span class="check-card-title">Bedrock</span>
+                                        <span class="check-card-text">A roots.io project: served from <code>web/</code>, WordPress in <code>web/wp</code>, configured by <code>.env</code>.</span>
+                                    </span>
+                                </label>
                             @endif
                         </div>
+                        @if(in_array($appKind, ['wordpress', 'symfony'], true))
+                            <div>
+                                <label for="app-fw-build">Build command <span class="text-subtle font-normal">(optional)</span></label>
+                                <input id="app-fw-build" type="text" wire:model="assetBuild" class="font-mono" placeholder="{{ $buildPlaceholder }}" maxlength="{{ $buildMaxLength }}" autocomplete="off" spellcheck="false">
+                                <p class="field-hint">Front-end assets ({{ $appKind === 'symfony' ? 'Encore, Vite' : 'a theme built with Vite or webpack' }}): runs on every deploy, before the release goes live.</p>
+                                @error('assetBuild') <p class="field-error">{{ $message }}</p> @enderror
+                            </div>
+                            @if($appKind === 'wordpress')
+                                <p class="field-hint" data-create-wp-git>Plugins, themes and WordPress itself come from the repository (or Composer): wp-admin does not install or update them, because each deploy replaces the release whole. Uploads are kept in <code>shared/</code>.</p>
+                            @endif
+                        @endif
                         @if($appKind === 'laravel')
                             <label class="check-card">
                                 <input type="checkbox" wire:model="octane">
@@ -482,15 +561,42 @@
                             </div>
                         @endif
                     @endif
+                    {{-- Symfony: Messenger and the Scheduler are components an app may not have — off unless asked for. --}}
+                    @if($appKind === 'symfony')
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-create-symfony-workers>
+                            <label class="check-card">
+                                <input type="checkbox" wire:model="symfonyWorker">
+                                <span>
+                                    <span class="check-card-title">Messenger worker</span>
+                                    <span class="check-card-text"><code>messenger:consume async</code> under Supervisor, started again on each new release. For an app that has <code>symfony/messenger</code>.</span>
+                                </span>
+                            </label>
+                            <label class="check-card">
+                                <input type="checkbox" wire:model="symfonyScheduler">
+                                <span>
+                                    <span class="check-card-title">Scheduler</span>
+                                    <span class="check-card-text">A worker on <code>scheduler_default</code>, the transport of <code>symfony/scheduler</code>.</span>
+                                </span>
+                            </label>
+                        </div>
+                    @endif
                     {{-- A custom or a Node app has no database of its own: one can be made with it. --}}
                     @if($appKind !== 'laravel')
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-create-db>
                             <div>
-                                <label for="app-db">New database <span class="text-subtle font-normal">(optional)</span></label>
-                                <input id="app-db" type="text" wire:model="dbName" class="font-mono" placeholder="{{ $appKind === 'custom' ? 'wpblog' : 'appdata' }} — empty for none" autocomplete="off" maxlength="64">
+                                @if(in_array($appKind, ['wordpress', 'symfony', 'rust'], true))
+                                    <label for="app-db">Database</label>
+                                    <input id="app-db" type="text" wire:model="dbName" class="font-mono" placeholder="named like the app" autocomplete="off" maxlength="64" @disabled($noDb)>
+                                    <label class="inline-flex items-center gap-2 mt-2 text-sm font-normal" data-create-no-db>
+                                        <input type="checkbox" wire:model.live="noDb"> No database
+                                    </label>
+                                @else
+                                    <label for="app-db">New database <span class="text-subtle font-normal">(optional)</span></label>
+                                    <input id="app-db" type="text" wire:model="dbName" class="font-mono" placeholder="{{ $appKind === 'custom' ? 'wpblog' : 'appdata' }} — empty for none" autocomplete="off" maxlength="64">
+                                @endif
                                 @error('dbName') <p class="field-error">{{ $message }}</p> @enderror
                             </div>
-                            @if(count($availableEngines) > 1)
+                            @if(count($availableEngines) > 1 && $appKind !== 'wordpress' && ! (in_array($appKind, ['rust', 'symfony'], true) && $noDb))
                                 <div>
                                     <label for="app-db-engine">Database engine</label>
                                     <select id="app-db-engine" wire:model="engine">
@@ -503,6 +609,9 @@
                             @endif
                             <p class="field-hint sm:col-span-2">
                                 Created with the app and shown as its own: a user of the same name and a generated password, which the result of the job shows once.
+                                @if($appKind === 'wordpress') On MySQL/MariaDB, and already written to the app's <code>.env</code> with its salts. @endif
+                                @if($appKind === 'rust') Already written to the app's <code>.env</code> as <code>DATABASE_URL</code>. @endif
+                                @if($appKind === 'symfony') Already written to the app's <code>.env.local</code> as <code>DATABASE_URL</code>, with Messenger on it and a Valkey instance of the app's own as <code>REDIS_URL</code>. @endif
                                 @if($appKind === 'custom') WordPress and the like ask for exactly these: database name, user, password, host <code>127.0.0.1</code>. @endif
                                 A server that does not know the option creates the app without it: the database is then one click away in <strong>Databases</strong>.
                             </p>
@@ -512,7 +621,7 @@
                 <div class="modal-footer">
                     <button type="button" wire:click="closeCreate" class="btn btn-secondary">Cancel</button>
                     <button type="submit" class="btn btn-primary" wire:loading.attr="disabled" wire:target="createApp">
-                        <x-cipi::icon name="plus" /> Create {{ $appKind === 'custom' ? 'custom app' : ucfirst($appKind).' app' }}
+                        <x-cipi::icon name="plus" /> Create {{ ['custom' => 'custom app', 'wordpress' => 'WordPress app', 'symfony' => 'Symfony app', 'rust' => 'Laravel Rust app'][$appKind] ?? ucfirst($appKind).' app' }}
                     </button>
                 </div>
             </form>

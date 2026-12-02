@@ -12,6 +12,9 @@ use Livewire\Attributes\Locked;
 
 trait InteractsWithCipiServer
 {
+    /** App types a framework names (API 1.52+ / Cipi 5.23.0+): what `framework` says → its name. */
+    protected const APP_FRAMEWORKS = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'laravel-rust' => 'Laravel Rust'];
+
     /**
      * The server this component talks to. Set by the component itself — the
      * route, the session, a row action that passes its server through
@@ -311,9 +314,31 @@ trait InteractsWithCipiServer
         };
     }
 
+    /**
+     * The framework of an app created with one (API 1.52+ / Cipi 5.23.0+): wordpress, symfony or
+     * laravel-rust. Null for Laravel, custom and Node apps, and on a panel that does not say it.
+     *
+     * appKind() is unchanged on purpose: a WordPress or a Symfony app is a custom app to the server
+     * (everything Laravel-only refuses it) and a Laravel Rust app is a Node server (blue/green, the
+     * Node tab) — so every place that asks "node or custom?" keeps the right answer. The framework
+     * is what a person reads.
+     *
+     * @param  array<string, mixed>  $app
+     */
+    protected function appFramework(array $app): ?string
+    {
+        $framework = $app['framework'] ?? null;
+
+        return is_string($framework) && isset(self::APP_FRAMEWORKS[$framework]) ? $framework : null;
+    }
+
     /** @param  array<string, mixed>  $app */
     protected function appKindLabel(array $app): string
     {
+        if (($framework = $this->appFramework($app)) !== null) {
+            return self::APP_FRAMEWORKS[$framework];
+        }
+
         if ($this->isNodeApp($app)) {
             return 'Node '.$this->nodeModeLabel($app['node_mode'] ?? null);
         }
@@ -328,6 +353,10 @@ trait InteractsWithCipiServer
     /** @param  array<string, mixed>  $app */
     protected function appRuntimeLabel(array $app): string
     {
+        if ($this->appFramework($app) === 'laravel-rust') {
+            return 'Rust · blue/green';
+        }
+
         if ($this->isNodeApp($app)) {
             return 'Node '.($app['node_version'] ?: 'default');
         }

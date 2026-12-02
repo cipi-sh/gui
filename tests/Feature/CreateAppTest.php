@@ -182,6 +182,183 @@ class CreateAppTest extends TestCase
     }
 
     #[Test]
+    public function a_wordpress_app_needs_a_repository_and_is_sent_as_its_framework(): void
+    {
+        $form = $this->createForm()->call('setAppKind', 'wordpress')
+            ->assertSee('Bedrock')
+            ->assertSeeHtml('data-create-repo-required')
+            ->assertSeeHtml('data-create-no-db')
+            ->assertSeeHtml('data-create-wp-git')
+            ->assertDontSee('app-db-engine')
+            ->set('repository', '')
+            ->call('createApp')
+            ->assertHasErrors(['repository']);
+        $this->assertNull($this->createPayload(), 'a WordPress app without a repository never reaches the server: SFTP-only is a custom app');
+
+        $form->set('repository', 'git@github.com:acme/blog.git')
+            ->set('bedrock', true)
+            ->set('assetBuild', ' npm ci && npm run build ')
+            ->call('createApp')
+            ->assertHasNoErrors()
+            ->assertSet('showJobOverlay', true);
+
+        $payload = $this->createPayload();
+        $this->assertSame('wordpress', $payload['framework']);
+        $this->assertSame('git@github.com:acme/blog.git', $payload['repository']);
+        $this->assertSame('web', $payload['docroot']);
+        $this->assertSame('npm ci && npm run build', $payload['node_build']);
+        $this->assertSame('8.5', $payload['php']);
+        // Its database is the server's to make, named like the app, on MySQL/MariaDB: nothing is said.
+        foreach (['custom', 'db', 'no_db', 'engine', 'node', 'queue', 'scheduler'] as $absent) {
+            $this->assertArrayNotHasKey($absent, $payload);
+        }
+    }
+
+    #[Test]
+    public function a_wordpress_app_can_be_created_without_a_database_or_with_a_named_one(): void
+    {
+        $this->createForm()->call('setAppKind', 'wordpress')->set('dbName', 'ignored')->set('noDb', true)->call('createApp')->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertTrue($payload['no_db']);
+        $this->assertArrayNotHasKey('db', $payload);
+        $this->assertArrayNotHasKey('docroot', $payload, 'classic layout: the root of the repository');
+    }
+
+    #[Test]
+    public function a_symfony_app_has_its_database_unless_told_not_to(): void
+    {
+        $form = $this->createForm()->call('setAppKind', 'symfony')
+            ->assertSee('Document root')
+            ->assertSeeHtml('data-create-db')
+            ->assertSeeHtml('data-create-no-db')
+            ->assertSeeHtml('data-create-symfony-workers')
+            ->set('dbName', 'Bad-Name')
+            ->call('createApp')
+            ->assertHasErrors(['dbName']);
+        $this->assertNull($this->createPayload());
+
+        $form->set('dbName', '')->call('createApp')->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertSame('symfony', $payload['framework']);
+        $this->assertArrayNotHasKey('db', $payload, 'named like the app: the server default');
+        $this->assertSame('mariadb', $payload['engine'], 'the engine of the database it gets');
+        $this->assertArrayNotHasKey('docroot', $payload, 'public is the server default');
+        foreach (['custom', 'no_db', 'worker', 'scheduler', 'ssr', 'queue'] as $absent) {
+            $this->assertArrayNotHasKey($absent, $payload);
+        }
+    }
+
+    #[Test]
+    public function a_symfony_app_can_name_its_database_or_have_none(): void
+    {
+        $this->createForm()->call('setAppKind', 'symfony')->set('dbName', 'api')->call('createApp')->assertHasNoErrors();
+        $this->assertSame('api', $this->createPayload()['db']);
+    }
+
+    #[Test]
+    public function a_symfony_app_without_a_database_sends_no_engine(): void
+    {
+        $this->createForm()->call('setAppKind', 'symfony')->set('docroot', 'web')->set('noDb', true)->call('createApp')->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertSame('web', $payload['docroot']);
+        $this->assertTrue($payload['no_db']);
+        $this->assertArrayNotHasKey('db', $payload);
+        $this->assertArrayNotHasKey('engine', $payload);
+    }
+
+    #[Test]
+    public function a_symfony_app_can_be_created_with_its_messenger_worker_and_scheduler(): void
+    {
+        $this->createForm()->call('setAppKind', 'symfony')
+            ->assertSee('Messenger worker')
+            ->set('symfonyWorker', true)
+            ->set('symfonyScheduler', true)
+            ->call('createApp')
+            ->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertTrue($payload['worker']);
+        $this->assertTrue($payload['scheduler']);
+    }
+
+    #[Test]
+    public function a_laravel_rust_app_can_have_inertia_server_side_rendering(): void
+    {
+        $this->createForm()->call('setAppKind', 'rust')
+            ->assertSeeHtml('data-create-rust-ssr')
+            ->set('rustSsr', true)
+            ->call('createApp')
+            ->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertTrue($payload['ssr']);
+        $this->assertArrayNotHasKey('worker', $payload, 'a Symfony option');
+    }
+
+    #[Test]
+    public function the_options_of_one_type_do_not_follow_to_another(): void
+    {
+        $this->createForm()->call('setAppKind', 'symfony')->set('symfonyWorker', true)
+            ->call('setAppKind', 'wordpress')->call('createApp')->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertSame('wordpress', $payload['framework']);
+        $this->assertArrayNotHasKey('worker', $payload);
+        $this->assertArrayNotHasKey('scheduler', $payload);
+    }
+
+    #[Test]
+    public function a_laravel_rust_app_has_its_database_worker_and_scheduler_unless_turned_off(): void
+    {
+        $this->createForm()->call('setAppKind', 'rust')
+            ->assertSee('Queue worker')
+            ->assertSee('Health path')
+            ->assertSeeHtml('data-create-rust-beta')
+            ->assertDontSeeHtml('id="app-php"')
+            ->call('createApp')
+            ->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertSame('laravel-rust', $payload['framework']);
+        $this->assertSame('mariadb', $payload['engine'], 'its database is on the engine chosen (the only one here)');
+        foreach (['php', 'node', 'start', 'output', 'queue', 'scheduler', 'ssr', 'no_db', 'db', 'custom'] as $absent) {
+            $this->assertArrayNotHasKey($absent, $payload);
+        }
+    }
+
+    #[Test]
+    public function a_laravel_rust_app_says_what_is_turned_off(): void
+    {
+        $this->createForm()->call('setAppKind', 'rust')
+            ->set('noDb', true)
+            ->set('rustQueue', false)
+            ->set('rustScheduler', false)
+            ->set('nodeHealthPath', '/healthz')
+            ->set('nodeBuild', 'npm run build:ssr')
+            ->call('createApp')
+            ->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertTrue($payload['no_db']);
+        $this->assertFalse($payload['queue']);
+        $this->assertFalse($payload['scheduler']);
+        $this->assertSame('/healthz', $payload['health_path']);
+        $this->assertSame('npm run build:ssr', $payload['build']);
+        $this->assertArrayNotHasKey('engine', $payload, 'no database: no engine to name');
+    }
+
+    #[Test]
+    public function leaving_a_framework_type_forgets_what_only_it_takes(): void
+    {
+        $form = $this->createForm()->call('setAppKind', 'wordpress')->set('bedrock', true)->set('noDb', true);
+
+        $form->call('setAppKind', 'custom')->assertSet('bedrock', false)->assertSet('noDb', false);
+    }
+
+    #[Test]
     public function a_laravel_app_is_not_offered_a_second_database_and_none_is_sent_without_a_name(): void
     {
         $this->createForm()->assertDontSeeHtml('data-create-db')->set('dbName', 'extra')->call('createApp')->assertHasNoErrors();

@@ -434,6 +434,84 @@
                 </div>
             @endif
 
+            {{-- The Rust toolchain: what Laravel Rust apps are compiled with. Shown once the server reports it. --}}
+            @if($rustStatus !== null)
+                @php
+                    $rustInstalled = ! empty($rustStatus['installed']);
+                    $rustApps = array_values(array_filter((array) ($rustStatus['apps'] ?? []), fn ($a) => is_array($a) && ! empty($a['app'])));
+                    $rustToolchains = array_values(array_filter((array) ($rustStatus['toolchains'] ?? []), fn ($t) => is_array($t) && ! empty($t['name'])));
+                    $rustUnused = array_values(array_filter($rustToolchains, fn ($t) => count((array) ($t['apps'] ?? [])) === 0));
+                @endphp
+                <div class="card card-flush mt-4" data-rust-toolchain>
+                    <div class="card-header p-5 mb-0">
+                        <div>
+                            <h2 class="card-title">Rust toolchain</h2>
+                            <p class="card-subtitle">What Laravel Rust apps are compiled with: one stable Rust for the server, and the toolchain a repository pins with <code>rust-toolchain.toml</code> beside it. An update restarts nothing: each app is rebuilt by its next deploy.</p>
+                        </div>
+                        @if($canManage)
+                            <div class="flex items-center gap-2">
+                                @if($rustInstalled)
+                                    @if(count($rustUnused) > 0)
+                                        <button type="button" wire:click="rustAction('prune')" data-confirm="Remove the toolchains no app builds with ({{ implode(', ', array_column($rustUnused, 'name')) }})?" data-confirm-label="Remove" class="btn btn-ghost btn-sm">Remove unused</button>
+                                    @endif
+                                    <button type="button" wire:click="rustAction('update')" data-confirm="Update Rust to the latest stable? Apps keep running the binary they have until their next deploy." data-confirm-label="Update" class="btn btn-secondary btn-sm"><x-cipi::icon name="bolt" /> Update</button>
+                                @else
+                                    <button type="button" wire:click="rustAction('install')" class="btn btn-primary btn-sm"><x-cipi::icon name="download" /> Install Rust</button>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+                    <div class="px-5 pb-4 text-sm">
+                        @if($rustInstalled)
+                            <span class="font-semibold text-strong">Rust {{ $rustStatus['version'] ?? '—' }}</span>
+                            <span class="text-muted">· stable · cargo {{ $rustStatus['cargo'] ?? '—' }}</span>
+                            @if(empty($rustStatus['meets_minimum']) && ! empty($rustStatus['min_version']))
+                                <span class="badge badge-amber ml-2">Laravel Rust needs {{ $rustStatus['min_version'] }} or later</span>
+                            @endif
+                            @foreach($rustToolchains as $toolchain)
+                                <span class="badge badge-neutral ml-2" title="{{ count((array) ($toolchain['apps'] ?? [])) > 0 ? 'Pinned by: '.implode(', ', (array) $toolchain['apps']) : 'No app builds with it' }}">{{ $toolchain['name'] }}</span>
+                            @endforeach
+                        @else
+                            <span class="text-muted">Not installed. It comes with the first Laravel Rust app.</span>
+                        @endif
+                    </div>
+                    @if(count($rustApps) > 0)
+                        <div class="table-scroll">
+                            <table>
+                                <thead><tr><th>App</th><th>Toolchain</th><th>Beside the app</th>@if($canManage)<th class="text-right">Actions</th>@endif</tr></thead>
+                                <tbody>
+                                    @foreach($rustApps as $rustApp)
+                                        @php
+                                            $rustOn = array_keys(array_filter(['Queue worker' => ! empty($rustApp['queue']), 'Scheduler' => ! empty($rustApp['scheduler']), 'Inertia SSR' => ! empty($rustApp['ssr']), 'Reverb' => ! empty($rustApp['reverb'])]));
+                                        @endphp
+                                        <tr wire:key="rust-{{ $rustApp['app'] }}">
+                                            <td><a href="{{ route('cipi-gui.apps.show', ['name' => $rustApp['app'], 'server' => $server->id]) }}" class="font-semibold text-strong">{{ $rustApp['app'] }}</a></td>
+                                            <td class="font-mono text-xs">{{ $rustApp['toolchain'] ?? 'stable' }}</td>
+                                            <td>
+                                                <div class="flex flex-wrap gap-1">
+                                                    @forelse($rustOn as $rustPart)
+                                                        <span class="badge badge-neutral">{{ $rustPart }}</span>
+                                                    @empty
+                                                        <span class="text-subtle text-xs">—</span>
+                                                    @endforelse
+                                                </div>
+                                            </td>
+                                            @if($canManage)
+                                                <td>
+                                                    <div class="btn-actions">
+                                                        <button type="button" wire:click="cleanRust(@js($rustApp['app']))" data-confirm="Remove the build cache of {{ $rustApp['app'] }}? Its next deploy compiles every crate again: several minutes." data-confirm-label="Remove cache" class="btn btn-ghost btn-sm">Clean build cache</button>
+                                                    </div>
+                                                </td>
+                                            @endif
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </div>
+            @endif
+
         @elseif($activeTab === 'backups')
             @include('cipi-gui::partials.server-backups')
 

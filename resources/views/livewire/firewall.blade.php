@@ -413,6 +413,56 @@
                     @endif
                 @endif
             </div>
+            {{-- ── Names under another app's wildcard ───────────────── --}}
+            @if($wildcards !== null)
+                @php $held = array_values(array_filter((array) ($wildcards['names'] ?? []), fn ($h) => is_array($h) && ! empty($h['name']))); @endphp
+                <div class="card" data-firewall-wildcards>
+                    <div class="card-header">
+                        <div>
+                            <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="shield" /> Names under another app's wildcard</h2>
+                            <p class="card-subtitle">With <code>*.example.com</code> on one app and <code>crm.example.com</code> on another, nginx answers <code>https://crm.example.com</code> with the wildcard's app for as long as crm has no certificate of its own. Cipi refuses those requests instead, until the name has HTTPS.</p>
+                        </div>
+                        @if($canManage)
+                            <button type="button" wire:click="syncWildcards" class="btn btn-ghost btn-sm" title="Write the guard again from what nginx loads: for a vhost changed by hand">Check again</button>
+                        @endif
+                    </div>
+                    @if(count($held) === 0)
+                        <p class="text-sm text-muted" data-wildcards-none>None held: every name under a wildcard answers where the wildcard does.</p>
+                    @else
+                        <div class="table-scroll">
+                            <table>
+                                <thead><tr><th>Name</th><th>Under</th><th>Refused on</th><th></th></tr></thead>
+                                <tbody>
+                                    @foreach($held as $name)
+                                        @php
+                                            $on = array_filter([! empty($name['https']) ? 'HTTPS' : null, ! empty($name['http3']) ? 'HTTP/3' : null]);
+                                            $families = (array) ($name['sockets'] ?? []);
+                                            $oneFamily = (in_array('tcp4', $families, true) xor in_array('tcp6', $families, true)) || (in_array('quic4', $families, true) xor in_array('quic6', $families, true));
+                                        @endphp
+                                        <tr wire:key="held-{{ $name['name'] }}">
+                                            <td class="font-mono text-xs text-strong">{{ $name['name'] }}@if(! empty($name['app']))<span class="block text-2xs text-subtle font-sans">app {{ $name['app'] }}</span>@endif</td>
+                                            <td class="font-mono text-xs">{{ $name['wildcard'] ?? '—' }}@if(! empty($name['wildcard_app']))<span class="block text-2xs text-subtle font-sans">app {{ $name['wildcard_app'] }}</span>@endif</td>
+                                            <td>
+                                                @if($oneFamily)
+                                                    <span class="badge badge-amber" title="Its vhost listens on one address family only there: a vhost edited by hand">{{ implode(', ', $families) }}</span>
+                                                @else
+                                                    @foreach($on as $where)<span class="badge badge-amber">{{ $where }}</span> @endforeach
+                                                @endif
+                                            </td>
+                                            <td class="text-right">
+                                                @if(! empty($name['https']) && ! empty($name['app']))
+                                                    <a href="{{ route('cipi-gui.apps.show', ['name' => $name['app'], 'server' => $serverId]) }}" class="btn btn-ghost btn-sm">Install its certificate</a>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="field-hint mt-3">Plain HTTP always reaches the right app. A name leaves this list by itself once its app has a certificate.</p>
+                    @endif
+                </div>
+            @endif
 
             {{-- ── CrowdSec ─────────────────────────────────────────── --}}
             <div class="card" data-firewall-crowdsec>

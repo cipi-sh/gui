@@ -85,7 +85,9 @@ trait ManagesSync
         $this->syncSourceApps = array_values(array_map(fn (array $app) => [
             'app' => (string) ($app['app'] ?? ''),
             'domain' => (string) ($app['domain'] ?? ''),
-            'kind' => $this->appKind($app),
+            // A Laravel Rust app is of the Node family and is moved all the same (Cipi creates it
+            // again on the target, then puts its data over it); a plain Node app is not.
+            'kind' => $this->appFramework($app) === 'laravel-rust' ? 'rust' : $this->appKind($app),
         ], array_filter($this->client()->listApps(), fn ($app) => is_array($app) && ($app['app'] ?? '') !== '')));
 
         try {
