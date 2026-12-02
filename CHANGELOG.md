@@ -40,7 +40,7 @@
 - **What needs an up-to-date Cipi says so where it is**: the Domain section, Previews, the webhook block (which keeps *Recreate* and *Rotate secret* meanwhile), and the logs and `.env` of the other types, which the server refuses until then. Nothing else changes on a server that is not updated.
 - **Abilities**: the webhook block needs *Edit* on the app; previews and the server's domain need *Manage* on the server. The panel's token needs no new ability.
 - No migration. Each new list of commands is a setting of its own (`run_wordpress_presets`, `run_symfony_presets`, …), made when the list is first edited.
-- `tests/standalone.php`: 565 checks. The PHPUnit suite was not run for this release (it needs `vendor/`); what it asserts on was read against the change — the hint of an empty PHP-FPM log keeps its words, a Node app keeps its card.
+- `tests/standalone.php`: 565 checks. `tests/Feature/Release4160Test.php`: the new sections rendered with what a server answers — the Environment, Commands and Deploy tabs of a WordPress and a Symfony app, the webhook card, Previews, Server → Domain, the log tabs.
 - The demo API (`dev/demo`) answers the new routes: the server's domain, an app's webhook, previews.
 
 ## [4.15.0] — 2026-12-02
