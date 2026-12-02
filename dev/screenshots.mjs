@@ -151,8 +151,12 @@ try {
   // The rail next to the section column, pointed at: it opens over the column.
   if (want('server-sidebar-open')) {
     await goto('/server/1'); await ready();
+    const probe = `JSON.stringify({ hover: document.querySelector('.cipi-gui-sidebar').matches(':hover'), inner: Math.round(document.querySelector('.sidebar-inner').getBoundingClientRect().width), at: document.elementFromPoint(30, 300)?.className, media: matchMedia('(hover: hover)').matches, w: innerWidth, h: innerHeight })`;
+    console.log('probe before the move', await evaluate(probe));
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 30, y: 300 }); await sleep(600);
+    console.log('probe after the move ', await evaluate(probe));
     await shoot('server-sidebar-open', { full: false });
+    console.log('probe after the shot ', await evaluate(probe));
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 720, y: 450 }); await sleep(300);
   }
   if (want('server-monitor')) { await goto('/server/1?tab=monitor'); await ready(); await shoot('server-monitor'); }

@@ -1130,7 +1130,7 @@ namespace {
     $check(! str_contains($secDrawer, 'lg:hidden') && str_contains($secDrawer, '<x-cipi::drawer show="open">') && str_contains((string) file_get_contents($root.'/resources/views/partials/mobile-nav.blade.php'), '<x-cipi::drawer show="mobileNavOpen"'), 'where the column has no room a drawer, the same component as the main menu on phones');
     $check(str_contains($css, '@media (min-width: 1024px) and (hover: hover), (min-width: 1280px) {') && str_contains($css, '.section-nav-column { display: none;') && str_contains($css, '.section-nav-column { display: block; }') && str_contains($css, '.section-nav-toggle { display: none; }'),
         'the column from 1024px next to the rail, from 1280px next to the whole sidebar where nothing hovers; the drawer everywhere else');
-    $check(str_contains($css, '@media (min-width: 1024px) and (hover: hover) {') && str_contains($css, '.cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar { width: 4.125rem;')
+    $check(str_contains($css, '@media (min-width: 1024px) and (hover: hover) {') && str_contains($css, '.cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar { width: calc(4.125rem + 1px); }')
         && str_contains($css, '.cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar:is(:hover, :has(:focus-visible)) .sidebar-inner { width: 18.625rem;')
         && str_contains($css, '.cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar:not(:hover, :has(:focus-visible)) :is(.brand-name, .brand-tag, .nav-link > .truncate, .sidebar-footer) { opacity: 0; }'),
         'next to the column the sidebar is a rail of icons; pointed at or reached with the keyboard it opens over the column, names and all');

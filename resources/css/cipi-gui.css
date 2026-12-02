@@ -173,11 +173,9 @@ hr { border: 0; border-top: 1px solid var(--border); }
 @media (min-width: 1024px) and (hover: hover) {
     /* The column sits against the rail, not in a centred page: the content keeps the usual width. */
     .cipi-gui-shell:has(.section-nav-column) .cipi-gui-main { margin-left: 0; max-width: 103rem; }
-    .cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar { width: 4.125rem; border-right: 0; }
-    .cipi-gui-shell:has(.section-nav-column) .sidebar-inner {
-        flex: none; z-index: 35; width: 4.125rem; overflow: hidden;
-        background: var(--bg-sidebar); box-shadow: 1px 0 0 var(--border); transition: width 0.18s ease, box-shadow 0.18s ease;
-    }
+    /* 4.125rem inside its border: the icons sit in the rail exactly where the sidebar has them. */
+    .cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar { width: calc(4.125rem + 1px); }
+    .cipi-gui-shell:has(.section-nav-column) .sidebar-inner { flex: none; z-index: 35; overflow: hidden; background: var(--bg-sidebar); transition: width 0.18s ease, box-shadow 0.18s ease; }
     /* Open, it ends where the section column ends (the rail, the page's 2rem, the column): it covers the column and nothing of the content. */
     .cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar:is(:hover, :has(:focus-visible)) .sidebar-inner { width: 18.625rem; box-shadow: 1px 0 0 var(--border), var(--shadow-pop); }
     /* What the rail has no room for stays on one line and is cut at its edge: no wrapping, no second scrollbar. */
