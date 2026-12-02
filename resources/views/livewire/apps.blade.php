@@ -361,8 +361,9 @@
                             @endif
                         </div>
                         <div>
-                            <label for="app-branch">Branch</label>
-                            <input id="app-branch" type="text" wire:model="branch" placeholder="main" autocomplete="off">
+                            <label for="app-branch">Branch <span class="text-subtle font-normal">(optional)</span></label>
+                            <input id="app-branch" type="text" wire:model="branch" placeholder="the repository's own" autocomplete="off" spellcheck="false" data-create-branch>
+                            <p class="field-hint">Empty: <code>main</code> when the repository has it, otherwise its default branch.</p>
                             @error('branch') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                     </div>

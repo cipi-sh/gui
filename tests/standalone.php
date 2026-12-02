@@ -783,8 +783,10 @@ namespace {
     $api = "task deploy:vendors\ntask cipi:node_build\n\n[cipi-api] Stopped after 120 minutes: the time the API gives a job of this kind. The command had not ended. On the server, `cipi deploy shop --status` says whether a deploy is still running, and the deploy log how far it went.";
     $check(str_starts_with($jp->extractError($api), 'Stopped after 120 minutes: the time the API gives a job of this kind.') && count($jp->deployHints($api)) === 2 && str_contains($jp->deployHints($api)[0], '--status') && str_contains($jp->deployHints($api)[1], 'Unlock deploy'),
         'a deploy job the API closed after its two hours: its line is the error, the hints say where to look');
-    $key = "task deploy:update_code\n[ERROR] Permission denied (publickey).";
-    $check($jp->deployTimeout($key) === null && $jp->extractError($key) === 'Permission denied (publickey).' && $jp->deployHints($key) === $generic && count($generic) === 5, 'every other failed deploy: the error and the hints it had');
+    // A refused deploy key has hints of its own since 4.14.2 (below): another failure stands for "every other".
+    $key = "task deploy:vendors\n[ERROR] Your lock file does not contain a compatible set of packages.";
+    $check($jp->deployTimeout($key) === null && $jp->extractError($key) === 'Your lock file does not contain a compatible set of packages.' && $jp->deployHints($key) === $generic && count($generic) === 5, 'every other failed deploy: the error and the hints it had');
+    $check($jp->extractError("task deploy:update_code\n[ERROR] Permission denied (publickey).") === 'Permission denied (publickey).', 'a refused key: its line is still the error');
     $trait = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesAsyncJobs.php');
     $check(str_contains($trait, "\$parser->deployHints(\$rawOutput ?? '')"), 'the overlay asks for the hints of this output');
 
@@ -1207,6 +1209,23 @@ namespace {
         }
     }
     $check($bound >= 20 && $loose === [], "the {$bound} inputs bound to a name built in the view each have a key or an id (".implode(', ', $loose ?: ['none without']).')');
+    echo "--- 4.14.2: the branch of a new app, and a deploy of a branch that is not there\n";
+    $appsC2 = (string) file_get_contents($root.'/src/Livewire/Apps.php');
+    $appsV2 = (string) file_get_contents($root.'/resources/views/livewire/apps.blade.php');
+    $check(str_contains($appsC2, "public string \$branch = '';") && ! str_contains($appsC2, "\$this->branch ?: 'main'") && substr_count($appsC2, '$this->branchPayload()') === 3
+        && str_contains($appsC2, "return \$branch === '' ? [] : ['branch' => \$branch];") && ! str_contains($appsC2, "'branch' => ['required'"),
+        'the create form sends a branch only when one was typed: the three kinds of request alike');
+    $check(str_contains($appsV2, 'data-create-branch') && str_contains($appsV2, 'Empty: <code>main</code> when the repository has it, otherwise its default branch.') && ! str_contains($appsV2, 'wire:model="branch" placeholder="main"'),
+        'the field says what empty means, and no longer suggests main');
+    require_once $root.'/src/Services/JobOutputParser.php';
+    $jp = new \CipiGui\Services\JobOutputParser;
+    // The report: the deploy of an app on "main" whose repository has 0.x alone.
+    $h = $jp->deployHints("[localhost] run cd /home/rust/.dep/repo && (/usr/bin/git archive main | tar -x -f - -C /home/rust/releases/1 2>&1)\n[localhost] err fatal: not a valid object name: main\n[localhost] tar: This does not look like a tar archive\n[ERROR] Deploy failed (exit 2)");
+    $check(count($h) === 3 && str_starts_with($h[0], 'The repository has no branch “main”. Choose one it has under Overview → Configuration') && $h[2] === 'Nothing was published.', 'a deploy of a branch that is not there: said as that, with where to change it');
+    $check(str_starts_with($jp->deployHints("fatal: couldn't find remote ref refs/heads/release")[0], 'The repository has no branch “release”.') && str_starts_with($jp->deployHints('fatal: Remote branch 0.y not found in upstream origin')[0], 'The repository has no branch “0.y”.'), "git's other two wordings");
+    $h = $jp->deployHints("git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.");
+    $check(str_starts_with($h[0], "The Git host refused this app's deploy key") && str_contains($h[0], 'sudo cipi deploy <app> --key') && str_contains($h[1], 'https://'), 'a deploy the Git host refused: the key to add, and the https:// address of a public repository');
+    $check(str_starts_with($jp->deployHints('the build failed')[0], 'Verify the app has a Git repository configured') && str_contains($jp->deployHints('[cipi-api] Stopped after 3600s')[0], 'The API closes a job'), 'every other failure keeps its hints');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.2', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.2]'), 'version 4.14.2+ (changelog 4.14.2)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
