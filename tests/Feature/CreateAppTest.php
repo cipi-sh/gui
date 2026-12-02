@@ -14,6 +14,9 @@ class CreateAppTest extends TestCase
     /** @var array<string, mixed> */
     private array $jobResult = [];
 
+    /** @var array<int, array<string, mixed>> The engines the server reports: MariaDB alone unless a test says otherwise. */
+    private array $engines = [['engine' => 'mariadb', 'status' => 'running', 'default' => true]];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -24,7 +27,7 @@ class CreateAppTest extends TestCase
             return match (true) {
                 $path === '/api/apps' && $request->method() === 'POST' => Http::response(['job_id' => 'job-1', 'status' => 'pending'], 202),
                 $path === '/api/apps' => Http::response(['data' => []]),
-                $path === '/api/dbs/engines' => Http::response(['data' => ['default' => 'mariadb', 'engines' => [['engine' => 'mariadb', 'status' => 'running', 'default' => true]]]]),
+                $path === '/api/dbs/engines' => Http::response(['data' => ['default' => 'mariadb', 'engines' => $this->engines]]),
                 $path === '/api/php' => Http::response(['data' => ['default' => '8.5', 'versions' => [['version' => '8.5']]]]),
                 str_starts_with($path, '/api/jobs/') => Http::response(['data' => [
                     'id' => 'job-1', 'type' => 'app-create', 'status' => 'completed', 'output' => '✓ App created', 'result' => $this->jobResult,
@@ -327,6 +330,65 @@ class CreateAppTest extends TestCase
         foreach (['php', 'node', 'start', 'output', 'queue', 'scheduler', 'ssr', 'no_db', 'db', 'custom'] as $absent) {
             $this->assertArrayNotHasKey($absent, $payload);
         }
+    }
+
+    #[Test]
+    public function a_laravel_rust_app_starts_from_postgresql_where_the_server_has_it(): void
+    {
+        // The database driver is compiled into the app, and Laravel's skeleton builds PostgreSQL's alone.
+        $this->engines = [
+            ['engine' => 'mariadb', 'status' => 'running', 'default' => true],
+            ['engine' => 'pgsql', 'status' => 'running', 'default' => false],
+        ];
+
+        $form = $this->createForm()
+            ->assertSet('engine', 'mariadb')
+            ->call('setAppKind', 'rust')
+            ->assertSet('engine', 'pgsql')
+            ->assertDontSeeHtml('data-create-rust-driver');
+
+        // MariaDB is still a choice — with what it takes said before the first deploy, not by it.
+        $form->set('engine', 'mariadb')
+            ->assertSeeHtml('data-create-rust-driver')
+            ->assertSee('database-mysql')
+            ->assertSee('Or choose PostgreSQL as the database engine below')
+            ->set('engine', 'pgsql')
+            ->assertDontSeeHtml('data-create-rust-driver')
+            ->call('createApp')
+            ->assertHasNoErrors();
+
+        $this->assertSame('pgsql', $this->createPayload()['engine']);
+    }
+
+    #[Test]
+    public function the_engine_a_type_starts_from_does_not_follow_to_another(): void
+    {
+        $this->engines = [
+            ['engine' => 'mariadb', 'status' => 'running', 'default' => true],
+            ['engine' => 'pgsql', 'status' => 'running', 'default' => false],
+        ];
+
+        $this->createForm()
+            ->call('setAppKind', 'rust')
+            ->assertSet('engine', 'pgsql')
+            ->call('setAppKind', 'symfony')
+            ->assertSet('engine', 'mariadb')
+            // A choice made within the other types stays when moving between them.
+            ->set('engine', 'pgsql')
+            ->call('setAppKind', 'laravel')
+            ->assertSet('engine', 'pgsql');
+    }
+
+    #[Test]
+    public function a_laravel_rust_app_on_a_server_without_postgresql_is_told_what_its_database_needs(): void
+    {
+        $this->createForm()->call('setAppKind', 'rust')
+            ->assertSet('engine', 'mariadb')
+            ->assertSeeHtml('data-create-rust-driver')
+            ->assertSee('The database of this app will be MariaDB')
+            ->assertSee('Or install PostgreSQL on this server first')
+            ->set('noDb', true)
+            ->assertDontSeeHtml('data-create-rust-driver');
     }
 
     #[Test]

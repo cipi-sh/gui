@@ -441,7 +441,21 @@
                         </div>
                         <p class="field-hint">Empty fields use the framework defaults shown as placeholders.</p>
                     @elseif($appKind === 'rust')
-                        <x-cipi::alert type="info" data-create-rust-beta>Laravel for Rust is in beta and this app type is experimental. The first deploy installs nothing more but compiles every crate: allow several minutes. The repository's <code>Cargo.toml</code> must enable the database driver of the engine below (<code>database-postgres</code> or <code>database-mysql</code>).</x-cipi::alert>
+                        <x-cipi::alert type="info" data-create-rust-beta>Laravel for Rust is in beta and this app type is experimental. The first deploy installs nothing more but compiles every crate: allow several minutes. The database driver is compiled into the app: the repository's <code>Cargo.toml</code> must enable the one of the engine below — Laravel's skeleton enables PostgreSQL's (<code>database-postgres</code>) only.</x-cipi::alert>
+                        @php
+                            // The engine the app's database will be on: the one chosen, or the server's only one.
+                            $rustEngine = $noDb ? '' : ($engine !== '' ? $engine : (string) ($availableEngines[0]['engine'] ?? ''));
+                        @endphp
+                        @if($rustEngine !== '' && $rustEngine !== 'pgsql')
+                            <x-cipi::alert type="warning" data-create-rust-driver>
+                                The database of this app will be {{ $this->engineLabel($rustEngine) }}, and Laravel's skeleton builds the PostgreSQL driver only: add <code>database-mysql</code> to the features of <code>laravel-rust</code> in the repository's <code>Cargo.toml</code> before the first deploy, which stops without it.
+                                @if($this->hasPostgres())
+                                    Or choose PostgreSQL as the database engine below, which needs no change.
+                                @else
+                                    Or install PostgreSQL on this server first and choose it here, which needs no change.
+                                @endif
+                            </x-cipi::alert>
+                        @endif
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             <div>
                                 <label for="rust-node-version">Node version <span class="text-subtle font-normal">(frontend build)</span></label>
@@ -600,7 +614,7 @@
                             @if(count($availableEngines) > 1 && $appKind !== 'wordpress' && ! (in_array($appKind, ['rust', 'symfony'], true) && $noDb))
                                 <div>
                                     <label for="app-db-engine">Database engine</label>
-                                    <select id="app-db-engine" wire:model="engine">
+                                    <select id="app-db-engine" wire:model.live="engine">
                                         @foreach($availableEngines as $item)
                                             <option value="{{ $item['engine'] }}">{{ $item['label'] ?? $this->engineLabel($item['engine']) }}{{ !empty($item['default']) ? ' · default' : '' }}</option>
                                         @endforeach

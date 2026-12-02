@@ -441,15 +441,22 @@ class Apps extends Component
 
     public function setAppKind(string $kind): void
     {
+        $previous = $this->appKind;
         $this->appKind = in_array($kind, ['laravel', 'wordpress', 'symfony', 'rust', 'node', 'custom'], true) ? $kind : 'laravel';
         $this->resetErrorBag();
+
+        // The engine a type starts from is its own: PostgreSQL for a Laravel Rust app where the server
+        // has it (preferredEngine), the server's default for the others. A choice made within a type stays.
+        if ($this->availableEngines !== [] && ($this->appKind === 'rust') !== ($previous === 'rust')) {
+            $this->engine = $this->preferredEngine();
+        }
 
         if ($this->appKind !== 'laravel') {
             $this->octane = false;
         }
         // A Laravel, a Symfony and a Laravel Rust app are created with a database: an engine is chosen from the start.
         if (in_array($this->appKind, ['laravel', 'symfony', 'rust'], true) && $this->engine === '' && $this->availableEngines !== []) {
-            $this->engine = $this->defaultEngine();
+            $this->engine = $this->preferredEngine();
         }
         if ($this->appKind !== 'wordpress') {
             $this->bedrock = false;
@@ -561,13 +568,33 @@ class Apps extends Component
                     && in_array($item['status'] ?? '', ['installed', 'running'], true),
             ));
 
-            $this->engine = $this->defaultEngine();
+            $this->engine = $this->preferredEngine();
         } catch (CipiApiException $e) {
             // Older API without /dbs/engines — omit the engine selector.
             if (! $this->isUnsupported($e)) {
                 $this->handleApiError($e);
             }
         }
+    }
+
+    /**
+     * The engine the form starts from. A Laravel Rust app compiles its database driver into the binary,
+     * and the skeleton Laravel publishes builds PostgreSQL's alone: where the server has PostgreSQL the
+     * form starts there, so that skeleton deploys as it is. Every other type: the server's default.
+     */
+    protected function preferredEngine(): string
+    {
+        if ($this->appKind === 'rust' && $this->hasPostgres()) {
+            return 'pgsql';
+        }
+
+        return $this->defaultEngine();
+    }
+
+    /** Whether the create form's server has PostgreSQL among its engines. */
+    protected function hasPostgres(): bool
+    {
+        return in_array('pgsql', array_column($this->availableEngines, 'engine'), true);
     }
 
     protected function defaultEngine(): string
@@ -625,7 +652,7 @@ class Apps extends Component
         $wantsEngine = $engines !== [] && ! $isWordPress && ! $this->noDb;
         if ($wantsEngine) {
             if ($this->engine === '') {
-                $this->engine = $this->defaultEngine();
+                $this->engine = $this->preferredEngine();
             }
             $rules['engine'] = ['required', 'in:'.implode(',', $engines)];
         }
@@ -758,7 +785,7 @@ class Apps extends Component
             $rules['dbName'] = ['regex:/^[a-z][a-z0-9_]{1,63}$/'];
             // One engine on the server: there is no list to choose from, and nothing to ask.
             if ($this->engine === '' && $this->availableEngines !== []) {
-                $this->engine = $this->defaultEngine();
+                $this->engine = $this->preferredEngine();
             }
             if ($this->availableEngines !== []) {
                 $rules['engine'] = ['required', 'in:'.implode(',', array_column($this->availableEngines, 'engine'))];
