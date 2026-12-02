@@ -151,8 +151,8 @@
                 <div class="card-header"><h2 class="card-title">Bring apps here</h2></div>
                 <p class="text-muted text-sm">To host on <strong>{{ $server->name }}</strong> an app that lives on another server, start from the server that has it: it is the one that exports and sends.</p>
                 @forelse($syncPeers as $peer)
-                    <a href="{{ route('cipi-gui.server-manage', ['serverId' => $peer->id, 'tab' => 'sync', 'to' => $server->id]) }}" class="btn btn-secondary btn-sm w-full mt-2" style="justify-content:space-between;">
-                        <span>From {{ $peer->name }}</span><x-cipi::icon name="chevron-right" />
+                    <a href="{{ route('cipi-gui.server-manage', ['serverId' => $peer->id, 'tab' => 'sync', 'to' => $server->id]) }}" class="btn btn-secondary btn-sm w-full mt-2" style="justify-content:space-between;" title="From {{ $peer->name }}">
+                        <span class="truncate min-w-0">From {{ $peer->name }}</span><x-cipi::icon name="chevron-right" />
                     </a>
                 @empty
                     <p class="field-hint mt-2">No other server in this panel. From a server that is not in it, over SSH there: <code>sudo cipi sync push --host={{ $server->ip ?: '&lt;this server&gt;' }} --import</code>, after <code>sudo cipi sync trust</code> here.</p>

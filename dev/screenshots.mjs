@@ -71,7 +71,8 @@ async function ready() {
   await sleep(500);
 }
 async function theme(t) { await evaluate(`localStorage.setItem('cipi-gui-theme', '${t}')`); const loaded = once('Page.loadEventFired'); await send('Page.reload'); await loaded; await ready(); }
-const wire = (i = 0) => `window.Livewire.all()[${i}].$wire`;
+// The page's own component: the first one inside <main> — the sidebar and the header are Livewire components too, and come before it.
+const wire = () => `window.Livewire.all().find((c) => c.el.closest('#main')).$wire`;
 async function call(method, ...args) { await evaluate(`${wire()}.call(${JSON.stringify(method)}${args.map((a) => ',' + JSON.stringify(a)).join('')})`); await ready(); }
 async function set(prop, value) { await evaluate(`${wire()}.set(${JSON.stringify(prop)}, ${JSON.stringify(value)})`); await ready(); }
 async function click(selector) { await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('no ' + ${JSON.stringify(selector)}); el.click(); return true; })()`); }

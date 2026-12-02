@@ -626,14 +626,14 @@
                             <p class="text-muted mb-4">No proxies.</p>
                         @else
                             <div class="table-scroll mb-4">
-                                <table class="table-compact table-plain">
-                                    <thead><tr><th>Prefix</th><th>Upstream</th><th>Options</th><th></th></tr></thead>
+                                <table class="table-compact table-plain table-stack stack-all">
+                                    <thead><tr><th>Prefix</th><th>Upstream</th><th class="at-md">Options</th><th class="cell-actions"></th></tr></thead>
                                     <tbody>
                                         @foreach($proxies as $proxy)
                                             <tr wire:key="px-{{ md5($proxy['prefix'] ?? '') }}">
                                                 <td class="font-mono text-xs text-strong">{{ $proxy['prefix'] ?? '' }}</td>
-                                                <td class="font-mono text-xs">{{ $proxy['upstream'] ?? '' }}</td>
-                                                <td>
+                                                <td class="font-mono text-xs" data-label="Upstream">{{ $proxy['upstream'] ?? '' }}</td>
+                                                <td class="at-md" data-label="Options">
                                                     <div class="flex flex-wrap gap-1">
                                                         <span class="badge">{{ $proxy['timeout'] ?? 60 }}s</span>
                                                         @if(!empty($proxy['strip_prefix']))<span class="badge">strip prefix</span>@endif
@@ -641,7 +641,7 @@
                                                         @if(!array_key_exists('buffering', $proxy) || $proxy['buffering'])<span class="badge">buffered</span>@else<span class="badge">streaming</span>@endif
                                                     </div>
                                                 </td>
-                                                <td class="text-right"><button type="button" wire:click="removeProxy(@js($proxy['prefix'] ?? ''))" data-confirm="Remove this proxy?" class="btn btn-ghost btn-sm danger">Remove</button></td>
+                                                <td class="text-right cell-actions"><button type="button" wire:click="removeProxy(@js($proxy['prefix'] ?? ''))" data-confirm="Remove this proxy?" class="btn btn-ghost btn-sm danger">Remove</button></td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -1373,25 +1373,25 @@
                         <div class="px-5 pb-5"><p class="text-muted">No records in this period. The ledger starts with the first deploy the server recorded.</p></div>
                     @else
                         <div class="table-scroll max-h-panel overflow-y-auto">
-                            <table class="table-compact">
+                            <table class="table-compact table-stack stack-all">
                                 <thead>
-                                    <tr><th>#</th><th>When</th><th>Event</th><th>Release</th><th class="text-right" title="From the deploy log">Took</th><th>Origin</th><th title="Who started it: the login user root established, or the actor the app's own code reported (webhook pusher, MCP client)">By</th>@if($can['logs'] ?? false)<th class="text-right"><span class="sr-only">Log</span></th>@endif</tr>
+                                    <tr><th class="at-lg no-stack">#</th><th>When</th><th>Event</th><th>Release</th><th class="text-right at-md" title="From the deploy log">Took</th><th class="at-lg">Origin</th><th class="at-xl" title="Who started it: the login user root established, or the actor the app's own code reported (webhook pusher, MCP client)">By</th>@if($can['logs'] ?? false)<th class="text-right cell-actions"><span class="sr-only">Log</span></th>@endif</tr>
                                 </thead>
                                 <tbody>
                                     @if($live = $this->deployBanner())
                                         {{-- The run in flight (or left interrupted): the ledger gets its record when it ends. --}}
                                         <tr wire:key="audit-live" data-deploy-live="{{ $live['state'] }}">
-                                            <td class="font-mono text-2xs text-subtle">—</td>
+                                            <td class="font-mono text-2xs text-subtle at-lg no-stack">—</td>
                                             <td class="whitespace-nowrap">
                                                 <span class="text-strong">{{ $live['started']?->diffForHumans() ?? 'now' }}</span>
                                                 <span class="block text-2xs text-subtle">{{ $live['started']?->format('Y-m-d H:i') ?? '' }}</span>
                                             </td>
                                             <td><span class="badge {{ $live['state'] === 'interrupted' ? 'badge-amber' : 'badge-accent' }}">{{ match ($live['state']) { 'queued' => 'queued', 'interrupted' => 'interrupted', default => 'in progress' } }}</span></td>
-                                            <td class="font-mono text-xs whitespace-nowrap">{{ $live['from_release'] !== '' ? $live['from_release'].' → …' : '…' }}</td>
-                                            <td class="text-right tabular-nums text-xs text-soft">{{ $live['elapsed'] !== null && $live['state'] === 'running' ? \CipiGui\Support\DeployLog::format($live['elapsed']) : '—' }}</td>
-                                            <td class="text-xs"><span class="badge badge-neutral">{{ $live['trigger'] ?? '—' }}</span></td>
-                                            <td class="text-xs">—</td>
-                                            @if($can['logs'] ?? false)<td></td>@endif
+                                            <td class="font-mono text-xs whitespace-nowrap" data-label="Release">{{ $live['from_release'] !== '' ? $live['from_release'].' → …' : '…' }}</td>
+                                            <td class="text-right tabular-nums text-xs text-soft at-md" data-label="Took">{{ $live['elapsed'] !== null && $live['state'] === 'running' ? \CipiGui\Support\DeployLog::format($live['elapsed']) : '—' }}</td>
+                                            <td class="text-xs at-lg" data-label="Origin"><span class="badge badge-neutral">{{ $live['trigger'] ?? '—' }}</span></td>
+                                            <td class="text-xs at-xl" data-label="By">—</td>
+                                            @if($can['logs'] ?? false)<td class="cell-actions"></td>@endif
                                         </tr>
                                     @endif
                                     @foreach($auditRecords as $record)
@@ -1399,29 +1399,32 @@
                                             $event = (string) ($record['event'] ?? '');
                                             $ts = \CipiGui\Support\Clock::local($record['ts'] ?? null);
                                             $claimed = is_array($record['claimed'] ?? null) ? array_filter($record['claimed']) : [];
+                                            $operator = trim((string) ($record['operator'] ?? ''));
+                                            $claimedActor = trim((string) ($claimed['actor'] ?? ''));
+                                            $claimedSource = trim((string) ($claimed['source'] ?? ''));
+                                            $by = $operator !== '' ? $operator : $claimedActor;
                                         @endphp
                                         <tr wire:key="audit-{{ $record['seq'] ?? $loop->index }}">
-                                            <td class="font-mono text-2xs text-subtle">{{ $record['seq'] ?? '' }}</td>
+                                            <td class="font-mono text-2xs text-subtle at-lg no-stack">{{ $record['seq'] ?? '' }}</td>
                                             <td class="whitespace-nowrap">
                                                 <span class="text-strong" title="{{ $record['ts'] ?? '' }}">{{ $ts?->diffForHumans() ?? '—' }}</span>
                                                 <span class="block text-2xs text-subtle">{{ $ts?->format('Y-m-d H:i') }}</span>
                                             </td>
-                                            <td><span class="badge {{ match ($event) { 'published' => 'badge-green', 'failed' => 'badge-red', 'rollback' => 'badge-amber', default => '' } }}">{{ $event ?: '—' }}</span></td>
-                                            <td class="font-mono text-xs whitespace-nowrap">
+                                            <td>
+                                                <span class="badge {{ match ($event) { 'published' => 'badge-green', 'failed' => 'badge-red', 'rollback' => 'badge-amber', default => '' } }}">{{ $event ?: '—' }}</span>
+                                                {{-- Where it came from and who started it, when their columns have no room: nothing the ledger says is lost to a narrow card. --}}
+                                                <div class="below-xl text-2xs text-subtle whitespace-nowrap mt-1" data-audit-compact><span class="below-lg">{{ $record['origin'] ?? '—' }}@if($by !== '') · @endif</span>@if($by !== '')<span class="text-soft">{{ $by }}</span>@endif</div>
+                                            </td>
+                                            <td class="font-mono text-xs whitespace-nowrap" data-label="Release">
                                                 {{ $record['release'] ?? '—' }}
                                                 @if(!empty($record['commit']))<span class="text-subtle"> · {{ substr((string) $record['commit'], 0, 7) }}</span>@endif
                                                 {{-- The commit's title, read from the app's clone (Cipi 5.14.0+): whoever pushes writes it. --}}
                                                 @php $subject = is_string($record['subject'] ?? null) ? trim($record['subject']) : ''; @endphp
                                                 @if($subject !== '')<span class="block font-sans text-xs text-soft truncate commit-subject" title="{{ $subject }}" data-commit-subject>{{ $subject }}</span>@endif
                                             </td>
-                                            <td class="text-right tabular-nums text-xs {{ isset($auditTook[$loop->index]) ? 'text-soft' : 'text-subtle' }}">{{ isset($auditTook[$loop->index]) ? \CipiGui\Support\DeployLog::format($auditTook[$loop->index]) : '—' }}</td>
-                                            <td class="text-xs"><span class="badge badge-neutral">{{ $record['origin'] ?? '—' }}</span>@if(!empty($record['trigger']))<span class="text-subtle"> {{ $record['trigger'] }}</span>@endif</td>
-                                            @php
-                                                $operator = trim((string) ($record['operator'] ?? ''));
-                                                $claimedActor = trim((string) ($claimed['actor'] ?? ''));
-                                                $claimedSource = trim((string) ($claimed['source'] ?? ''));
-                                            @endphp
-                                            <td class="text-xs">
+                                            <td class="text-right tabular-nums text-xs {{ isset($auditTook[$loop->index]) ? 'text-soft' : 'text-subtle' }} at-md" data-label="Took">{{ isset($auditTook[$loop->index]) ? \CipiGui\Support\DeployLog::format($auditTook[$loop->index]) : '—' }}</td>
+                                            <td class="text-xs at-lg" data-label="Origin"><span class="badge badge-neutral">{{ $record['origin'] ?? '—' }}</span>@if(!empty($record['trigger']))<span class="text-subtle"> {{ $record['trigger'] }}</span>@endif</td>
+                                            <td class="text-xs at-xl" data-label="By">
                                                 @if($operator !== '')
                                                     <span class="text-strong">{{ $operator }}</span>
                                                 @elseif($claimedActor !== '')
@@ -1434,7 +1437,7 @@
                                                 @elseif($claimedActor !== '' && ($claimedSource !== '' || !empty($claimed['ip'])))<span class="block text-2xs text-subtle" title="{{ json_encode($claimed) }}">via {{ $claimedSource !== '' ? $claimedSource : 'the app' }}@if(!empty($claimed['ip'])) · <span class="font-mono">{{ $claimed['ip'] }}</span>@endif</span>@endif
                                             </td>
                                             @if($can['logs'] ?? false)
-                                                <td class="text-right"><button type="button" wire:click="showAuditLog({{ $loop->index }})" class="btn btn-ghost btn-icon btn-sm" title="This deploy's lines of the deploy log" aria-label="Log of this deploy"><x-cipi::icon name="terminal" class="h-3.5 w-3.5" /></button></td>
+                                                <td class="text-right cell-actions"><button type="button" wire:click="showAuditLog({{ $loop->index }})" class="btn btn-ghost btn-icon btn-sm" title="This deploy's lines of the deploy log" aria-label="Log of this deploy"><x-cipi::icon name="terminal" class="h-3.5 w-3.5" /></button></td>
                                             @endif
                                         </tr>
                                     @endforeach
@@ -1498,7 +1501,7 @@
                                 {{-- queue:restart and horizon:terminate are both on by default, and an app runs
                                      either queue workers or Horizon: say which of the two hooks does something here. --}}
                                 @php $runsHorizon = array_key_exists('horizon', $app) ? (bool) $app['horizon'] : null; @endphp
-                                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
+                                <div class="grid grid-fill gap-2">
                                     @foreach([
                                         'dcMigrate' => ['migrate', 'Run migrations'],
                                         'dcOptimize' => ['optimize', 'Cache config & routes'],

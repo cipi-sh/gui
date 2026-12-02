@@ -362,6 +362,8 @@ class Servers extends Component
             'abilityCount' => count($abilities),
             'panelIp' => Cache::get(self::PANEL_IP_CACHE_KEY),
             'deleting' => $this->confirmDeleteId ? CipiServer::find($this->confirmDeleteId) : null,
+            // The column this page shares with Integrations: the servers, and what else the panel is connected to.
+            'sectionNav' => \CipiGui\Support\ConnectionsNav::for(\CipiGui\Support\ConnectionsNav::SERVERS),
         ]);
     }
 }

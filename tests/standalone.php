@@ -496,12 +496,12 @@ namespace {
     $check($N::eventsLabel(['events' => ['urgent', 'security', 'backup_fail']], $cats) === 'Urgent, Security, backup_fail' && $N::eventsLabel(['events' => null], $cats) === 'Everything', 'events: labels for people');
     $nView = (string) file_get_contents($root.'/resources/views/livewire/notifications.blade.php');
     $nComp = (string) file_get_contents($root.'/src/Livewire/Notifications.php');
-    $check(str_contains($nView, 'data-channel-events-form') && str_contains($nView, "wire:model=\"formEvents.{{ N::URGENT }}\"") && str_contains($nView, '<th>Receives</th>') && str_contains($nView, '@if($this->supportsEvents())'), 'Notifications: what each channel receives — the column and the form, only where the server keeps it');
+    $check(str_contains($nView, 'data-channel-events-form') && str_contains($nView, "wire:model=\"formEvents.{{ N::URGENT }}\"") && str_contains($nView, '>Receives</th>') && str_contains($nView, '@if($this->supportsEvents())'), 'Notifications: what each channel receives — the column and the form, only where the server keeps it');
     $check(str_contains($nComp, "\$payload['events'] = \$events;") && str_contains($nComp, "'Choose at least one kind of event — or Everything.'") && str_contains($nComp, '$this->formEventsExtra'), '…sent only when it changed, never empty, single triggers set at the server kept');
 
     $dbComp = (string) file_get_contents($root.'/src/Livewire/Databases.php');
     $dbView = (string) file_get_contents($root.'/resources/views/livewire/databases.blade.php');
-    $check(str_contains($dbComp, "'MariaDB / MySQL'") && str_contains($dbComp, "\$engineCards[\$engine]['label'] = \$engine === 'mariadb' ? \$mysqlLabel") && substr_count($dbView, "{{ \$card['label'] }}") === 2 && str_contains($dbView, '{{ $mysqlLabel }} and PostgreSQL'), 'Databases: the filter, the card and the intro say MySQL where port 3306 runs it (both names across a fleet with both)');
+    $check(str_contains($dbComp, "'MariaDB / MySQL'") && str_contains($dbComp, "\$engineCards[\$engine]['label'] = \$engine === 'mariadb' ? \$mysqlLabel") && substr_count($dbView, "{{ \$card['label'] }}") === 1 && str_contains($dbComp, "'label' => \$card['label']") && str_contains($dbView, '{{ $mysqlLabel }} and PostgreSQL'), 'Databases: the filter, the card and the intro say MySQL where port 3306 runs it (both names across a fleet with both)');
     eval('namespace CipiGui\\Livewire\\Probe; class D { '.(preg_match('/public static function isClientNoise\(string \$name\): bool\s*\{.*?\n    \}/s', $dbComp, $mm) ? $mm[0] : '').' }');
     $check(\CipiGui\Livewire\Probe\D::isClientNoise('mysql: [Warning] Using a password on the command line interface can be insecure.') && \CipiGui\Livewire\Probe\D::isClientNoise('WARNING: database "x" has a collation version mismatch') && ! \CipiGui\Livewire\Probe\D::isClientNoise('mysql_archive') && ! \CipiGui\Livewire\Probe\D::isClientNoise('shop'), 'Databases: a client\'s warning is not a database, a name like mysql_archive is');
 
@@ -1245,6 +1245,68 @@ namespace {
     $check($jp->extractError("[ERROR] First\n[ERROR] Second") === 'First', 'every other output: the first error, as before');
     $check(str_contains($appsV, 'and a deploy adds the one of another engine to the build.</x-cipi::alert>'), 'the note on the beta says it too');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.3', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.3]'), 'version 4.14.3+ (changelog 4.14.3)');
+    echo "--- 4.15.0: filters as menus, Integrations under Connections, tables that fit\n";
+    $read = fn (string $path) => (string) file_get_contents($root.'/'.$path);
+    $menu = $read('resources/views/components/filter-menu.blade.php');
+    $check(str_contains($menu, 'role="listbox"') && str_contains($menu, 'role="option"') && str_contains($menu, 'wire:click="{{ $action }}({{ \Illuminate\Support\Js::from($option[\'value\']) }})"')
+        && str_contains($menu, ':aria-expanded="open"') && str_contains($menu, 'x-on:keydown.arrow-down.prevent') && str_contains($menu, 'x-on:keydown.escape.stop'), 'a filter is a menu: a list of options, each one a click on the component, the keyboard through it');
+    $check(str_contains($menu, "'searchFrom' => 8") && str_contains($menu, '$searchable = count($options) > $searchFrom;') && str_contains($menu, 'x-model="q"') && str_contains($menu, 'x-show="shows($el)"') && str_contains($menu, 'Nothing by that name.'),
+        'more than eight options: a field finds one by its name or its host, in the browser');
+    $dbV = $read('resources/views/livewire/databases.blade.php');
+    $check(substr_count($appsV, '<x-cipi::filter-menu') === 2 && str_contains($appsV, 'name="Type" :options="$typeOptions"') && substr_count($dbV, '<x-cipi::filter-menu') === 2 && ! str_contains($appsV, 'segmented') && ! str_contains($dbV, 'segmented'),
+        'Apps and Databases: Server and Type (Engine) are two menus, no row of pills');
+    $concern = $read('src/Livewire/Concerns/InteractsWithCipiServer.php');
+    $check(str_contains($concern, "public const APP_TYPES = ['laravel' => 'Laravel', 'laravel-rust' => 'Laravel Rust', 'symfony' => 'Symfony', 'wordpress' => 'WordPress', 'node' => 'Node', 'custom' => 'Custom PHP'];")
+        && str_contains($concern, 'return $this->appFramework($app) ?? $this->appKind($app);') && str_contains($read('src/Livewire/Apps.php'), '$this->kindFilter = isset(self::APP_TYPES[$kind]) ? $kind : \'all\';'),
+        'six types, each its own: what an app was made as, else what the server runs it as — and appKind() is still what decides what it can do');
+
+    $settingsV = $read('resources/views/livewire/settings.blade.php');
+    $integrationsV = $read('resources/views/livewire/integrations.blade.php');
+    $check(! str_contains($settingsV, 'cipi-gui.connector-accounts') && str_contains($settingsV, 'data-settings-integrations') && str_contains($integrationsV, "@livewire('cipi-gui.connector-accounts', ['category' => \$category]")
+        && str_contains($read('routes/web.php'), "Route::get('/integrations', Integrations::class)->name('cipi-gui.integrations');"), 'the integrations left Settings for a page of their own (admins), whole or a group at a time');
+    $navC = $read('src/Livewire/Nav.php');
+    $check(strpos($navC, "'cipi-gui.integrations', 'puzzle', 'Integrations'") > strpos($navC, "'Connections'") && str_contains($read('src/Support/Icons.php'), "'puzzle' => "), 'the sidebar: Integrations right under Connections, with an icon of its own');
+    $sectionNav = $read('resources/views/partials/section-nav.blade.php');
+    $serversV = $read('resources/views/livewire/servers.blade.php');
+    $check(str_contains($sectionNav, '$links ??= [];') && str_contains($sectionNav, 'data-section-link="{{ $tab }}"') && str_contains($serversV, "@include('cipi-gui::partials.section-nav', \$sectionNav)")
+        && str_contains($integrationsV, "@include('cipi-gui::partials.section-nav', \$sectionNav)") && str_contains($read('src/Support/ConnectionsNav.php'), "'Integrations' => [self::ALL => 'All integrations'] + \$categories"),
+        'Connections and Integrations share a section column: its entries are links, the servers and each group of integrations');
+    $infraV = $read('resources/views/livewire/infrastructure.blade.php');
+    $check(str_contains($infraV, "@include('cipi-gui::partials.section-nav', \$sectionNav)") && ! str_contains($infraV, 'class="tabs"') && str_contains($infraV, 'action="useAccount" :all="false"')
+        && str_contains($read('src/Livewire/Infrastructure.php'), 'public function setTab(string $tab): void'), "an integration's page: its lists in the section column instead of two rows of tabs, its accounts in a menu");
+
+    $css = $read('resources/css/cipi-gui.css');
+    $check(str_contains($css, '.table-scroll { container: tbl / inline-size; position: relative; }') && preg_match_all('/@container tbl \(max-width: (\d+\.99)rem\)/', $css, $cq) === 4 && $cq[1] === ['69.99', '57.99', '45.99', '33.99']
+        && substr_count($css, '.table-scroll:not(.measured) .at-') === 3 && str_contains($css, ':is(.at-xl, .at-lg, .at-md, .at-sm) { display: none !important; }'),
+        'a table answers to the room it has, not to the screen: four widths, the first three until it is measured, the same next to a section column and on a phone');
+    $check(str_contains($css, 'table.table-stack > thead { display: none; }') && str_contains($css, 'td[data-label]::before { content: attr(data-label);') && str_contains($css, '.table-scroll > table:is(.table-fit, .table-stack) { min-width: 0; }'),
+        'under the narrowest one a .table-stack is a list of blocks, each value with its label; neither kind asks for a width to scroll');
+    $bare = [];
+    foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root.'/resources/views', \FilesystemIterator::SKIP_DOTS)) as $f) {
+        preg_match_all('/<table\b[^>]*>/', (string) file_get_contents($f->getPathname()), $tm);
+        foreach ($tm[0] as $tag) {
+            if (! preg_match('/table-(fit|stack)|data-table-scrolls/', $tag)) {
+                $bare[] = $f->getFilename();
+            }
+        }
+    }
+    $check($bare === [], 'every table fits, stacks, or says it scrolls on purpose ('.implode(', ', $bare ?: ['none bare']).')');
+    $menuScript = $read('resources/views/partials/menu-script.blade.php');
+    $tableScript = $read('resources/views/partials/table-script.blade.php');
+    $check(str_contains($read('resources/views/layouts/app.blade.php'), "@include('cipi-gui::partials.table-script')") && str_contains($tableScript, "const DROPS = ['drop-1', 'drop-2', 'drop-3', 'drop-4'];") && str_contains($tableScript, "scroller.classList.add('is-wide')") && str_contains($tableScript, 'observer.takeRecords();') && str_contains($tableScript, "scroller.classList.add('measured')") && str_contains($tableScript, 'const NARROWEST = 33.99;')
+        && str_contains($css, '.table-scroll:is(.drop-1, .drop-2, .drop-3, .drop-4) .at-xl { display: none !important; }') && str_contains($css, '.table-scroll.drop-4 .at-sm { display: none !important; }')
+        && str_contains($css, '.table-scroll.is-wide:not(.overflow-y-auto):has(> table:is(.table-fit, .table-stack)) { overflow-x: auto; }'),
+        'a table is measured: every column it has room for, the next set dropped until it fits — few narrow columns stay where many wide ones could not — and a scroll in its card only when none is left');
+    $appDetailV = $read('resources/views/livewire/app-detail.blade.php');
+    $check(str_contains($appDetailV, '<div class="below-xl text-2xs text-subtle whitespace-nowrap mt-1" data-audit-compact><span class="below-lg">') && str_contains($css, 'table.table-stack.stack-all :is(.below-xl, .below-lg, .below-md, .below-sm) { display: none; }')
+        && str_contains($appsV, 'data-app-compact') && str_contains($dbV, 'data-db-compact'), 'what a column that left said is said by a cell that stays: the origin and the author of a deploy under its event, the type and the server of an app under its name — and not twice once the row is a block');
+    $check(str_contains($read('resources/views/partials/sidebar.blade.php'), 'class="cipi-gui-sidebar hidden lg:flex"') && str_contains($read('resources/views/partials/mobile-nav.blade.php'), 'class="lg:hidden"')
+        && str_contains($read('resources/views/livewire/header.blade.php'), 'btn btn-ghost btn-icon lg:hidden'), 'the sidebar is a drawer under 1024px, not 768px: a tablet upright has the whole screen for the page');
+    $check(str_contains($css, '.server-card { container: servercard / inline-size; }') && str_contains($css, '@container servercard (min-width: 30rem) { .server-card-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } }')
+        && str_contains($css, '.filter-bar > .filter-menu > .filter-menu-panel { left: 0; right: 0; top: auto;'), 'a server card of the dashboard has four figures in a row where it is wide enough itself; on a phone the choices of a filter are as wide as the bar');
+    $check(str_contains($read('resources/views/layouts/app.blade.php'), "@include('cipi-gui::partials.menu-script')") && str_contains($menuScript, "menu.classList.add('drop-up')") && str_contains($menuScript, "'--menu-shift'")
+        && str_contains($css, '.drop-up { top: auto; bottom: calc(100% + 0.375rem); }'), 'a menu stays on the screen: upward from a last row, moved in from a side, as tall as the room there is');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.15.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.15.0]'), 'version 4.15.0+ (changelog 4.15.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

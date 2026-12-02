@@ -53,29 +53,12 @@
             </x-cipi::alert>
         @endif
 
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div class="flex flex-wrap items-center gap-2">
-                @if($multiServer)
-                    <div class="segmented" role="tablist" aria-label="Filter by server">
-                        <button type="button" role="tab" aria-selected="{{ $scopeId === 0 ? 'true' : 'false' }}" wire:click="setScope(0)" class="segmented-item {{ $scopeId === 0 ? 'active' : '' }}">
-                            All servers<span class="count">{{ count($apps) }}</span>
-                        </button>
-                        @foreach($servers as $s)
-                            <button type="button" role="tab" aria-selected="{{ $scopeId === $s->id ? 'true' : 'false' }}" wire:click="setScope({{ $s->id }})" class="segmented-item {{ $scopeId === $s->id ? 'active' : '' }}" title="{{ $s->host }}">
-                                <span class="dot {{ isset($this->serverErrors[$s->id]) ? 'dot-red' : 'dot-green' }}" style="width:.4rem;height:.4rem;box-shadow:none;margin-right:.4rem;vertical-align:middle"></span>{{ $s->name }}<span class="count">{{ $serverCounts[$s->id] ?? 0 }}</span>
-                            </button>
-                        @endforeach
-                    </div>
-                @endif
-                <div class="segmented" role="tablist" aria-label="Filter by type">
-                    @foreach(['all' => 'All', 'laravel' => 'Laravel', 'node' => 'Node', 'custom' => 'Custom'] as $kind => $label)
-                        <button type="button" role="tab" aria-selected="{{ $kindFilter === $kind ? 'true' : 'false' }}" wire:click="setKindFilter('{{ $kind }}')" class="segmented-item {{ $kindFilter === $kind ? 'active' : '' }}">
-                            {{ $label }}<span class="count">{{ $counts[$kind] }}</span>
-                        </button>
-                    @endforeach
-                </div>
-            </div>
-            <div class="search-input w-full sm:w-auto" style="min-width: 16rem;">
+        <div class="filter-bar" data-apps-filters>
+            @if($multiServer)
+                <x-cipi::filter-menu name="Server" :options="$serverOptions" :value="$scopeId" action="setScope" />
+            @endif
+            <x-cipi::filter-menu name="Type" :options="$typeOptions" :value="$typeFilter" action="setKindFilter" />
+            <div class="search-input">
                 <x-cipi::icon name="search" />
                 <input type="search" wire:model.live.debounce.250ms="search" placeholder="{{ $multiServer && $scopeId === 0 ? 'Search name, domain, alias, server…' : 'Search name, domain, alias…' }}" aria-label="Search apps">
             </div>
@@ -111,7 +94,7 @@
         @elseif(empty($visibleApps))
             <div class="card">
                 <x-cipi::empty icon="search" title="No apps match">
-                    Nothing matches{{ $search !== '' ? ' “'.$search.'”' : '' }}{{ $kindFilter !== 'all' ? ' in '.ucfirst($kindFilter).' apps' : '' }}{{ $scopeServer ? ' on '.$scopeServer->name : '' }}.
+                    Nothing matches{{ $search !== '' ? ' “'.$search.'”' : '' }}{{ $typeFilter !== 'all' ? ' in '.$typeLabel.' apps' : '' }}{{ $scopeServer ? ' on '.$scopeServer->name : '' }}.
                     <x-slot:actions><button type="button" class="btn btn-secondary" wire:click="clearFilters">Clear filters</button></x-slot:actions>
                 </x-cipi::empty>
             </div>
@@ -146,18 +129,20 @@
                 @endforeach
             </div>
 
+            {{-- The columns leave as the table loses room, least needed first (branch and database, runtime and
+                 last deploy, type and server): what the last two said is then under the app's name. --}}
             <div class="card card-flush hidden md:block">
                 <div class="table-scroll">
-                    <table>
+                    <table class="table-fit" data-apps-table>
                         <thead>
                             <tr>
                                 <th>App</th>
-                                @if($multiServer && $scopeId === 0)<th>Server</th>@endif
-                                <th>Type</th>
-                                <th>Runtime</th>
-                                <th>Database</th>
-                                <th>Branch</th>
-                                @if(! $deploysLoaded || $deploysSupported)<th title="The last finished deploy or rollback, whoever started it">Last deploy</th>@endif
+                                @if($multiServer && $scopeId === 0)<th class="at-md">Server</th>@endif
+                                <th class="at-md">Type</th>
+                                <th class="at-lg">Runtime</th>
+                                <th class="at-xl">Database</th>
+                                <th class="at-xl">Branch</th>
+                                @if(! $deploysLoaded || $deploysSupported)<th class="at-lg" title="The last finished deploy or rollback, whoever started it">Last deploy</th>@endif
                                 <th>Status</th>
                                 <th class="text-right">Actions</th>
                             </tr>
@@ -184,18 +169,24 @@
                                                         <span class="text-subtle">+{{ count($app['aliases']) }}</span>
                                                     @endif
                                                 </p>
+                                                <div class="below-md mt-1" data-app-compact>
+                                                    <span class="flex flex-wrap items-center gap-1.5 text-xs text-subtle">
+                                                        <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>
+                                                        @if($multiServer && $scopeId === 0)<span class="inline-flex items-center gap-1 badge-clip"><x-cipi::icon name="server" class="h-3 w-3" /> <span class="truncate">{{ $app['server_name'] }}</span></span>@endif
+                                                    </span>
+                                                </div>
                                             </div>
                                         </div>
                                     </td>
                                     @if($multiServer && $scopeId === 0)
-                                        <td class="whitespace-nowrap">
-                                            <button type="button" wire:click="setScope({{ $app['server_id'] }})" class="badge badge-neutral" title="Only the apps on {{ $app['server_name'] }}"><x-cipi::icon name="server" class="h-3 w-3" /> {{ $app['server_name'] }}</button>
+                                        <td class="whitespace-nowrap at-md">
+                                            <button type="button" wire:click="setScope({{ $app['server_id'] }})" class="badge badge-neutral badge-clip" title="Only the apps on {{ $app['server_name'] }}"><x-cipi::icon name="server" class="h-3 w-3" /> <span class="truncate">{{ $app['server_name'] }}</span></button>
                                         </td>
                                     @endif
-                                    <td>
+                                    <td class="at-md">
                                         <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>
                                     </td>
-                                    <td class="text-soft whitespace-nowrap">
+                                    <td class="text-soft whitespace-nowrap at-lg">
                                         @if($kind === 'node')
                                             Node {{ $app['node_version'] ?: 'default' }}
                                         @else
@@ -205,7 +196,7 @@
                                             @endif
                                         @endif
                                     </td>
-                                    <td class="text-muted">
+                                    <td class="text-muted at-xl">
                                         @php $linkedDbs = $app['databases'] ?? []; @endphp
                                         @if($kind === 'laravel')
                                             {{ $this->engineLabel($app['engine']) }}@if($linkedDbs) <span class="badge badge-mono ml-1" title="Linked: {{ implode(', ', array_column($linkedDbs, 'name')) }}" data-linked-dbs>+{{ count($linkedDbs) }}</span>@endif
@@ -215,9 +206,9 @@
                                             —
                                         @endif
                                     </td>
-                                    <td class="text-muted font-mono text-xs">{{ $app['branch'] ?: '—' }}</td>
+                                    <td class="text-muted font-mono text-xs at-xl">{{ $app['branch'] ?: '—' }}</td>
                                     @if(! $deploysLoaded || $deploysSupported)
-                                        <td class="whitespace-nowrap text-xs" data-last-deploy>
+                                        <td class="whitespace-nowrap text-xs at-lg" data-last-deploy>
                                             @if(! $deploysLoaded)
                                                 <span class="skeleton inline-block h-3 w-16"></span>
                                             @elseif($cell = $this->lastDeployCell($app))
@@ -253,7 +244,7 @@
                                         <div class="btn-actions">
                                             @php $can = $app['can'] ?? []; @endphp
                                             @if(($kind !== 'custom' || $app['repository'] !== '') && ($can['deploy'] ?? false))
-                                                <button type="button" wire:click="deploy('{{ $app['app'] }}', {{ $app['server_id'] }})" class="btn btn-ghost btn-sm" title="Deploy {{ $app['app'] }}{{ $multiServer ? ' on '.$app['server_name'] : '' }}"><x-cipi::icon name="rocket" /> Deploy</button>
+                                                <button type="button" wire:click="deploy('{{ $app['app'] }}', {{ $app['server_id'] }})" class="btn btn-ghost btn-sm" title="Deploy {{ $app['app'] }}{{ $multiServer ? ' on '.$app['server_name'] : '' }}" aria-label="Deploy {{ $app['app'] }}"><x-cipi::icon name="rocket" /> <span class="at-lg">Deploy</span></button>
                                             @endif
                                             <a href="{{ $url }}" class="btn btn-secondary btn-sm">{{ ($can['edit'] ?? false) ? 'Manage' : 'Open' }}</a>
                                             <div class="dropdown" x-data="{ open: false }" x-on:click.outside="open = false">

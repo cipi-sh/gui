@@ -59,7 +59,7 @@ class DeployTimesTest extends TestCase
             ->assertSet('auditTook', [0 => 76, 1 => 40, 2 => 54])
             ->assertSee('Took')
             ->assertSeeInOrder(['31', '1m16s', '30', '40s', '29', '54s', '28'])
-            ->assertSeeHtml('tabular-nums text-xs text-subtle">') // release 28: no banner left in the log
+            ->assertSeeHtml('tabular-nums text-xs text-subtle at-md" data-label="Took">—') // release 28: no banner left in the log
             ->assertSee('Last deploy took')->assertSee('1m16s')
             ->assertSee('1m05s')->assertSee('on average over 2 deploys');
 

@@ -139,7 +139,7 @@ namespace {
     $check(array_keys($all) === ['cloudflare', 'digitalocean', 'hetzner', 'aws', 'gcp', 'azure', 'ovh', 'vultr', 'linode', 'scaleway', 'contabo', 'upcloud', 'porkbun', 'gandi', 'namecheap', 'johnny', 'backblaze', 'wasabi', 'postmark', 'mailgun', 'resend', 'boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'aikido', 'hackly'], 'twenty-eight connectors, Cloudflare first');
     $groups = Connectors::grouped();
     $in = fn (string $cat) => array_map(fn ($e) => $e['connector']->key(), $groups[$cat] ?? []);
-    $check(array_keys($groups) === array_keys(Connectors::CATEGORIES), 'Settings → Connectors in six groups: clouds, domains, storage, email, monitoring, security');
+    $check(array_keys($groups) === array_keys(Connectors::CATEGORIES), 'Integrations in six groups: clouds, domains, storage, email, monitoring, security');
     $check($in('storage') === ['johnny', 'backblaze', 'wasabi', 'cloudflare', 'digitalocean', 'aws'] && $in('email') === ['postmark', 'mailgun', 'resend', 'aws'] && $in('monitoring') === ['boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'aws'] && $in('security') === ['aikido', 'hackly'], 'R2, Spaces and S3 under storage, SES under email, CloudWatch under monitoring, next to the providers of their own');
     $check(in_array('cloudflare', $in('dns'), true) && ! in_array('cloudflare', $in('cloud'), true) && str_contains((string) ($groups['storage'][3]['blurb'] ?? ''), 'R2'), 'Cloudflare is a DNS provider, listed with storage for R2 with what it does there');
     foreach ($all as $key => $c) {

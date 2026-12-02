@@ -1,12 +1,12 @@
 <div class="card" id="connectors" data-connectors>
     <div class="card-header">
         <div>
-            <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="cloud" /> Connectors</h2>
-            <p class="card-subtitle">The providers around your servers, driven from here: clouds and VPS, domains and DNS — records pointed at a server of the panel by its name — object storage, email, monitoring and security scanners. Admins only. Each account is checked with the provider before it is saved and kept encrypted; a connector with an account appears under Infrastructure in the sidebar.</p>
+            <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="puzzle" /> {{ count($groups) === 1 ? (\CipiGui\Infrastructure\Connectors::CATEGORIES[array_key_first($groups)] ?? 'Integrations') : 'All integrations' }}</h2>
+            <p class="card-subtitle">Clouds and VPS, domains and DNS — records pointed at a server of the panel by its name — object storage, email, monitoring and security scanners. Each account is checked with the provider before it is saved, and kept encrypted. An integration with an account gets an entry of its own in the sidebar, under Infrastructure.</p>
         </div>
     </div>
     @foreach($groups as $category => $entries)
-        <h3 class="connector-group" data-connector-group="{{ $category }}">{{ \CipiGui\Infrastructure\Connectors::CATEGORIES[$category] ?? $category }}</h3>
+        @if(count($groups) > 1)<h3 class="connector-group" data-connector-group="{{ $category }}">{{ \CipiGui\Infrastructure\Connectors::CATEGORIES[$category] ?? $category }}</h3>@endif
         <div class="connector-grid">
             @foreach($entries as $entry)
                 @php $connector = $entry['connector']; $key = $connector->key(); $n = (int) ($counts[$key] ?? 0); @endphp
@@ -26,15 +26,15 @@
             <div class="modal-body space-y-5">
                 @if($accounts->isNotEmpty())
                     <div class="table-scroll">
-                        <table class="table-compact" data-connector-accounts>
-                            <thead><tr><th>Account</th><th>Status</th><th>Checked</th><th></th></tr></thead>
+                        <table class="table-compact table-stack stack-all" data-connector-accounts>
+                            <thead><tr><th>Account</th><th>Status</th><th class="at-md">Checked</th><th class="cell-actions"></th></tr></thead>
                             <tbody>
                                 @foreach($accounts as $acc)
                                     <tr wire:key="acc-{{ $acc->uuid }}">
                                         <td class="text-strong">{{ $acc->name }}</td>
-                                        <td class="text-xs {{ $acc->isHealthy() ? 'text-soft' : 'text-danger' }} break-words">{{ $acc->status ?: '—' }}</td>
-                                        <td class="text-xs text-soft">{{ $acc->checked_at?->diffForHumans() ?? '—' }}</td>
-                                        <td class="text-right">
+                                        <td class="text-xs {{ $acc->isHealthy() ? 'text-soft' : 'text-danger' }} break-words" data-label="Status">{{ $acc->status ?: '—' }}</td>
+                                        <td class="text-xs text-soft at-md" data-label="Checked">{{ $acc->checked_at?->diffForHumans() ?? '—' }}</td>
+                                        <td class="text-right cell-actions">
                                             <div class="btn-actions">
                                                 <a href="{{ route('cipi-gui.infrastructure', ['connector' => $definition->key(), 'account' => $acc->uuid]) }}" class="btn btn-ghost btn-sm"><x-cipi::icon name="external" /> Open</a>
                                                 <button type="button" wire:click="test('{{ $acc->uuid }}')" class="btn btn-ghost btn-sm" wire:loading.attr="disabled" wire:target="test"><x-cipi::icon name="play" /> Test</button>

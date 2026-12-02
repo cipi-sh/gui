@@ -90,7 +90,7 @@
                     $down = array_keys(array_filter($services, fn ($s) => $s !== 'running'));
                     $ip = $server->ip ?: ($status['system']['ip'] ?? null);
                 @endphp
-                <div class="card card-hover" wire:key="server-{{ $server->id }}">
+                <div class="card card-hover server-card" wire:key="server-{{ $server->id }}">
                     <div class="flex items-start justify-between gap-3 mb-4">
                         <div class="min-w-0">
                             <div class="flex items-center gap-2">

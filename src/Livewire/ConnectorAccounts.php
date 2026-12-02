@@ -14,14 +14,17 @@ use Illuminate\Validation\Rule;
 use Livewire\Component;
 
 /**
- * Settings → Connectors (admins): the accounts of each provider, with where
- * to make the credentials and the permissions they need. Each account is
+ * Integrations (admins; a card of Settings before 4.15.0): the accounts of each
+ * provider, with where to make the credentials and the permissions they need. Each account is
  * checked against the provider before it is saved; the credentials are kept
  * encrypted and never sent back to the page — a secret left empty keeps the
  * stored one. A connector with an account shows in the sidebar.
  */
 class ConnectorAccounts extends Component
 {
+    /** all, or a key of Connectors::CATEGORIES: the Integrations page shows one group at a time. */
+    public string $category = 'all';
+
     /** The connector whose dialog is open. */
     public ?string $managing = null;
 
@@ -32,6 +35,11 @@ class ConnectorAccounts extends Component
 
     /** @var array<string, mixed> */
     public array $credentials = [];
+
+    public function mount(string $category = 'all'): void
+    {
+        $this->category = $category;
+    }
 
     public function hydrate(): void
     {
@@ -177,8 +185,13 @@ class ConnectorAccounts extends Component
     {
         $counts = CipiConnectorAccount::query()->selectRaw('connector, count(*) as n')->groupBy('connector')->pluck('n', 'connector')->all();
 
+        $groups = Connectors::grouped();
+        if (isset($groups[$this->category])) {
+            $groups = [$this->category => $groups[$this->category]];
+        }
+
         return view('cipi-gui::livewire.connector-accounts', [
-            'groups' => Connectors::grouped(),
+            'groups' => $groups,
             'counts' => $counts,
             'definition' => $this->definition(),
             'accounts' => $this->managing !== null

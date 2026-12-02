@@ -6,7 +6,7 @@ namespace CipiGui\Infrastructure;
  * A provider the panel drives through its API: what an account needs to sign
  * in, how to check it, and the lists and actions of its page. A connector
  * describes; the page (CipiGui\Livewire\Infrastructure) renders and runs, and
- * Settings → Connectors keeps its accounts.
+ * the Integrations page keeps its accounts.
  */
 abstract class Connector
 {
@@ -30,7 +30,7 @@ abstract class Connector
 
     /**
      * Where the credentials are made and the permissions they need, step by
-     * step: shown in Settings → Connectors next to the form that saves them.
+     * step: shown on the Integrations page next to the form that saves them.
      *
      * @return list<string>
      */
@@ -45,14 +45,14 @@ abstract class Connector
         return $this->label();
     }
 
-    /** Where Settings → Connectors lists it: a key of Connectors::CATEGORIES. */
+    /** Where the Integrations page lists it: a key of Connectors::CATEGORIES. */
     public function category(): string
     {
         return 'cloud';
     }
 
     /**
-     * The other groups of Settings → Connectors it also belongs to, with what
+     * The other groups of the Integrations page it also belongs to, with what
      * it does there: AWS is servers, but also S3, SES and CloudWatch.
      *
      * @return array<string, string> category => what this connector does there
