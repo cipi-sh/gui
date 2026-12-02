@@ -1149,9 +1149,9 @@ namespace {
         && substr_count($appsC, '$this->engine = $this->preferredEngine();') === 5 && ! str_contains($appsC, '$this->engine = $this->defaultEngine();'),
         'the form starts a Laravel Rust app from PostgreSQL where the server has it — wherever it picks an engine by itself');
     $check(str_contains($appsC, "(\$this->appKind === 'rust') !== (\$previous === 'rust')"), 'the engine a type starts from is set when the form moves to or from Laravel Rust, and a choice within a type stays');
-    $check(str_contains($appsV, 'data-create-rust-driver') && str_contains($appsV, "@if(\$rustEngine !== '' && \$rustEngine !== 'pgsql')") && str_contains($appsV, '<code>database-mysql</code>')
-        && str_contains($appsV, 'Or choose PostgreSQL as the database engine below') && str_contains($appsV, 'Or install PostgreSQL on this server first'),
-        'an engine that is not PostgreSQL: the feature Cargo.toml needs, said in the form, and the PostgreSQL way');
+    $check(str_contains($appsV, '<x-cipi::alert type="info" data-create-rust-driver>') && str_contains($appsV, "@if(\$rustEngine !== '' && \$rustEngine !== 'pgsql')") && str_contains($appsV, 'the deploy adds <code>database-mysql</code> to the build itself: nothing to change in the repository')
+        && ! str_contains($appsV, 'which stops without it') && ! str_contains($appsV, 'must enable the one of the engine below'),
+        'an engine that is not PostgreSQL: the form says the deploy adds its driver to the build — a note, no longer a warning about a deploy that stops');
     $check(str_contains($appsV, '<select id="app-db-engine" wire:model.live="engine">') && str_contains($appsV, "\$rustEngine = \$noDb ? '' :"), 'the note follows the engine chosen, and goes with No database');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.1', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.1]'), 'version 4.14.1+ (changelog 4.14.1)');
 
@@ -1227,6 +1227,24 @@ namespace {
     $check(str_starts_with($h[0], "The Git host refused this app's deploy key") && str_contains($h[0], 'sudo cipi deploy <app> --key') && str_contains($h[1], 'https://'), 'a deploy the Git host refused: the key to add, and the https:// address of a public repository');
     $check(str_starts_with($jp->deployHints('the build failed')[0], 'Verify the app has a Git repository configured') && str_contains($jp->deployHints('[cipi-api] Stopped after 3600s')[0], 'The API closes a job'), 'every other failure keeps its hints');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.2', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.2]'), 'version 4.14.2+ (changelog 4.14.2)');
+
+    echo "--- 4.14.3: a Laravel Rust app and the driver of its database\n";
+    $rustStop = "task rust:driver\n[rusttest]  RuntimeException  in deploy.php on line 143:\n\n  The database of this app is MariaDB (DATABASE_URL in ~/shared/.env) and the binary of this repository would have no\n"
+        ."  driver for it: laravel-rust is built with database-postgres, and MariaDB needs database-mysql. Stopped before the build\n\n"
+        ."\e[0;31m[ERROR]\e[0m Stopped unexpectedly at deploy.sh:502 in _deploy_run() (exit 255): deploy_log_tee \"\$lf\"\n        Nothing after it ran. Please report it: https://github.com/cipi-sh/cipi/issues\n"
+        ."\e[0;31m[ERROR]\e[0m Deploy failed (exit 255)\n";
+    $check($jp->extractError($rustStop) === "This build has no driver for the app's database: MariaDB needs the database-mysql feature of laravel-rust.", 'the report: the error of the job is the driver the build lacks — not "Stopped unexpectedly at deploy.sh:502", nor "Deploy failed (exit 255)"');
+    $h = $jp->deployHints($rustStop);
+    $check(count($h) === 3 && str_contains($h[0], 'An up-to-date Cipi adds it to the build by itself: run sudo cipi self-update on the server') && str_contains($h[1], "the feature in the repository's Cargo.toml, a PostgreSQL database, or no DATABASE_URL") && ! str_contains(implode(' ', $h), 'deploy key'),
+        '…with hints of its own: the update that adds the driver, and the ways out where it cannot be added');
+    $check($jp->deployHints("task rust:migrate\nerr database connection `postgres` uses an unsupported or disabled driver") === $h, 'a build that went through without the driver (a recipe with no check) gets the same hints');
+    $check($jp->extractError("task deploy:update_code\n[ERROR] Stopped unexpectedly at deploy.sh:502 in _deploy_run() (exit 1): deploy_log_tee \"\$lf\"\n        Nothing after it ran.\n[ERROR] Deploy failed (exit 1)") === 'Deploy failed (exit 1)',
+        'a failed deploy on a Cipi that reports it as a stop of its own first: the error is the line after');
+    $check(str_starts_with($jp->extractError("[ERROR] Stopped unexpectedly at db.sh:3 in db_command() (exit 1): false\n[ERROR] Later"), 'Stopped unexpectedly at db.sh:3')
+        && str_starts_with($jp->extractError('[ERROR] Stopped unexpectedly at deploy.sh:502 in _deploy_run() (exit 1): x'), 'Stopped unexpectedly at deploy.sh:502'), 'a stop that is one stays the error: another file, or nothing said after it');
+    $check($jp->extractError("[ERROR] First\n[ERROR] Second") === 'First', 'every other output: the first error, as before');
+    $check(str_contains($appsV, 'and a deploy adds the one of another engine to the build.</x-cipi::alert>'), 'the note on the beta says it too');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.3', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.3]'), 'version 4.14.3+ (changelog 4.14.3)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

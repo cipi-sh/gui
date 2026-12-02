@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.14.3] — 2026-12-02
+
+**A Laravel Rust app on MariaDB needs nothing changed in its repository**, and the create form says so. Cipi now gives the build the database driver it lacks; the form warned of a first deploy that stops.
+
+### Changed
+
+- **The note on the database driver in the create form of a Laravel Rust app.** The driver is compiled into the app, and Laravel's skeleton builds PostgreSQL's alone. On another engine the form said to add `database-mysql` to `Cargo.toml` *before the first deploy, which stops without it* — a commit to a repository that is often Laravel's own. With a Cipi that adds the driver to the build (`cargo build --features laravel-rust/database-mysql`), the note says that: the deploy adds it, nothing to change in the repository, and `Cargo.toml` is where it goes to be in one's own builds too. A note, no longer a warning; the way round through PostgreSQL is gone from it.
+- **A deploy that stops for want of a driver says so as its error**, with hints of its own, where it had `Deploy failed (exit 255)` — or the line of the fix below — and the five hints about keys and repositories: *This build has no driver for the app's database: MariaDB needs the database-mysql feature of laravel-rust* — then the update that makes Cipi add it, and the ways out where it cannot be added. The same hints for a build that went through without the driver and failed at its first query (`uses an unsupported or disabled driver`).
+
+### Fixed
+
+- **The error of a failed deploy was `Stopped unexpectedly at deploy.sh:502 in _deploy_run() …`** on a Cipi that printed that line above every `Deploy failed` (fixed there). The panel takes the first `[ERROR]` of the output as the error of the job: that line, when it is followed by another, is passed over. A stop reported from anywhere else, or with nothing after it, is still the error.
+
+### Notes
+
+- **What the note says is what an up-to-date Cipi does.** On a server that has not been updated the deploy still stops at `rust:driver` — and its error and hints, above, name the update.
+- No migration, no new setting. `tests/standalone.php` and the unit test of the parser run both over the output of the report, word for word.
+
 ## [4.14.2] — 2026-12-02
 
 **Copy and MD in the output of a finished job work again.** After a job had been followed live — an app being created, a deploy — the two buttons of its summary did nothing.

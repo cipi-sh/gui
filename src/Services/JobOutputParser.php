@@ -53,8 +53,19 @@ class JobOutputParser
             return trim($m[1]);
         }
 
-        if (preg_match('/\[ERROR\]\s*(.+?)(?:\n|$)/', $text, $m)) {
-            return trim($m[1]);
+        // A Laravel Rust app whose build has no driver for its database: the deploy stopped before the build.
+        if ($driver = $this->missingDatabaseDriver($text)) {
+            return $driver;
+        }
+
+        if (preg_match_all('/\[ERROR\]\s*(.+?)(?:\n|$)/', $text, $all)) {
+            $errors = array_map('trim', $all[1]);
+            // A Cipi that has not been updated reports every failed deploy as a stop of its own first: the error is the line after.
+            if (count($errors) > 1 && preg_match('/^Stopped unexpectedly at deploy\.sh:\d+ in _deploy_run\(\)/', $errors[0])) {
+                array_shift($errors);
+            }
+
+            return $errors[0];
         }
 
         if (preg_match('/Deploy failed \(exit \d+\)/', $text, $m)) {
@@ -161,6 +172,22 @@ class JobOutputParser
      *
      * @return array<int, string>
      */
+    /**
+     * The line of a Laravel Rust deploy that stopped for want of a database driver
+     * in the build, or null. Deployer wraps the message: whitespace is not counted.
+     */
+    private function missingDatabaseDriver(string $text): ?string
+    {
+        $flat = (string) preg_replace('/\s+/', ' ', $this->stripAnsi($text));
+        if (! preg_match('/The database of this app is ([A-Za-z]+) \(DATABASE_URL[^)]*\) and the binary of this repository would have no driver for it/', $flat, $m)) {
+            return null;
+        }
+        $feature = preg_match('/'.preg_quote($m[1], '/').' needs (database-[a-z]+)\./', $flat, $f) ? $f[1] : null;
+
+        return 'This build has no driver for the app\'s database: '.$m[1].' needs '
+            .($feature !== null ? 'the '.$feature.' feature of laravel-rust.' : 'its own feature of laravel-rust.');
+    }
+
     public function deployHints(string $output = ''): array
     {
         $live = 'Nothing was published: the previous release is still live.';
@@ -201,6 +228,15 @@ class JobOutputParser
             return [
                 'The Git host refused this app\'s deploy key: add it to the repository as a read-only deploy key. It is shown by: sudo cipi deploy <app> --key',
                 'A public repository needs no key when it is given by its https:// address: change it under Overview → Configuration.',
+                'Nothing was published.',
+            ];
+        }
+
+        // A Laravel Rust app: the driver of its database is compiled in, and this build has none for it.
+        if ($this->missingDatabaseDriver($text) !== null || str_contains($text, 'uses an unsupported or disabled driver')) {
+            return [
+                'A Laravel Rust app has the driver of its database compiled in, and this build has none for the database the app was given. An up-to-date Cipi adds it to the build by itself: run sudo cipi self-update on the server, then deploy again.',
+                'Where it cannot be added, the output below says why and what to change: the feature in the repository\'s Cargo.toml, a PostgreSQL database, or no DATABASE_URL.',
                 'Nothing was published.',
             ];
         }
