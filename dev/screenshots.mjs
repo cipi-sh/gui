@@ -27,7 +27,10 @@ const ONLY = process.argv.slice(2);
 const PORT = 9333;
 mkdirSync(OUT, { recursive: true });
 
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--window-size=1440,900', ...CHROME_FLAGS, 'about:blank'], { stdio: 'ignore' });
+// A headless Chrome on a machine with no mouse (a CI runner) answers that nothing hovers, and the panel then lays
+// itself out as on a tablet: the shots are a desktop's wherever they are taken, so Chrome is told it has a mouse.
+const MOUSE = '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4';
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--window-size=1440,900', MOUSE, ...CHROME_FLAGS, 'about:blank'], { stdio: 'ignore' });
 const bye = () => { try { chrome.kill(); } catch {} try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} };
 process.on('exit', bye);
 
