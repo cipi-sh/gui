@@ -77,14 +77,15 @@ async function set(prop, value) { await evaluate(`${wire()}.set(${JSON.stringify
 async function click(selector) { await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('no ' + ${JSON.stringify(selector)}); el.click(); return true; })()`); }
 async function jobDone() { await waitFor(`!!document.querySelector('.job-status-icon-success')`, 60000); await sleep(800); }
 
-async function shoot(name, { full = true, height } = {}) {
+async function shoot(name, { full = true, height, beyond = true } = {}) {
   if (ONLY.length && !ONLY.includes(name)) return;
   // An autofocused field may have scrolled the page: the fixed header and sidebar must sit at the top of the capture.
   // A toast of the action just done would sit over the page.
   await evaluate(`document.querySelectorAll('.toast').forEach((t) => (t.style.display = 'none')); window.scrollTo(0, 0)`); await sleep(150);
   let h = height ?? vp.height;
   if (full) h = Math.max(h, await evaluate('document.documentElement.scrollHeight'));
-  const r = await send('Page.captureScreenshot', { format: 'webp', quality: 88, captureBeyondViewport: true, clip: { x: 0, y: 0, width: vp.width, height: h, scale: 1 } });
+  // beyond: false is the window as it is — a capture beyond it lays the page out again, and on some Chromes what the pointer is over is forgotten for that frame.
+  const r = await send('Page.captureScreenshot', { format: 'webp', quality: 88, captureBeyondViewport: beyond, clip: { x: 0, y: 0, width: vp.width, height: h, scale: 1 } });
   writeFileSync(`${OUT}/${name}.webp`, Buffer.from(r.data, 'base64'));
   console.log('shot', name, `${vp.width}x${h} @${vp.scale}x`);
 }
@@ -148,15 +149,11 @@ try {
   // ── databases, server, connections, settings ──
   if (want('databases')) { await goto('/databases'); await ready(); await shoot('databases'); }
   if (want('server-overview', 'server-overview-light')) { await goto('/server/1'); await ready(); await shoot('server-overview'); await theme('light'); await shoot('server-overview-light'); await theme('dark'); }
-  // The rail next to the section column, pointed at: it opens over the column.
+  // The rail next to the section column, pointed at: it opens over the column. The window only: see shoot().
   if (want('server-sidebar-open')) {
     await goto('/server/1'); await ready();
-    const probe = `JSON.stringify({ hover: document.querySelector('.cipi-gui-sidebar').matches(':hover'), inner: Math.round(document.querySelector('.sidebar-inner').getBoundingClientRect().width), at: document.elementFromPoint(30, 300)?.className, media: matchMedia('(hover: hover)').matches, w: innerWidth, h: innerHeight })`;
-    console.log('probe before the move', await evaluate(probe));
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 30, y: 300 }); await sleep(600);
-    console.log('probe after the move ', await evaluate(probe));
-    await shoot('server-sidebar-open', { full: false });
-    console.log('probe after the shot ', await evaluate(probe));
+    await shoot('server-sidebar-open', { full: false, beyond: false });
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 720, y: 450 }); await sleep(300);
   }
   if (want('server-monitor')) { await goto('/server/1?tab=monitor'); await ready(); await shoot('server-monitor'); }
