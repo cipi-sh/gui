@@ -39,7 +39,7 @@
 
 - No migration, no new setting. The accounts of the integrations are the same rows; `/infrastructure/<provider>` is unchanged.
 - Before a table is measured — the first instant of a page — its width decides (70, 58 and 46rem of room), which needs container queries (every browser since 2023); the measuring does not, so a table fits either way.
-- Checked on the demo at 390, 768, 1024, 1280 and 1440px, both themes, every page and tab: no page wider than the screen. `tests/Feature/Release4150Test.php` and `tests/standalone.php` hold the rest — among it, that every table of the panel fits, stacks, or says it scrolls on purpose.
+- Checked on the demo at 390, 768, 1024, 1280 and 1440px — every page and tab, 390 and 1280 in the light theme too — and with twelve servers, one of them with a long name: no page wider than the screen, no table that has to scroll. `tests/Feature/Release4150Test.php` and `tests/standalone.php` hold the rest — among it, that every table of the panel fits, stacks, or says it scrolls on purpose.
 
 ## [4.14.3] — 2026-12-02
 
