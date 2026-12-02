@@ -267,6 +267,13 @@ trait InteractsWithCipiServer
         // Environment label (API 1.36+); servers before it omit it, which means production.
         $app['env'] = AppEnv::normalize($app['env'] ?? null);
 
+        // A public repository that is not ours (deploys by hand), automatic deploys on push,
+        // and the app a preview is of (API 1.53+). A server that does not say: no, on, none.
+        $app['public_repository'] = $this->appFlagIsTrue($app['public_repository'] ?? false);
+        $app['webhook_auto'] = ! array_key_exists('webhook_auto', $app) || $this->appFlagIsTrue($app['webhook_auto']);
+        $previewOf = $app['preview_of'] ?? null;
+        $app['preview_of'] = is_string($previewOf) && $previewOf !== '' ? $previewOf : null;
+
         return $app;
     }
 
@@ -330,6 +337,42 @@ trait InteractsWithCipiServer
         $framework = $app['framework'] ?? null;
 
         return is_string($framework) && isset(self::APP_FRAMEWORKS[$framework]) ? $framework : null;
+    }
+
+    /**
+     * What the app is, for everything that differs by type — the commands
+     * worth running, the log that is its own, the deploy options it has:
+     * laravel | wordpress | symfony | laravel-rust | node | custom.
+     *
+     * @param  array<string, mixed>  $app
+     */
+    protected function appType(array $app): string
+    {
+        return $this->appFramework($app) ?? $this->appKind($app);
+    }
+
+    /**
+     * Every app deployed in releases has a .env of its own (shared/.env):
+     * Laravel, WordPress, Symfony, Node and Laravel Rust. A custom app — files
+     * in a folder — has none.
+     *
+     * @param  array<string, mixed>  $app
+     */
+    protected function appHasEnvFile(array $app): bool
+    {
+        return $this->appType($app) !== 'custom';
+    }
+
+    /**
+     * The app is the preview of a branch of another one: that app's name, or null.
+     *
+     * @param  array<string, mixed>  $app
+     */
+    protected function appPreviewOf(array $app): ?string
+    {
+        $of = $app['preview_of'] ?? null;
+
+        return is_string($of) && $of !== '' ? $of : null;
     }
 
     /** @param  array<string, mixed>  $app */

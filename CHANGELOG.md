@@ -1,5 +1,48 @@
 # Changelog
 
+## [4.15.0] — 2026-12-02
+
+**Each type of app has what is its own**: its commands, its log, its `.env`, its deploy options. And the server gets **a domain of its own** — one wildcard record — under which Cipi answers every app's Git webhook, so the `cipi/agent` package is optional, and makes **previews of a branch**.
+
+### Added
+
+- **Commands: a list for each type of app.** The one-click commands above the input were one list for the whole panel — Composer and npm, whatever the app was. Now:
+  - **WordPress**: WP-CLI — `wp core version`, `wp plugin list`, `wp theme list`, `wp cache flush`, `wp rewrite flush`, `wp cron event list`, `wp core verify-checksums`, `wp db check` — and Composer. The tab says where WP-CLI comes from (Server → Packages) and that its interactive commands are refused.
+  - **Symfony**: the console — `php bin/console about`, `cache:clear`, `cache:warmup`, `doctrine:migrations:status`, `doctrine:migrations:migrate --no-interaction`, `messenger:stats`, `debug:router` — Composer and npm.
+  - **Node**, **Laravel Rust** and **custom** apps: npm and node; npm for the frontend; git, Composer and php.
+  - **Each list is edited on its own** by the panel's admins, from the tab of an app of that type. Laravel's is the list the panel always had: one that was edited is still there.
+  - The tab says where a command runs — the release being served, or the folder of a custom app — and what the type's commands are.
+- **Logs: the app's own log, whatever the app is.** The tabs are the logs the app has, its own first: **Symfony** (`var/log`), **WordPress** (its debug log), **Node** and **Rust** (what the process prints) next to Laravel — and no Laravel tab on an app that is not one. *All* reads the app's own log with the server's. The tabs have names for people (Workers, PHP-FPM), and a log that is not there yet says when it is written: Symfony when Monolog writes to a file, WordPress once `WP_DEBUG_LOG` names one — with the line to put in the `.env`.
+- **Environment for WordPress, Symfony, Node and Laravel Rust apps.** The tab was Laravel's alone, though each of these has a `.env` of its own (`shared/.env`). The same editor — row by row, as text, pasted — and a line that says when a change applies: at once for WordPress, on the next deploy or `cache:clear` for Symfony, when the process starts for Node and Laravel Rust.
+- **Deploy options for WordPress, Symfony and Laravel Rust apps**, in the Deploy pipeline card that Laravel and Node apps had: releases kept, the database snapshot and the two time limits for all; **migrations** on or off for Symfony (Doctrine) and Laravel Rust; the **asset build** for WordPress and Symfony. Only what the type's recipe takes is shown, and sent.
+- **Server → Domain.** One wildcard DNS record that points at the server: `*.example.com`, or a level down, `*.cipi.example.com`. The section says what Cipi does with it:
+  - **Deploy on push for every app, with nothing to install**: the Git webhook of each app is answered by Cipi at `https://webhooks.<domain>/<app>`. A Laravel app no longer needs the `cipi/agent` package to deploy on push; where the package is installed, its own webhook comes first.
+  - **Previews** of a branch, below.
+  - **A name for the API**: a server whose API is installed without a domain is offered `api.<domain>`.
+  - Setting it is a job, followed live: the DNS is checked before anything changes, the certificate issued, the webhooks Cipi registered moved to the new address. *Skip the DNS check* is for a server behind a proxy; a missing certificate is said, with what to do. Removing it is refused while previews live under it. For who manages the server.
+- **App → Previews.** A branch of the app's repository on an address of its own — `<app>-<branch>-<random>.<domain>` — with **its own database** (new and empty, a copy of the app's, or none) and HTTPS. It deploys at every push to the branch and **is removed when the branch is deleted from the repository**, or from the panel; *Keep* holds it past its branch.
+  - Made like the app it comes from — type, PHP, build, the `.env` without what is the app's own. Its environment is `preview`: a `cipi-preview.yml` in the repository is read before `cipi.yml`.
+  - For Laravel, WordPress, Symfony, Node and Laravel Rust apps. A preview is an app: it has its page, and says whose preview it is there and in the list of apps.
+  - Creating one creates an app: for who manages the server. A server with no domain yet says where to set it.
+- **Deploy → Git webhook, for every type of app.** The block had two buttons. Now it says who answers a push (the app's package, or Cipi — on the server's domain or the app's), the payload URL, and whether the Git provider has it; and it has:
+  - **Deploy automatically on push**, on unless turned off. Off, a push is ignored and the app deploys when asked — from the panel, or the server.
+  - **The secret**, shown when asked for and hidden again; **New secret** makes another one and registers it on the provider — or says that the provider still has the old one, and shows the new one to paste.
+  - What is missing when a push cannot deploy yet (a certificate, the package).
+- **A public repository that is not yours.** A checkbox under the repository in the create form and in an app's configuration: the repository is read over `https`, with no deploy key. Only its owner can add a webhook to it, so pushes cannot deploy the app — the form, the Deploy card and the webhook block all say so — and it deploys when you ask.
+
+### Changed
+
+- **The default commands are written for where they run.** A command runs in the release being served, which is an archive of the repository: `git status` found no repository there, and `du -sh current shared logs` named folders of the home above it. The defaults are now `ls -al` and `du -sh .` in their place. A list that was edited keeps what it has.
+- **The Deploy card says whether pushes deploy**: automatically, not while automatic deploys are off, never for a public repository that is not yours.
+
+### Notes
+
+- **What needs an up-to-date Cipi says so where it is**: the Domain section, Previews, the webhook block (which keeps *Recreate* and *Rotate secret* meanwhile), and the logs and `.env` of the other types, which the server refuses until then. Nothing else changes on a server that is not updated.
+- **Abilities**: the webhook block needs *Edit* on the app; previews and the server's domain need *Manage* on the server. The panel's token needs no new ability.
+- No migration. Each new list of commands is a setting of its own (`run_wordpress_presets`, `run_symfony_presets`, …), made when the list is first edited.
+- `tests/standalone.php`: 548 checks. The PHPUnit suite was not run for this release (it needs `vendor/`); what it asserts on was read against the change — the hint of an empty PHP-FPM log keeps its words, a Node app keeps its card.
+- The demo API (`dev/demo`) answers the new routes: the server's domain, an app's webhook, previews.
+
 ## [4.14.3] — 2026-12-02
 
 **A Laravel Rust app on MariaDB needs nothing changed in its repository**, and the create form says so. Cipi now gives the build the database driver it lacks; the form warned of a first deploy that stops.

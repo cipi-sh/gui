@@ -797,10 +797,10 @@ namespace {
     $check(str_contains($ad, "\$this->dcTimeouts = is_numeric(\$data['build_timeout'] ?? null) && is_numeric(\$data['step_timeout'] ?? null);") && (bool) preg_match('/#\[Locked\]\s+public bool \$dcTimeouts = false;/', $ad)
         && str_contains($ad, "if (\$this->dcTimeouts) {\n            \$payload += ['build_timeout' => (int) \$this->dcBuildTimeout, 'step_timeout' => (int) \$this->dcStepTimeout];"),
         'they are shown and sent back only to a server that reported them (the browser cannot say it did)');
-    $check(str_contains($ad, "\$payload = ['keep_releases' => (int) \$this->dcKeepReleases, 'predeploy_snapshot' => \$this->dcPredeploySnapshot];\n        if (! \$node) {")
-        && substr_count($ad, "\$this->isLaravelApp(\$this->app ?? []) || \$this->isNodeApp(\$this->app ?? [])") === 1, 'a Node app loads its deploy options and saves the four it takes — no artisan hook, no asset build');
-    $check(str_contains($adv, '@if($isLaravel || $isNode)') && str_contains($adv, 'data-deploy-pipeline-form="node"') && substr_count($adv, 'data-dc-build-timeout') === 2 && substr_count($adv, 'data-dc-step-timeout') === 2
-        && substr_count($adv, '@if($dcTimeouts)') === 2, 'the card: one form for a Laravel app, one for a Node app, the two numbers in each');
+    $check(str_contains($ad, "\$payload = ['keep_releases' => (int) \$this->dcKeepReleases, 'predeploy_snapshot' => \$this->dcPredeploySnapshot];\n        if (\$type === 'laravel') {")
+        && substr_count($ad, 'if ($this->appHasDeployOptions($this->app ?? [])) {') === 1, 'a Node app loads its deploy options and saves the four it takes — no artisan hook, no asset build');
+    $check(str_contains($adv, "@if(\$appType !== 'custom')") && str_contains($adv, 'data-deploy-pipeline-form="{{ $appType }}"') && substr_count($adv, 'data-dc-build-timeout') === 2 && substr_count($adv, 'data-dc-step-timeout') === 2
+        && substr_count($adv, '@if($dcTimeouts)') === 2, 'the card: one form for a Laravel app, one for every other type with releases, the two numbers in each');
     $check(substr_count($adv, '@if(') + substr_count($adv, '@if (') === substr_count($adv, '@endif'), 'app-detail: every @if has its @endif');
     $demoApi = (string) file_get_contents($root.'/dev/demo/api/index.php');
     $check(str_contains($demoApi, "'build_timeout' => 1800, 'step_timeout' => 300") && str_contains($demoApi, "['app' => \$name, 'runtime' => 'node'] + \$a['deploy_config']"), 'the demo API answers with the clocks, and for a Node app');
@@ -1245,6 +1245,107 @@ namespace {
     $check($jp->extractError("[ERROR] First\n[ERROR] Second") === 'First', 'every other output: the first error, as before');
     $check(str_contains($appsV, 'and a deploy adds the one of another engine to the build.</x-cipi::alert>'), 'the note on the beta says it too');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.3', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.3]'), 'version 4.14.3+ (changelog 4.14.3)');
+    echo "--- 4.15.0: each type of app has its commands, its log, its .env and deploy options; the server's domain, webhooks, previews\n";
+    $ad = (string) file_get_contents($root.'/src/Livewire/AppDetail.php');
+    $adv = (string) file_get_contents($root.'/resources/views/livewire/app-detail.blade.php');
+    $traitC = (string) file_get_contents($root.'/src/Livewire/Concerns/InteractsWithCipiServer.php');
+    $client = (string) file_get_contents($root.'/src/Services/CipiApiClient.php');
+    $lv = (string) file_get_contents($root.'/src/Livewire/LogViewer.php');
+    $lvv = (string) file_get_contents($root.'/resources/views/livewire/log-viewer.blade.php');
+    $presetV = (string) file_get_contents($root.'/resources/views/partials/preset-list.blade.php');
+    // Commands: a list for each type of app.
+    Panel::$store = [];
+    $check(array_keys(Presets::RUN_KINDS) === ['laravel', 'wordpress', 'symfony', 'laravel-rust', 'node', 'custom'] && Presets::runKind('laravel') === 'run' && Presets::runKind('wordpress') === 'run-wordpress'
+        && Presets::runKind('symfony') === 'run-symfony' && Presets::runKind('laravel-rust') === 'run-laravel-rust' && Presets::runKind('unknown') === 'run', 'each type of app has its list of commands; Laravel keeps the one the panel always had');
+    $check(str_starts_with(Presets::get('run-wordpress')[0], 'wp ') && count(array_filter(Presets::get('run-wordpress'), fn ($c) => str_starts_with($c, 'wp '))) >= 6
+        && str_starts_with(Presets::get('run-symfony')[0], 'php bin/console ') && in_array('npm ci', Presets::get('run-node'), true) && in_array('git status', Presets::get('run-custom'), true),
+        'WordPress is offered WP-CLI, Symfony its console, Node npm, a custom app git');
+    $outside = [];
+    foreach (['run', 'run-wordpress', 'run-symfony', 'run-laravel-rust', 'run-node'] as $k) {
+        foreach (Presets::DEFAULTS[$k] as $c) {
+            if (preg_match('/^git |(^| )(current|shared|logs|htdocs)(\/| |$)/', $c)) { $outside[] = "{$k}: {$c}"; }
+        }
+    }
+    $check($outside === [], 'what runs in a release names nothing of the home above it, and no git — a release is an archive'.($outside ? ': '.implode('; ', $outside) : ''));
+    Presets::add('run-wordpress', 'wp plugin update --all');
+    $check(in_array('wp plugin update --all', Presets::get('run-wordpress'), true) && Presets::isCustom('run-wordpress') && ! Presets::isCustom('run') && Presets::get('run') === Presets::DEFAULTS['run']
+        && isset(Panel::$store['run_wordpress_presets']) && ! isset(Panel::$store['run_presets']), 'a list is edited on its own: WordPress\'s is stored apart, Laravel\'s is untouched');
+    Panel::$store = [];
+    $check(Presets::label('run-symfony') === 'Symfony' && Presets::placeholder('run-wordpress') === 'wp plugin update --all' && Presets::isRunKind('run-node') && ! Presets::isRunKind('artisan'), 'a list says whose it is, and its box an example of its own');
+    $check(str_contains($ad, "return Presets::runKind(\$this->appType(\$this->app ?? []));") && str_contains($ad, "(\$kind !== Presets::ARTISAN && \$kind !== \$this->runPresetKind())")
+        && str_contains($adv, "['kind' => \$runKind, 'presets' => \$runPresets, 'use' => 'useRunPreset'") && str_contains($presetV, 'Presets::placeholder($kind)') && str_contains($presetV, 'each type of app has its own'),
+        'the Commands tab shows and edits the list of the app\'s type — no other from that page');
+    $check(str_contains($adv, 'data-run-type="{{ $appType }}"') && str_contains($adv, 'WP-CLI (<code>wp</code>)') && str_contains($adv, 'the console (<code>php bin/console</code>)') && str_contains($adv, 'data-run-wpcli'),
+        'the tab says what the app\'s commands are, and where WP-CLI comes from');
+    $check(str_contains($traitC, "return \$this->appFramework(\$app) ?? \$this->appKind(\$app);") && str_contains($traitC, "return \$this->appType(\$app) !== 'custom';"), 'appType(): the framework where there is one, else laravel, node or custom');
+    // Logs.
+    $check(str_contains($lv, "'symfony' => ['all', 'symfony', 'nginx', 'php', 'worker', 'deploy']") && str_contains($lv, "'wordpress' => ['all', 'wordpress', 'nginx', 'php', 'deploy']") && str_contains($lv, "'node' => ['all', 'node', 'nginx', 'deploy']")
+        && str_contains($lv, "'laravel-rust' => ['all', 'rust', 'nginx', 'worker', 'deploy']") && str_contains($lv, "'custom' => ['all', 'nginx', 'php', 'deploy']"), 'the log tabs of each type of app, its own log first — no Laravel tab on a Symfony app');
+    $check(str_contains($lv, "\$own = \$data['app_log'] ?? null;") && str_contains($lv, 'return $this->ownLog ?? (self::OWN_LOG[$this->appType] ?? null);') && str_contains($lvv, 'data-log-own') && str_contains($lvv, '{{ $this->logLabel($type) }}')
+        && str_contains($adv, "'appType' => \$appType,"), 'the server says which log is the app\'s own; the tabs are named for people (Workers, PHP-FPM, WordPress)');
+    $check(str_contains($lv, "'symfony' => 'No Symfony log for this app yet") && str_contains($lv, 'WP_DEBUG_LOG=/home/') && str_contains($lv, "'node' => 'No Node log for this app yet"), 'no file yet: when Symfony, WordPress and a Node process write theirs');
+    $check(! preg_match('/\b(Cipi|API) [0-9]+\.[0-9]+/', $lv.$lvv), 'no Cipi or API version in the log viewer');
+    // .env and deploy options.
+    $check(str_contains($ad, "if (\$this->appHasEnvFile(\$app) && \$can('env')) {\n            \$tabs['env'] = 'Environment';") && ! str_contains($ad, "if (\$isLaravel && \$can('env'))")
+        && str_contains($ad, "if (! \$this->appHasEnvFile(\$this->app ?? [])) {\n            \$this->envUnsupported = true;"), 'Environment: for every app with a .env — WordPress, Symfony, Node and Laravel Rust as well as Laravel');
+    $check(str_contains($adv, 'data-env-type="{{ $appType }}"') && str_contains($adv, "@case('wordpress') read by <code>wp-config.php</code> at every request") && str_contains($adv, "@case('symfony') changes apply on the next deploy or <code>cache:clear</code>."),
+        '…and it says when a change applies, for each type');
+    $check(str_contains($ad, "if (in_array(\$type, ['symfony', 'laravel-rust'], true)) {\n            \$payload['migrate'] = \$this->dcMigrate;") && str_contains($ad, "if (in_array(\$type, ['wordpress', 'symfony'], true)) {\n            \$payload['node_build'] = \$this->dcNodeBuild;")
+        && str_contains($adv, 'data-dc-migrate') && str_contains($adv, 'data-dc-node-build') && str_contains($adv, "\$dcHasMigrate = in_array(\$appType, ['symfony', 'laravel-rust'], true);"),
+        'deploy options per type: migrations for Symfony and Laravel Rust, the asset build for WordPress and Symfony — nothing the recipe does not take');
+    // The webhook.
+    $wh = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesWebhook.php');
+    $check(str_contains($wh, "unset(\$data['token']);\n        \$this->webhook = \$data;") && (bool) preg_match('/#\[Locked\]\s+public \?string \$webhookSecret = null;/', $wh) && (bool) preg_match('/#\[Locked\]\s+public \?array \$webhook = null;/', $wh)
+        && str_contains($wh, "if (\$this->webhookSecret !== null) {\n            \$this->webhookSecret = null;"), 'the webhook secret is on the page only while somebody asked to see it, and never set by the browser');
+    $check(substr_count($wh, "if (! \$this->allowed('edit')) {") === 4 && str_contains($ad, "if ((string) (\$this->app['repository'] ?? '') !== '' && \$this->allowed('edit')) {\n            \$this->loadWebhook();"), 'reading, showing, switching and rotating all need the edit ability on the app');
+    $check(str_contains($adv, 'data-webhook-auto') && str_contains($adv, 'Deploy automatically on push') && str_contains($adv, 'wire:click="rotateWebhookSecret"') && str_contains($adv, 'data-webhook-none')
+        && str_contains($adv, 'data-webhook-unavailable') && str_contains($adv, 'wire:click="recreateWebhook(false)"'), 'the card: automatic deploys on or off, a new secret, the URL — and what the panel could always do on a server that cannot say more');
+    $check(str_contains($wh, "'server' => [") && str_contains($wh, 'nothing to install in the app') && str_contains($wh, 'It comes first wherever it is installed.'), 'who answers a push is said: the app\'s package where it is, Cipi otherwise');
+    // A public repository that is not ours.
+    $appsC = (string) file_get_contents($root.'/src/Livewire/Apps.php');
+    $appsV = (string) file_get_contents($root.'/resources/views/livewire/apps.blade.php');
+    $check(str_contains($appsC, "return \$this->publicRepo && trim(\$this->repository) !== '' ? ['public' => true] : [];") && substr_count($appsC, '$this->publicRepoPayload()') === 3 && str_contains($appsV, 'data-create-public-repo')
+        && str_contains($appsV, 'pushes cannot deploy this app'), 'create: a public repository that is not yours — said only when ticked, for every type with a repository');
+    $check(str_contains($ad, "\$payload['public'] = \$this->editPublic;") && str_contains($adv, 'data-public-repo') && str_contains($adv, "data-deploy-intro=\"{{ \$app['public_repository'] ? 'public' : (\$app['webhook_auto'] ? 'auto' : 'manual') }}\"")
+        && str_contains($traitC, "\$app['webhook_auto'] = ! array_key_exists('webhook_auto', \$app) || \$this->appFlagIsTrue(\$app['webhook_auto']);"), 'edit: the same; the Deploy card says whether pushes deploy — a server that does not say means they do');
+    // Previews.
+    $pv = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesPreviews.php');
+    $check(str_contains($ad, "'Deploy' => ['deploy', 'previews', 'yml', 'env', 'authjson'],") && str_contains($ad, "return \$this->appType(\$app) !== 'custom'\n            && (string) (\$app['repository'] ?? '') !== ''\n            && \$this->appPreviewOf(\$app) === null;"),
+        'Previews: a section of every app deployed from a repository — not of a custom app, not of a preview');
+    $check(substr_count($pv, 'if (! $this->canManagePreviews()) {') === 3 && str_contains($pv, "return Access::canManageServer(\$this->panelUser(), (int) (\$this->serverId ?? 0));")
+        && str_contains($pv, "if (! in_array(\$name, array_column(\$this->previews, 'name'), true)) {\n            return;") && (bool) preg_match('/#\[Locked\]\s+public array \$previews = \[\];/', $pv),
+        'creating, keeping and deleting a preview is for who manages the server; only a preview the server listed can be deleted');
+    $check(str_contains($pv, "'previewBranch' => ['required', 'string', 'max:190', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\\/-]*\$/', 'not_regex:/\\.\\./']") && str_contains($pv, 'That is the branch this app itself deploys')
+        && str_contains($pv, "if (\$this->appType(\$this->app ?? []) !== 'laravel') {\n            \$modes['none'] = 'No database';"), 'the form: a branch name, not the app\'s own; "no database" not for a Laravel app');
+    $check(str_contains($adv, 'data-previews-no-domain') && str_contains($adv, "'tab' => 'domain'") && str_contains($adv, 'data-preview-refused') && str_contains($adv, '<code>cipi-preview.yml</code>') && str_contains($adv, 'data-preview-of'),
+        'the section: where the server\'s domain is set when there is none, a refusal in the server\'s words, cipi-preview.yml, and a preview says whose it is');
+    // The server's domain.
+    $sdT = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesServerDomain.php');
+    $sdV = (string) file_get_contents($root.'/resources/views/partials/server-domain.blade.php');
+    $sm = (string) file_get_contents($root.'/src/Livewire/ServerManage.php');
+    require $root.'/src/Services/Access.php';
+    require $root.'/src/Services/CipiApiClient.php';
+    require $root.'/src/Livewire/Concerns/ManagesServerDomain.php';
+    $sdProbe = new class { use \CipiGui\Livewire\Concerns\ManagesServerDomain; };
+    $check($sdProbe::serverDomainWildcard(' *.Example.com ') === '*.example.com' && $sdProbe::serverDomainWildcard('cipi.example.com.') === '*.cipi.example.com' && $sdProbe::serverDomainWildcard('*') === null
+        && $sdProbe::serverDomainWildcard('*.*.example.com') === null && $sdProbe::serverDomainWildcard('x.com; rm -rf /') === null && $sdProbe::serverDomainWildcard('localhost') === null,
+        'the server\'s domain: a wildcard, with or without its "*.", a third level too — what is not a domain never leaves the panel');
+    $check(str_contains($sm, "'domain' => 'Domain',") && str_contains($sm, "'General' => ['overview', 'domain', 'metrics', 'health', 'monitor'],") && str_contains($sm, "'domain' => fn () => \$this->loadServerDomain(),")
+        && substr_count($sdT, 'if (! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {') === 3 && str_contains($sdT, '$this->dispatchJob('), 'Server → Domain: read by who sees the server, changed by who manages it — as a job, followed live');
+    $check(str_contains($sdV, 'https://webhooks.{{ $sdExample }}/&lt;app&gt;') && str_contains($sdV, 'without the <code>cipi/agent</code> package') && str_contains($sdV, 'its own webhook comes first') && str_contains($sdV, 'api.{{ $sdExample }}')
+        && str_contains($sdV, 'data-server-domain-nocert') && str_contains($sdV, 'data-server-domain-refused'), 'the section says what the domain is for: webhooks without the package, previews, a name for the API — and a missing certificate');
+    $check(str_contains($client, "\$this->put('/server/domain', \$payload)") && str_contains($client, "\$this->delete('/server/domain')") && str_contains($client, 'post("/apps/{$app}/webhook/rotate")') && str_contains($client, 'put("/apps/{$app}/webhook/auto", [\'auto\' => $auto])')
+        && str_contains($client, 'post("/apps/{$app}/previews", $payload)') && str_contains($client, 'delete("/previews/{$preview}")') && str_contains($client, 'get("/apps/{$name}/run-commands")'), 'the client: the routes of the server\'s domain, the webhook, previews and an app\'s commands');
+    // What a person reads: Blade comments are the maintainers'.
+    $advText = (string) preg_replace('/\{\{--.*?--\}\}/s', '', $adv);
+    $newViews = $sdV.$presetV.$lvv.implode("\n", array_filter(explode("\n", $advText), fn ($l) => str_contains($l, 'webhook') || str_contains($l, 'preview')));
+    $check(! preg_match('/\b(Cipi|API) ?(≥|>=)? ?v?[0-9]+\.[0-9]+/u', $newViews) && ! preg_match('/[0-9]+\.[0-9]+\.[0-9]+/', $sdV), 'no Cipi or API version in what the new sections say');
+    foreach ([$sdV, $presetV, $lvv] as $v) { $bal = substr_count($v, '@if(') + substr_count($v, '@if (') === substr_count($v, '@endif'); if (! $bal) { break; } }
+    $check($bal && substr_count($adv, '@if(') + substr_count($adv, '@if (') === substr_count($adv, '@endif') && substr_count($adv, '@switch(') === substr_count($adv, '@endswitch') && substr_count($adv, '@foreach(') === substr_count($adv, '@endforeach')
+        && substr_count($sdV, '@foreach(') === substr_count($sdV, '@endforeach') && substr_count($adv, '@unless(') === substr_count($adv, '@endunless') && substr_count($sdV, '@unless(') === substr_count($sdV, '@endunless'), 'every @if, @switch, @foreach and @unless of the new views is closed');
+    $demoApi = (string) file_get_contents($root.'/dev/demo/api/index.php');
+    $check(str_contains($demoApi, "\$r('/server/domain(/sync)?')") && str_contains($demoApi, "case \$sub === '/webhook/rotate' && \$method === 'POST':") && str_contains($demoApi, "case 'preview-create':") && str_contains($demoApi, "'app_log' =>"), 'the demo API answers the new routes');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.15.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.15.0]'), 'version 4.15.0+ (changelog 4.15.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

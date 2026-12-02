@@ -75,7 +75,7 @@
                 This section needs a newer Cipi API or a token with the matching abilities.
                 Run <code>sudo cipi self-update &amp;&amp; sudo cipi api update</code> on the server and recreate the token from
                 <a href="{{ route('cipi-gui.servers') }}" class="text-link">Connections</a>.
-                @if($activeTab === 'backups') (abilities <code>backups-view</code> and <code>backups-manage</code>) @elseif($activeTab === 'metrics') (abilities <code>metrics-view</code> and <code>metrics-manage</code>) @elseif($activeTab === 'smtp') (abilities <code>smtp-view</code> and <code>smtp-manage</code>, or <code>notifications-view</code> and <code>notifications-manage</code>) @endif
+                @if($activeTab === 'backups') (abilities <code>backups-view</code> and <code>backups-manage</code>) @elseif($activeTab === 'domain') (abilities <code>apps-view</code> and <code>nginx-manage</code>) @elseif($activeTab === 'metrics') (abilities <code>metrics-view</code> and <code>metrics-manage</code>) @elseif($activeTab === 'smtp') (abilities <code>smtp-view</code> and <code>smtp-manage</code>, or <code>notifications-view</code> and <code>notifications-manage</code>) @endif
                 @if(($unsupportedReason[$activeTab] ?? '') !== '')
                     <p class="mt-2" data-tab-reason>The server answered: <span class="font-mono text-xs break-words">{{ $unsupportedReason[$activeTab] }}</span></p>
                 @endif
@@ -1208,6 +1208,8 @@
                 </div>
             @endif
 
+        @elseif($activeTab === 'domain')
+            @include('cipi-gui::partials.server-domain')
         @elseif($activeTab === 'updates')
             @include('cipi-gui::partials.server-updates')
         @elseif($activeTab === 'sync')
