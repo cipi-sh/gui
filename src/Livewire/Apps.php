@@ -9,6 +9,7 @@ use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
 use CipiGui\Support\AppEnv;
+use CipiGui\Support\AppGroups;
 use CipiGui\Support\BuildCommand;
 use CipiGui\Support\Panel;
 use CipiGui\Support\PhpVersions;
@@ -1006,22 +1007,25 @@ class Apps extends Component
         $scopeId = $scopeServer?->id ?? 0;
         $createServers = $this->manageableServers();
 
+        // The previews of a branch go under the app they are of: what is counted, and filtered, is the app.
+        $groups = AppGroups::of($this->apps);
+
         $serverCounts = [];
-        foreach ($this->apps as $app) {
-            $serverCounts[$app['server_id']] = ($serverCounts[$app['server_id']] ?? 0) + 1;
+        foreach ($groups as $group) {
+            $serverCounts[$group['app']['server_id']] = ($serverCounts[$group['app']['server_id']] ?? 0) + 1;
         }
 
-        $scoped = $scopeId === 0 ? $this->apps : array_values(array_filter($this->apps, fn (array $app) => (int) $app['server_id'] === $scopeId));
+        $scoped = $scopeId === 0 ? $groups : array_values(array_filter($groups, fn (array $group) => (int) $group['app']['server_id'] === $scopeId));
 
         // A type the URL names and this panel does not know is no filter.
         $type = isset(self::APP_TYPES[$this->kindFilter]) ? $this->kindFilter : 'all';
         $counts = ['all' => count($scoped)] + array_fill_keys(array_keys(self::APP_TYPES), 0);
-        foreach ($scoped as $app) {
-            $counts[$this->appType($app)]++;
+        foreach ($scoped as $group) {
+            $counts[$this->appType($group['app'])]++;
         }
 
         // The two menus above the list: every server, and every type an app can be.
-        $serverOptions = [['value' => 0, 'label' => 'All servers', 'count' => count($this->apps)]];
+        $serverOptions = [['value' => 0, 'label' => 'All servers', 'count' => count($groups)]];
         foreach ($servers as $s) {
             $serverOptions[] = ['value' => $s->id, 'label' => $s->name, 'hint' => $s->host, 'count' => $serverCounts[$s->id] ?? 0, 'dot' => isset($this->serverErrors[$s->id]) ? 'dot-red' : 'dot-green'];
         }
@@ -1030,18 +1034,21 @@ class Apps extends Component
             $typeOptions[] = ['value' => $key, 'label' => $label, 'count' => $counts[$key]];
         }
 
-        $needle = mb_strtolower(trim($this->search));
-        $visible = array_values(array_filter($scoped, function (array $app) use ($needle, $type): bool {
-            if ($type !== 'all' && $this->appType($app) !== $type) {
-                return false;
-            }
-            if ($needle === '') {
-                return true;
-            }
-            $haystack = mb_strtolower(implode(' ', [$app['app'] ?? '', $app['domain'] ?? '', implode(' ', $app['aliases'] ?? []), $app['repository'] ?? '', $app['server_name'] ?? '', $app['env'] ?? '']));
+        // A preview is made like its app: the type that is asked for is the app's.
+        $visible = $type === 'all' ? $scoped : array_values(array_filter($scoped, fn (array $group) => $this->appType($group['app']) === $type));
 
-            return str_contains($haystack, $needle);
-        }));
+        // A preview is also found by its branch, which is what it is called in the list.
+        $needle = mb_strtolower(trim($this->search));
+        if ($needle !== '') {
+            $visible = AppGroups::matching($visible, function (array $app) use ($needle): bool {
+                $haystack = mb_strtolower(implode(' ', [
+                    $app['app'] ?? '', $app['domain'] ?? '', implode(' ', $app['aliases'] ?? []), $app['repository'] ?? '', $app['server_name'] ?? '', $app['env'] ?? '',
+                    ($app['preview_of'] ?? null) !== null ? ($app['branch'] ?? '') : '',
+                ]));
+
+                return str_contains($haystack, $needle);
+            });
+        }
 
         $errors = $scopeId === 0 ? $this->serverErrors : array_intersect_key($this->serverErrors, [$scopeId => true]);
 
@@ -1056,7 +1063,9 @@ class Apps extends Component
             'serverCounts' => $serverCounts,
             'serverErrors' => $errors,
             'scopedCount' => count($scoped),
-            'visibleApps' => $visible,
+            'visibleApps' => AppGroups::rows($visible),
+            'visibleCount' => count($visible),
+            'visiblePreviews' => AppGroups::previewCount($visible),
             'counts' => $counts,
             'typeFilter' => $type,
             'typeLabel' => self::APP_TYPES[$type] ?? '',

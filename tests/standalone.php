@@ -1265,7 +1265,8 @@ namespace {
     $check(! str_contains($settingsV, 'cipi-gui.connector-accounts') && str_contains($settingsV, 'data-settings-integrations') && str_contains($integrationsV, "@livewire('cipi-gui.connector-accounts', ['category' => \$category]")
         && str_contains($read('routes/web.php'), "Route::get('/integrations', Integrations::class)->name('cipi-gui.integrations');"), 'the integrations left Settings for a page of their own (admins), whole or a group at a time');
     $navC = $read('src/Livewire/Nav.php');
-    $check(strpos($navC, "'cipi-gui.integrations', 'puzzle', 'Integrations'") > strpos($navC, "'Connections'") && str_contains($read('src/Support/Icons.php'), "'puzzle' => "), 'the sidebar: Integrations right under Connections, with an icon of its own');
+    // 4.17.0: the sidebar has one entry for both, Connections; Integrations is reached from its section column.
+    $check(str_contains($navC, "'cipi-gui.servers', 'servers', 'Connections'") && str_contains($read('src/Support/Icons.php'), "'puzzle' => "), 'the sidebar: Connections, and Integrations has an icon of its own');
     $sectionNav = $read('resources/views/partials/section-nav.blade.php');
     $serversV = $read('resources/views/livewire/servers.blade.php');
     $check(str_contains($sectionNav, '$links ??= [];') && str_contains($sectionNav, 'data-section-link="{{ $tab }}"') && str_contains($serversV, "@include('cipi-gui::partials.section-nav', \$sectionNav)")
@@ -1408,6 +1409,56 @@ namespace {
     $demoApi = (string) file_get_contents($root.'/dev/demo/api/index.php');
     $check(str_contains($demoApi, "\$r('/server/domain(/sync)?')") && str_contains($demoApi, "case \$sub === '/webhook/rotate' && \$method === 'POST':") && str_contains($demoApi, "case 'preview-create':") && str_contains($demoApi, "'app_log' =>"), 'the demo API answers the new routes');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.16.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.16.0]'), 'version 4.16.0+ (changelog 4.16.0)');
+
+    echo "--- 4.17.0: the previews of a branch under their app, and one entry of the sidebar for Connections\n";
+    require $root.'/src/Support/AppGroups.php';
+    $G = \CipiGui\Support\AppGroups::class;
+    $ga = fn (string $name, int $server = 1, ?string $of = null, string $branch = 'main') => ['app' => $name, 'server_id' => $server, 'preview_of' => $of, 'branch' => $branch];
+    $list = [$ga('blog'), $ga('shop'), $ga('shopfixcart', 1, 'shop', 'fix/cart'), $ga('shopfeatx', 1, 'shop', 'feature/x'), $ga('shop', 2), $ga('zeta', 1, 'gone', 'wip')];
+    $groups = $G::of($list);
+    $shape = fn (array $groups) => array_map(fn (array $g) => $g['app']['server_id'].':'.$g['app']['app'].($g['previews'] ? '['.implode(',', array_column($g['previews'], 'app')).']' : ''), $groups);
+    $check($shape($groups) === ['1:blog', '1:shop[shopfeatx,shopfixcart]', '2:shop', '1:zeta'],
+        'previews go under their app, by branch: apps keep their order, a shop on another server has none, a preview whose app is not in the list is a row of its own');
+    $check($G::previewCount($groups) === 2 && count($groups) === 4, 'apps are what is counted: four, and two previews under one of them');
+    $rows = $G::rows($groups);
+    $check(array_column($rows, 'app') === ['blog', 'shop', 'shopfeatx', 'shopfixcart', 'shop', 'zeta']
+        && array_column($rows, 'nested') === [false, false, true, true, false, false]
+        && array_column($rows, 'nested_last') === [false, false, false, true, false, false]
+        && array_column($rows, 'has_nested') === [false, true, false, false, false, false],
+        'the rows of the list: an app, then its previews — marked, the last one too, and the app that has some');
+    $check($G::rows($G::of([['app' => 'x', 'server_id' => 1, 'preview_of' => null, 'nested' => true, 'has_nested' => true]]))[0]['nested'] === false, 'what a server answers cannot mark a row');
+    $has = fn (string $needle) => fn (array $app) => str_contains($app['app'].' '.($app['preview_of'] !== null ? $app['branch'] : ''), $needle);
+    $check($shape($G::matching($groups, $has('blog'))) === ['1:blog']
+        && $shape($G::matching($groups, $has('feature/x'))) === ['1:shop[shopfeatx]']
+        && $shape($G::matching($groups, $has('shop'))) === ['1:shop[shopfeatx,shopfixcart]', '2:shop']
+        && $G::matching($groups, $has('nothing')) === [],
+        'a search: an app that matches keeps its previews, a preview that matches is shown under its app, alone');
+    $check($shape($G::of([$ga('a', 1, 'b'), $ga('b', 1, 'c'), $ga('c')])) === ['1:a', '1:c[b]'] && $shape($G::of([$ga('a', 1, 'b'), $ga('b', 1, 'a')])) === ['1:a', '1:b'] && $shape($G::of([$ga('a', 1, 'a')])) === ['1:a'] && $G::of([]) === [],
+        'one level: the preview of a preview, two apps that name each other and an app that names itself are rows of their own');
+
+    $appsC = $read('src/Livewire/Apps.php');
+    $appsV = $read('resources/views/livewire/apps.blade.php');
+    $check(str_contains($appsC, '$groups = AppGroups::of($this->apps);') && str_contains($appsC, "'visibleApps' => AppGroups::rows(\$visible),") && str_contains($appsC, "\$counts = ['all' => count(\$scoped)]")
+        && str_contains($appsC, "'count' => count(\$groups)]") && str_contains($appsC, "(\$app['preview_of'] ?? null) !== null ? (\$app['branch'] ?? '') : '',"),
+        'Apps: the list is groups — counted, narrowed to a server and to a type by the app; a preview is found by its branch too');
+    $check(str_contains($appsV, "@class(['row-has-nested' => \$app['has_nested'], 'row-nested' => \$nested, 'row-nested-last' => \$app['nested_last']])") && str_contains($appsV, 'data-app-nested="{{ $app[\'preview_of\'] }}"')
+        && str_contains($appsV, '<span class="tree-elbow" aria-hidden="true"></span>') && str_contains($appsV, 'class="row-link row-link-branch"') && str_contains($appsV, "'card-nested' => \$nested"),
+        'the list: a preview is a row under its app — called by its branch, on a line from the app — and a card under its app\'s on a phone');
+    $check(substr_count($appsV, '@unless($nested)') === 3 && str_contains($appsV, '{{ $visibleCount }} of {{ $scopedCount }} apps') && str_contains($appsV, 'data-apps-previews'),
+        'under its app a preview does not say its type and its server again; the count is of apps, with the previews beside it');
+    $check(substr_count($appsV, '@if(') + substr_count($appsV, '@if (') === substr_count($appsV, '@endif') && substr_count($appsV, '@unless(') === substr_count($appsV, '@endunless') && substr_count($appsV, '@foreach(') === substr_count($appsV, '@endforeach'),
+        'every @if, @unless and @foreach of the list is closed');
+    $check(str_contains($css, 'tr:is(.row-has-nested, .row-nested:not(.row-nested-last)) > td { border-bottom-color: transparent; }') && str_contains($css, '.tree-elbow::before {') && str_contains($css, 'a.card.card-nested {'),
+        'the stylesheet: an app and its previews are one block, joined by a line');
+
+    $navC = $read('src/Livewire/Nav.php');
+    $check(! str_contains($navC, "\$this->link('cipi-gui.integrations'") && str_contains($navC, "\$this->link('cipi-gui.servers', 'servers', 'Connections', ['cipi-gui.servers', 'cipi-gui.integrations']);")
+        && str_contains($navC, "'active' => Str::is(\$match ?? \$route, \$this->routeName),"),
+        'the sidebar: one entry for what the panel is connected to — Connections, the current one on the Integrations page too');
+    $check(str_contains($read('src/Support/ConnectionsNav.php'), "'Connections' => [self::SERVERS => 'Servers'],") && str_contains($read('src/Support/ConnectionsNav.php'), "'Integrations' => [self::ALL => 'All integrations'] + \$categories")
+        && str_contains($read('resources/views/livewire/integrations.blade.php'), '<a href="{{ route(\'cipi-gui.servers\') }}">Connections</a>') && str_contains($read('routes/web.php'), "->name('cipi-gui.integrations');"),
+        'Integrations keeps its page and its place in the section column of Connections, and says where it is');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.17.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.17.0]'), 'version 4.17.0+ (changelog 4.17.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

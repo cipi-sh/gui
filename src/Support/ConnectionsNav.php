@@ -11,6 +11,8 @@ use CipiGui\Models\CipiServer;
  * the servers, and the integrations — every one of them, and group by group.
  * The Connections page and the Integrations page show the same column, so
  * going from one to the other is one click; an entry is a link to its page.
+ * The sidebar has one entry for both, Connections, which opens the servers:
+ * the integrations are reached from this column.
  */
 final class ConnectionsNav
 {

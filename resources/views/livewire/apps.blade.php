@@ -103,25 +103,38 @@
             @if(! $deploysLoaded)
                 <div wire:init="loadLastDeploys" wire:key="last-deploys-{{ count($apps) }}" hidden></div>
             @endif
-            {{-- Phones: compact cards --}}
+            {{-- Phones: compact cards. The preview of a branch is a card under its app's, called by its branch. --}}
             <div class="space-y-2 md:hidden">
                 @foreach($visibleApps as $app)
-                    @php $kind = $this->appKind($app); @endphp
-                    <a href="{{ route('cipi-gui.apps.show', ['name' => $app['app'], 'server' => $app['server_id']]) }}" class="card card-hover p-4" wire:key="app-card-{{ $app['server_id'] }}-{{ $app['app'] }}">
+                    @php $kind = $this->appKind($app); $nested = $app['nested']; @endphp
+                    <a href="{{ route('cipi-gui.apps.show', ['name' => $app['app'], 'server' => $app['server_id']]) }}" @class(['card card-hover p-4', 'card-nested' => $nested]) wire:key="app-card-{{ $app['server_id'] }}-{{ $app['app'] }}" @if($nested) data-app-nested="{{ $app['preview_of'] }}" title="{{ $app['app'] }}: the preview of this branch of {{ $app['preview_of'] }}" @endif>
                         <div class="flex items-start justify-between gap-3">
-                            <x-cipi::site-icon :site="$this->siteUrl($app)" :name="$app['app']" class="mt-0.5" />
+                            @if($nested)
+                                <x-cipi::icon name="branch" class="h-4 w-4 mt-0.5 shrink-0 text-muted" />
+                            @else
+                                <x-cipi::site-icon :site="$this->siteUrl($app)" :name="$app['app']" class="mt-0.5" />
+                            @endif
                             <div class="min-w-0 flex-1">
-                                <p class="font-semibold text-strong">{{ $app['app'] }}</p>
-                                <p class="text-xs text-muted truncate">{{ $app['domain'] }}</p>
-                                @if($multiServer && $scopeId === 0)
-                                    <p class="text-xs text-subtle truncate mt-0.5 flex items-center gap-1"><x-cipi::icon name="server" class="h-3 w-3" /> {{ $app['server_name'] }}</p>
+                                @if($nested)
+                                    <p class="font-semibold text-strong font-mono text-sm truncate">{{ $app['branch'] ?: $app['app'] }}</p>
+                                    <p class="text-xs text-muted truncate">{{ $app['domain'] }}</p>
+                                @else
+                                    <p class="font-semibold text-strong">{{ $app['app'] }}</p>
+                                    <p class="text-xs text-muted truncate">{{ $app['domain'] }}</p>
+                                    @if($multiServer && $scopeId === 0)
+                                        <p class="text-xs text-subtle truncate mt-0.5 flex items-center gap-1"><x-cipi::icon name="server" class="h-3 w-3" /> {{ $app['server_name'] }}</p>
+                                    @endif
                                 @endif
                             </div>
                             <span class="badge {{ ($app['suspended'] ?? false) ? 'badge-amber' : 'badge-green' }}">{{ ($app['suspended'] ?? false) ? 'Suspended' : 'Live' }}</span>
                         </div>
                         <div class="flex flex-wrap gap-1 mt-3">
                             <span class="badge {{ $this->envBadgeClass($app['env']) }}" title="Environment" data-app-env="{{ $app['env'] }}">{{ $app['env'] }}</span>
-                            <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>@if($app['preview_of'] ?? null)<span class="badge badge-blue" title="The preview of a branch of {{ $app['preview_of'] }}: removed when the branch is deleted" data-app-preview-of="{{ $app['preview_of'] }}"><x-cipi::icon name="branch" class="h-3 w-3" /> Preview</span>@endif
+                            {{-- Under its app, a preview is its branch and its environment: its type is the app's. --}}
+                            @unless($nested)
+                                <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>
+                                @if($app['preview_of'] ?? null)<span class="badge badge-blue" title="{{ $app['app'] }}: the preview of a branch of {{ $app['preview_of'] }}, removed when the branch is deleted" data-app-preview-of="{{ $app['preview_of'] }}"><x-cipi::icon name="branch" class="h-3 w-3" /> Preview</span>@endif
+                            @endunless
                             <span class="badge">{{ $this->appRuntimeLabel($app) }}</span>
                             @if($kind === 'laravel')<span class="badge">{{ $this->engineLabel($app['engine']) }}</span>@endif
                         </div>
@@ -149,18 +162,28 @@
                         </thead>
                         <tbody>
                             @foreach($visibleApps as $app)
+                                {{-- $nested: the preview of a branch, under the app it is of — called by its branch, and what it has of its app (type, server) is not said twice. --}}
                                 @php
                                     $kind = $this->appKind($app);
                                     $url = route('cipi-gui.apps.show', ['name' => $app['app'], 'server' => $app['server_id']]);
                                     $siteUrl = $this->siteUrl($app);
+                                    $nested = $app['nested'];
                                 @endphp
-                                <tr wire:key="app-{{ $app['server_id'] }}-{{ $app['app'] }}">
+                                <tr wire:key="app-{{ $app['server_id'] }}-{{ $app['app'] }}" @class(['row-has-nested' => $app['has_nested'], 'row-nested' => $nested, 'row-nested-last' => $app['nested_last']]) @if($nested) data-app-nested="{{ $app['preview_of'] }}" @endif>
                                     <td>
                                         <div class="flex items-center gap-3">
-                                            <x-cipi::site-icon :site="$siteUrl" :name="$app['app']" />
+                                            @if($nested)
+                                                <span class="tree-elbow" aria-hidden="true"></span>
+                                            @else
+                                                <x-cipi::site-icon :site="$siteUrl" :name="$app['app']" />
+                                            @endif
                                             <div class="min-w-0">
                                                 <span class="inline-flex items-center gap-2">
-                                                    <a href="{{ $url }}" class="row-link">{{ $app['app'] }}</a>
+                                                    @if($nested)
+                                                        <a href="{{ $url }}" class="row-link row-link-branch" title="{{ $app['app'] }}: the preview of this branch of {{ $app['preview_of'] }}"><x-cipi::icon name="branch" class="h-3.5 w-3.5" /><span class="font-mono">{{ $app['branch'] ?: $app['app'] }}</span></a>
+                                                    @else
+                                                        <a href="{{ $url }}" class="row-link">{{ $app['app'] }}</a>
+                                                    @endif
                                                     <span class="badge {{ $this->envBadgeClass($app['env']) }}" title="Environment: {{ $app['env'] }}" data-app-env="{{ $app['env'] }}">{{ $app['env'] }}</span>
                                                 </span>
                                                 <p class="text-xs text-muted flex items-center gap-1 mt-0.5">
@@ -171,8 +194,12 @@
                                                 </p>
                                                 <div class="below-md mt-1" data-app-compact>
                                                     <span class="flex flex-wrap items-center gap-1.5 text-xs text-subtle">
-                                                        <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>
-                                                        @if($multiServer && $scopeId === 0)<span class="inline-flex items-center gap-1 badge-clip"><x-cipi::icon name="server" class="h-3 w-3" /> <span class="truncate">{{ $app['server_name'] }}</span></span>@endif
+                                                        @if($nested)
+                                                            <span class="badge badge-blue"><x-cipi::icon name="branch" class="h-3 w-3" /> Preview</span>
+                                                        @else
+                                                            <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>
+                                                            @if($multiServer && $scopeId === 0)<span class="inline-flex items-center gap-1 badge-clip"><x-cipi::icon name="server" class="h-3 w-3" /> <span class="truncate">{{ $app['server_name'] }}</span></span>@endif
+                                                        @endif
                                                     </span>
                                                 </div>
                                             </div>
@@ -180,11 +207,14 @@
                                     </td>
                                     @if($multiServer && $scopeId === 0)
                                         <td class="whitespace-nowrap at-md">
-                                            <button type="button" wire:click="setScope({{ $app['server_id'] }})" class="badge badge-neutral badge-clip" title="Only the apps on {{ $app['server_name'] }}"><x-cipi::icon name="server" class="h-3 w-3" /> <span class="truncate">{{ $app['server_name'] }}</span></button>
+                                            @unless($nested)
+                                                <button type="button" wire:click="setScope({{ $app['server_id'] }})" class="badge badge-neutral badge-clip" title="Only the apps on {{ $app['server_name'] }}"><x-cipi::icon name="server" class="h-3 w-3" /> <span class="truncate">{{ $app['server_name'] }}</span></button>
+                                            @endunless
                                         </td>
                                     @endif
                                     <td class="at-md">
-                                        <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>@if($app['preview_of'] ?? null)<span class="badge badge-blue" title="The preview of a branch of {{ $app['preview_of'] }}: removed when the branch is deleted" data-app-preview-of="{{ $app['preview_of'] }}"><x-cipi::icon name="branch" class="h-3 w-3" /> Preview</span>@endif
+                                        @unless($nested)<span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>@endunless
+                                        @if($app['preview_of'] ?? null)<span class="badge badge-blue" title="{{ $app['app'] }}: the preview of a branch of {{ $app['preview_of'] }}, removed when the branch is deleted" data-app-preview-of="{{ $app['preview_of'] }}"><x-cipi::icon name="branch" class="h-3 w-3" /> Preview</span>@endif
                                     </td>
                                     <td class="text-soft whitespace-nowrap at-lg">
                                         @if($kind === 'node')
@@ -275,9 +305,11 @@
                     </table>
                 </div>
             </div>
-            <p class="text-xs text-subtle mt-3">
-                {{ count($visibleApps) }} of {{ $scopedCount }} apps
+            {{-- Apps are what is counted: the previews of a branch are under theirs. --}}
+            <p class="text-xs text-subtle mt-3" data-apps-count>
+                {{ $visibleCount }} of {{ $scopedCount }} apps
                 @if($scopeServer) on {{ $scopeServer->name }} @elseif($multiServer) on {{ $servers->count() }} servers @endif
+                @if($visiblePreviews > 0)<span data-apps-previews>· {{ $visiblePreviews }} {{ $visiblePreviews === 1 ? 'preview of a branch' : 'previews of a branch' }}</span>@endif
             </p>
         @endif
     @endif

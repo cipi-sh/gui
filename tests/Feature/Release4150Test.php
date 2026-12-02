@@ -182,9 +182,10 @@ class Release4150Test extends TestCase
     {
         $this->cloudflare();
 
+        // Since 4.17.0 the sidebar has one entry for both — Connections — and Integrations is reached from its section column.
         Livewire::test(Nav::class)
-            ->assertSeeInOrder(['Infrastructure', 'Cloudflare', 'Panel', 'Connections', 'Integrations', 'Team', 'Settings'])
-            ->assertSeeHtml('href="'.route('cipi-gui.integrations').'"');
+            ->assertSeeInOrder(['Infrastructure', 'Cloudflare', 'Panel', 'Connections', 'Team', 'Settings'])
+            ->assertDontSeeHtml('href="'.route('cipi-gui.integrations').'"');
 
         $this->get(route('cipi-gui.integrations'))->assertOk()
             ->assertSee('data-integrations="all"', false)

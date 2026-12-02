@@ -472,6 +472,21 @@ table.table-plain th { background: transparent; }
 .row-link { color: var(--text); font-weight: 600; }
 .row-link:hover { color: var(--link-hover); }
 .site-icon { width: 20px; height: 20px; flex-shrink: 0; border-radius: 4px; object-fit: contain; }
+/* Apps: the previews of a branch are rows of the app they are of — one block, with no rule between its rows,
+   and a line that comes down from the app's icon and turns to each of them where the icon of a site would be. */
+tr:is(.row-has-nested, .row-nested:not(.row-nested-last)) > td { border-bottom-color: transparent; }
+tr.row-nested > td { padding-top: 0.375rem; padding-bottom: 0.625rem; }
+.tree-elbow { position: relative; align-self: stretch; flex-shrink: 0; width: 20px; min-height: 2.25rem; }
+.tree-elbow::before { content: ''; position: absolute; left: 9px; top: calc(-0.375rem - 1px); height: calc(1.0625rem + 1px); width: 0.75rem; border-left: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); border-bottom-left-radius: 6px; }
+tr.row-has-nested + tr.row-nested .tree-elbow::before { top: calc(-1.375rem - 1px); height: calc(2.0625rem + 1px); }
+tr.row-nested:not(.row-nested-last) .tree-elbow::after { content: ''; position: absolute; left: 9px; top: 0; bottom: calc(-0.625rem - 1px); border-left: 1px solid var(--border-strong); }
+.row-link-branch { display: inline-flex; align-items: center; gap: 0.375rem; font-weight: 500; font-size: 0.78125rem; }
+.row-link-branch svg { flex-shrink: 0; color: var(--text-subtle); }
+.row-link-branch:hover svg { color: inherit; }
+/* …and, where the list is cards, cards along a line under their app's. */
+a.card.card-nested { position: relative; margin-left: 1.5rem; padding: 0.75rem 1rem; }
+a.card.card-nested::before { content: ''; position: absolute; left: -0.875rem; top: calc(-0.5rem - 1px); bottom: 50%; width: 0.875rem; border-left: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); border-bottom-left-radius: 6px; }
+a.card.card-nested + a.card.card-nested::before { top: calc(-50% - 1.25rem); }
 
 /* Simple list rows */
 .list-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border-subtle); }

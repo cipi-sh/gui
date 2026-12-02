@@ -94,7 +94,7 @@ class Nav extends Component
             }
         }
 
-        // Integrations with an account (the Integrations page, below), admins only.
+        // Integrations with an account (Connections → Integrations, below), admins only.
         if (Access::isAdmin($user) && ($connected = Connectors::connected()) !== []) {
             $links[] = ['section' => 'Infrastructure'];
             foreach ($connected as $connector) {
@@ -109,9 +109,10 @@ class Nav extends Component
 
         $links[] = ['section' => 'Panel'];
         if (Access::isAdmin($user)) {
-            $links[] = $this->link('cipi-gui.servers', 'servers', 'Connections');
-            // Every provider there is to connect: the ones with an account are the entries of Infrastructure, above.
-            $links[] = $this->link('cipi-gui.integrations', 'puzzle', 'Integrations');
+            // What the panel is connected to, in one entry: the servers, and — from the section column of that
+            // page — every provider there is to connect (Integrations), which is a connection too. The ones
+            // with an account are the entries of Infrastructure, above.
+            $links[] = $this->link('cipi-gui.servers', 'servers', 'Connections', ['cipi-gui.servers', 'cipi-gui.integrations']);
             $links[] = $this->link('cipi-gui.team', 'user', 'Team');
         }
         $links[] = $this->link('cipi-gui.settings', 'settings', 'Settings');
@@ -119,8 +120,11 @@ class Nav extends Component
         return $links;
     }
 
-    /** @return array{href: string, active: bool, icon: string, label: string} */
-    private function link(string $route, string $icon, string $label, ?string $match = null): array
+    /**
+     * @param  string|list<string>|null  $match  the pages the link is the current one on, when not its own alone
+     * @return array{href: string, active: bool, icon: string, label: string}
+     */
+    private function link(string $route, string $icon, string $label, string|array|null $match = null): array
     {
         return [
             'href' => route($route),
