@@ -91,7 +91,8 @@ class Apps extends Component
 
     public string $repository = '';
 
-    public string $branch = 'main';
+    /** Empty: the server deploys main when the repository has it, else the repository's default branch. */
+    public string $branch = '';
 
     /** Environment label (`env`, API 1.36+): production, staging, … — free text within AppEnv::PATTERN. */
     public string $env = AppEnv::DEFAULT;
@@ -399,7 +400,7 @@ class Apps extends Component
             }
         }
 
-        return $this->branch !== 'main' || $this->env !== AppEnv::DEFAULT || $this->appKind !== 'laravel' || $this->octane;
+        return trim($this->branch) !== '' || $this->env !== AppEnv::DEFAULT || $this->appKind !== 'laravel' || $this->octane;
     }
 
     /** Make $id the server the create form (and the create job) talks to, and load what it offers. Only servers the user manages. */
@@ -591,6 +592,21 @@ class Apps extends Component
         return $this->defaultEngine();
     }
 
+    /**
+     * The branch, when one was typed. Left empty, nothing is sent and the server decides: main when the
+     * repository has it, else the branch the repository calls its default — "main" filled in by the form
+     * made an app of a repository whose only branch is 0.x fail its first deploy. A server before that
+     * takes main, as it did when the form sent it.
+     *
+     * @return array{branch?: string}
+     */
+    protected function branchPayload(): array
+    {
+        $branch = trim($this->branch);
+
+        return $branch === '' ? [] : ['branch' => $branch];
+    }
+
     /** Whether the create form's server has PostgreSQL among its engines. */
     protected function hasPostgres(): bool
     {
@@ -629,7 +645,7 @@ class Apps extends Component
             'domain' => ['required', 'string', 'max:255', 'regex:/^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i'],
             'env' => ['required', 'string', 'max:'.AppEnv::MAX_LENGTH, AppEnv::rule()],
             'repository' => ['required', 'string', 'max:512'],
-            'branch' => ['required', 'string', 'max:64'],
+            'branch' => ['nullable', 'string', 'max:64'],
         ];
         if ($this->dbName !== '') {
             $rules['dbName'] = ['regex:/^[a-z][a-z0-9_]{1,63}$/'];
@@ -674,8 +690,8 @@ class Apps extends Component
 
         $payload = [
             'user' => $this->user, 'domain' => strtolower($this->domain), 'env' => $this->env,
-            'framework' => $framework, 'repository' => $this->repository, 'branch' => $this->branch ?: 'main',
-        ];
+            'framework' => $framework, 'repository' => $this->repository,
+        ] + $this->branchPayload();
         if ($isRust) {
             foreach (['node_version' => $this->nodeVersion, 'build' => $this->nodeBuild, 'health_path' => $this->nodeHealthPath] as $key => $value) {
                 if (trim($value) !== '') {
@@ -752,7 +768,7 @@ class Apps extends Component
         if ($isNode) {
             $rules += [
                 'repository' => ['required', 'string', 'max:512'],
-                'branch' => ['required', 'string', 'max:64'],
+                'branch' => ['nullable', 'string', 'max:64'],
                 'nodeMode' => ['required', 'in:spa,static,ssr'],
                 'nodeFramework' => ['nullable', 'in:'.implode(',', array_keys(self::NODE_PRESETS))],
                 'nodeVersion' => ['nullable', 'string', 'max:8'],
@@ -766,7 +782,7 @@ class Apps extends Component
 
             if (! $isCustom) {
                 $rules['repository'] = ['required', 'string', 'max:512'];
-                $rules['branch'] = ['required', 'string', 'max:64'];
+                $rules['branch'] = ['nullable', 'string', 'max:64'];
                 if ($this->availableEngines !== []) {
                     $rules['engine'] = ['required', 'in:'.implode(',', array_column($this->availableEngines, 'engine'))];
                 }
@@ -810,7 +826,7 @@ class Apps extends Component
         $payload = ['user' => $this->user, 'domain' => strtolower($this->domain), 'env' => $this->env];
 
         if ($isNode) {
-            $payload += ['node' => $this->nodeMode, 'repository' => $this->repository, 'branch' => $this->branch ?: 'main'];
+            $payload += ['node' => $this->nodeMode, 'repository' => $this->repository] + $this->branchPayload();
             foreach ([
                 'framework' => $this->nodeFramework,
                 'node_version' => $this->nodeVersion,
@@ -828,7 +844,7 @@ class Apps extends Component
 
             if ($this->repository !== '') {
                 $payload['repository'] = $this->repository;
-                $payload['branch'] = $this->branch ?: 'main';
+                $payload += $this->branchPayload();
             }
             // Always said for a custom app: "/" is htdocs itself. A Cipi older
             // than 5.18.0 asks for the docroot when it is not given, with no

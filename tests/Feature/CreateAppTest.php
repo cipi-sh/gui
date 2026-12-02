@@ -333,6 +333,46 @@ class CreateAppTest extends TestCase
     }
 
     #[Test]
+    public function the_branch_is_left_to_the_server_unless_one_is_typed(): void
+    {
+        // The report: "main", filled in by the form, for a repository whose only branch is 0.x
+        // (laravel/rust) — the first deploy ended at "not a valid object name: main". An empty field
+        // sends nothing: the server takes main when the repository has it, else its default branch.
+        $this->createForm()
+            ->assertSet('branch', '')
+            ->assertSeeHtml('data-create-branch')
+            ->assertSee('otherwise its default branch')
+            ->call('createApp')
+            ->assertHasNoErrors();
+        $this->assertArrayNotHasKey('branch', $this->createPayload());
+    }
+
+    #[Test]
+    public function a_branch_that_is_typed_is_the_branch(): void
+    {
+        $this->createForm()->call('setAppKind', 'rust')
+            ->set('branch', ' 0.x ')
+            ->call('createApp')
+            ->assertHasNoErrors();
+        $this->assertSame('0.x', $this->createPayload()['branch']);
+    }
+
+    #[Test]
+    public function every_type_with_a_repository_leaves_an_empty_branch_out(): void
+    {
+        foreach (['wordpress', 'symfony', 'rust', 'node', 'custom'] as $n => $kind) {
+            $this->createForm()->call('setAppKind', $kind)->call('createApp')->assertHasNoErrors();
+
+            // One request per form: the last one sent is this type's.
+            $sent = Http::recorded(fn (Request $r) => $r->method() === 'POST' && parse_url($r->url(), PHP_URL_PATH) === '/api/apps');
+            $this->assertCount($n + 1, $sent, $kind);
+            $payload = $sent->last()[0]->data();
+            $this->assertSame('git@github.com:acme/shop.git', $payload['repository'], $kind);
+            $this->assertArrayNotHasKey('branch', $payload, $kind);
+        }
+    }
+
+    #[Test]
     public function a_laravel_rust_app_starts_from_postgresql_where_the_server_has_it(): void
     {
         // The database driver is compiled into the app, and Laravel's skeleton builds PostgreSQL's alone.

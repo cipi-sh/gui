@@ -183,7 +183,29 @@ class JobOutputParser
             ];
         }
 
-        if (str_contains($this->stripAnsi($output), '[cipi-api] Stopped after')) {
+        $text = $this->stripAnsi($output);
+
+        // The app's branch is not in the repository: git's three ways of saying it.
+        if (preg_match("/fatal: not a valid object name: (\\S+)|fatal: couldn't find remote ref (?:refs\\/heads\\/)?(\\S+)|fatal: Remote branch (\\S+) not found/", $text, $m)) {
+            $branch = (string) (($m[1] ?? '') ?: (($m[2] ?? '') ?: ($m[3] ?? '')));
+
+            return [
+                'The repository has no branch “'.$branch.'”. Choose one it has under Overview → Configuration — its default branch, for instance — then deploy again.',
+                'An up-to-date Cipi names the branches the repository has, in the output below.',
+                'Nothing was published.',
+            ];
+        }
+
+        // The Git host does not know the app's deploy key.
+        if (str_contains($text, 'Permission denied (publickey)')) {
+            return [
+                'The Git host refused this app\'s deploy key: add it to the repository as a read-only deploy key. It is shown by: sudo cipi deploy <app> --key',
+                'A public repository needs no key when it is given by its https:// address: change it under Overview → Configuration.',
+                'Nothing was published.',
+            ];
+        }
+
+        if (str_contains($text, '[cipi-api] Stopped after')) {
             return [
                 'The API closes a job that runs longer than it lets one run (the line above says after how long). Whether the deploy is still running on the server: sudo cipi deploy <app> --status',
                 'If it left a lock behind: use Unlock deploy, then retry.',

@@ -164,6 +164,31 @@ class JobOutputParserTest extends TestCase
 
         // Every other failure keeps its error and its hints.
         $this->assertNull($parser->deployTimeout("[ERROR] Permission denied (publickey)."));
-        $this->assertSame($parser->deployHints(), $parser->deployHints("[ERROR] Permission denied (publickey)."));
+        $this->assertSame($parser->deployHints(), $parser->deployHints('[ERROR] Your lock file does not contain a compatible set of packages.'));
+    }
+
+    #[Test]
+    public function it_says_when_the_branch_is_not_in_the_repository_or_the_key_was_refused(): void
+    {
+        $parser = new JobOutputParser;
+
+        // The report: an app on "main", made for a repository whose only branch is 0.x.
+        $output = "[localhost] run cd /home/rust/.dep/repo && (/usr/bin/git archive main | tar -x -f - -C /home/rust/releases/1 2>&1)\n"
+            ."[localhost] err fatal: not a valid object name: main\n[localhost] tar: This does not look like a tar archive\n[ERROR] Deploy failed (exit 2)";
+        $hints = $parser->deployHints($output);
+        $this->assertCount(3, $hints);
+        $this->assertStringStartsWith('The repository has no branch “main”.', $hints[0]);
+        $this->assertStringContainsString('Overview → Configuration', $hints[0]);
+        $this->assertStringNotContainsString('deploy key', implode(' ', $hints));
+
+        // git's other two wordings.
+        $this->assertStringStartsWith('The repository has no branch “release”.', $parser->deployHints("fatal: couldn't find remote ref refs/heads/release")[0]);
+        $this->assertStringStartsWith('The repository has no branch “0.y”.', $parser->deployHints('fatal: Remote branch 0.y not found in upstream origin')[0]);
+
+        // A deploy key the Git host does not know.
+        $hints = $parser->deployHints("git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.");
+        $this->assertStringContainsString('sudo cipi deploy <app> --key', $hints[0]);
+        $this->assertStringContainsString('https://', $hints[1]);
+        $this->assertNotSame($parser->deployHints(), $hints);
     }
 }

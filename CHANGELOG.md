@@ -1,5 +1,37 @@
 # Changelog
 
+## [4.14.2] — 2026-12-02
+
+**Copy and MD in the output of a finished job work again.** After a job had been followed live — an app being created, a deploy — the two buttons of its summary did nothing.
+
+**A new app deploys a branch its repository has.** The create form filled in `main` and sent it, whatever the repository called its branches.
+
+### Changed
+
+- **The branch of a new app is the repository's, unless one is typed.** An app made for a repository whose default branch is not `main` — Laravel's own Rust skeleton has `0.x` alone — failed its first deploy at `fatal: not a valid object name: main`, and its domain answered 502 for want of a release. The field is empty now and says what empty means: nothing is sent, and the server takes `main` when the repository has it, otherwise the repository's default branch (Cipi 5.23.2; a server before it takes `main`, as it did when the form sent it). A branch that is typed is the branch.
+- **A failed deploy says which of two things it was**, where it had the same five hints for everything: a branch the repository does not have — with where to change it — and a deploy key the Git host refused — the key to add, and the `https://` address of a public repository.
+
+### Fixed
+
+- **The report**: *Copy* and *MD* in the terminal titled `cipi · app-create`, once the app was created. The console said `Alpine Expression Error: raw is not defined`. The text to copy was Alpine state of the terminal (`x-data="{ md: …, raw: … }"`), and the overlay draws three things in the same place, one after the other: the wait, the output as it comes — inside a wrapper — and the output of the finished job, without one. Livewire patched the wrapper into the final terminal and the live terminal into its header, and the buttons were left asking a state that was no longer above them. On Livewire 3 and 4 alike; a job with no live output (an older API, or one that ends at once) was not affected, which is why it did not show everywhere.
+  - **What the buttons copy is an attribute of the terminal** (`data-copy`), read when a button is pressed: it is the server's last word after every update, whatever was patched into what. Each button keeps its own *Copied*.
+  - **The four things the overlay can show have a key each** (`wire:key`): one is drawn new, never patched into the next.
+- **A terminal that is drawn again copied its first text** on Livewire 3, which reads an `x-data` once: the output of a running job (the first lines, however many had come since), a log after paging or after choosing another one (the page or the log read first), the last lines of a running deploy. The same fix: every terminal of the panel is that one partial.
+- **The clock of a finished job kept counting** on Livewire 3 — its end was Alpine state too. It reads when the job started and ended from the page at every tick, stops with the job, and its timer goes when the overlay is closed while the job runs.
+- **MD on an output that has ` ``` ` in it** closed the block at that line: the fence is now longer than any run of backticks in the text.
+
+### Notes
+
+- **Looked at and left as they are**, each tested through Livewire's own update:
+  - the other buttons that copy (*Copy* next to a credential, an IP, a command) carry their text in the button itself and follow every update;
+  - a `wire:click` that changes on a row drawn again without a key is read again: *Remove* removes the row it is on;
+  - an input whose `wire:model` changes in place is not let go by the property it was bound to first — what is typed goes to both — unless the input has a key or an id. Every input of the panel bound to a name built in the view has one, on itself or on its row (20 of them);
+  - six `x-data` still take a value from the server, each for a reason: a default the visitor then owns, a row with a key, two routes.
+  `tests/standalone.php` holds the two lists: a new entry has to be looked at before it passes.
+- **How it was tested**: the markup of the overlay and of the log viewer through Livewire's own update, in a headless Chrome with the published `livewire.js` of 3.8.12 and of 4.4.10 and a stand-in for the server — the wait, live output for one and for many polls, the final output with and without credentials, a finished job opened directly, one finished job after another, an output with a fence; a log paged, another log, none, one again. The overlay before: 12 wrong steps on Livewire 3, 5 on Livewire 4. After: none, with the keys and without them. That harness is not in the repository (it needs a browser and Livewire's bundle); what is, is `tests/Feature/AppPageExtrasTest.php` (the attribute after each poll and at the end, the keys, the clock) and `tests/standalone.php`.
+- `tests/Feature/CreateAppTest.php`: an empty branch is not sent, for every type that has a repository; a typed one is.
+- Not looked at in a real panel on a real server.
+
 ## [4.14.1] — 2026-12-02
 
 **A new Laravel Rust app starts from PostgreSQL where the server has it.** The driver of an app's database is compiled into its binary — a Cargo feature of `laravel-rust` — and the skeleton Laravel publishes builds PostgreSQL's alone. The form sent the server's default engine, MariaDB on most servers: the first deploy of that skeleton compiled for minutes and then could not open its database.
