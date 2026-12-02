@@ -4,8 +4,6 @@
 
 **WordPress, Symfony and Laravel Rust in the create form.** Three more app types next to Laravel, Node and Custom PHP — the ones a server with the matching Cipi and cipi/api creates with `framework`. On an older server the create job is refused with the server's own words.
 
-**A server's and an app's sections in a column, not a row that scrolls sideways.**
-
 ### Added
 
 - **WordPress** — from Git, with zero-downtime releases. The form asks what the type takes: the repository (required), the PHP version, *Bedrock* (a roots.io project, served from `web/`), an optional build command for the theme's assets, and the database: one named like the app is made with it, another name can be given, or *No database*. No engine to choose: WordPress runs on MySQL/MariaDB. A note says where plugins and themes come from — the repository — and why.
@@ -16,18 +14,6 @@
 - **Rust toolchain**, on the Node tab of a server: the server's stable Rust and cargo, the toolchains a repository pins with `rust-toolchain.toml`, and each Laravel Rust app with its toolchain and what runs beside it (queue worker, scheduler, Inertia SSR, Reverb). With Manage access: *Install Rust*, *Update*, *Remove unused* toolchains and *Clean build cache* for an app — each a job. Nothing in the panel removes Rust. The card is there once the server reports it.
 - **Names under another app's wildcard**, on the Firewall tab: the names the server holds until they have HTTPS of their own — `crm.example.com` under another app's `*.example.com` — with the wildcard, the two apps, where each is refused and a link to the app whose certificate ends it. *None held* is the normal state. *Check again* (Manage access) has the server write its guard again after a vhost was changed by hand.
 - **Transfer** moves WordPress, Symfony and Laravel Rust apps: a Laravel Rust app is no longer greyed out with the Node apps (the server creates it again on the target, then puts its data over it). A plain Node app is still not moved.
-
-### Changed
-
-- **Server and app pages: the sections are a column next to the content, grouped.** The row of tabs went past the edge of the page on a server (19 sections) and had to be scrolled sideways to find one. From 1024px up the sections are a column that stays in view while the page scrolls, with a way back at the top (*Dashboard* for a server, the server's *Apps* for an app). The current section is scrolled into view when the page opens on it.
-  - **Server:** *General* (Overview, Metrics, Health, Monitor), *Stack* (PHP, Node, Databases, Services, Search, Packages), *Security* (SSH, Firewall, Zero Trust, API access), *Operations* (Backups, Transfer, Updates, Notifications, Disk).
-  - **App:** *General* (Overview, Metrics, Logs), *Web* (Domains & SSL, Routing, Cache, Octane, Access), *Deploy* (Deploy, cipi.yml, Environment, Composer auth), *Tools* (Artisan, Commands). The counts next to Domains & SSL and Routing stay.
-  - A section in no group is listed under *More*, so none is left out of the menu.
-- **The sidebar keeps only its icons next to that column.** Each icon names itself on hover and on keyboard focus (a server with its host, as before, in its tooltip); the version is left out and *Docs ↗* stays. On every other page — and on a server or app page while there is no column (no server, an app still loading or not available) — the sidebar is as before.
-- **Below 1024px** a *Section* button opens the same list in a drawer from the left, like the main menu on phones.
-- `Support\Sections::group()`: the tabs under their headings. `ServerManage::TAB_GROUPS`, `AppDetail::TAB_GROUPS`. `partials/section-nav` (the list), `partials/section-nav-drawer` (the button and its drawer), `<x-cipi::drawer>` — the drawer the main menu on phones uses too. Icon `chevron-left`.
-- Screenshots of the server and app pages retaken (`job-deploy` and `app-env` not: their step in `dev/screenshots.mjs` reaches the wrong Livewire component, as on 4.13.1).
-- `tests/Feature/SectionNavTest.php` (new): the grouping, every tab of a server and of an app in a group, the column and the drawer on both pages, no column without a server. `tests/standalone.php`: the same in the code and the views.
 
 ### Notes
 

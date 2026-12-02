@@ -17,7 +17,6 @@ use CipiGui\Support\ObjectCache;
 use CipiGui\Support\PageCache;
 use CipiGui\Support\PhpVersions;
 use CipiGui\Support\Presets;
-use CipiGui\Support\Sections;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -38,14 +37,6 @@ class AppDetail extends Component
     public const ARTISAN_PRESETS = Presets::DEFAULTS[Presets::ARTISAN];
 
     public const RUN_PRESETS = Presets::DEFAULTS[Presets::RUN];
-
-    /** The section column groups tabs() under these headings, in this order. */
-    public const TAB_GROUPS = [
-        'General' => ['overview', 'metrics', 'logs'],
-        'Web' => ['domains', 'routing', 'cache', 'octane', 'access'],
-        'Deploy' => ['deploy', 'yml', 'env', 'authjson'],
-        'Tools' => ['artisan', 'run'],
-    ];
 
     /**
      * The app this page is about, from the route. Locked: Livewire applies what
@@ -3328,17 +3319,6 @@ class AppDetail extends Component
             'serverIp' => $serverIp,
             'sshCommand' => self::sshCommand((string) ($this->app['user'] ?? ''), $serverIp),
             'tabs' => $this->app ? $this->tabs() : [],
-            'sectionNav' => [
-                'sections' => $this->app ? Sections::group($this->tabs(), self::TAB_GROUPS) : [],
-                'activeTab' => $this->activeTab,
-                'counts' => [
-                    'domains' => $this->aliases === [] ? 0 : count($this->aliases) + 1,
-                    'routing' => count($this->app['redirects'] ?? []) + count($this->app['proxies'] ?? []),
-                ],
-                'backHref' => route('cipi-gui.apps', $server ? ['server' => $server->id] : []),
-                'backLabel' => 'Apps',
-                'ariaLabel' => 'App sections',
-            ],
             'artisanPresets' => Presets::get(Presets::ARTISAN),
             'runPresets' => Presets::get(Presets::RUN),
             'presetsCustom' => [Presets::ARTISAN => Presets::isCustom(Presets::ARTISAN), Presets::RUN => Presets::isCustom(Presets::RUN)],

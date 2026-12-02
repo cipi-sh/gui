@@ -1117,21 +1117,6 @@ namespace {
         && \CipiGui\Support\Sync::movable([['app' => 'fast', 'kind' => 'rust'], ['app' => 'web', 'kind' => 'node'], ['app' => 'blog', 'kind' => 'custom'], ['app' => 'shop', 'kind' => 'laravel']]) === ['fast', 'blog', 'shop'],
         'a transfer moves a Laravel Rust app with the others; a plain Node app is still left out');
 
-    echo "--- 4.14.0: a server's and an app's sections in a grouped column\n";
-    $secNav = (string) file_get_contents($root.'/resources/views/partials/section-nav.blade.php');
-    $secDrawer = (string) file_get_contents($root.'/resources/views/partials/section-nav-drawer.blade.php');
-    $css = (string) file_get_contents($root.'/resources/css/cipi-gui.css');
-    $smV = (string) file_get_contents($root.'/resources/views/livewire/server-manage.blade.php');
-    $adV = (string) file_get_contents($root.'/resources/views/livewire/app-detail.blade.php');
-    $check(! str_contains($smV, 'class="tabs"') && ! str_contains($adV, 'class="tabs"'), 'no sideways row of tabs on the server and app pages');
-    $check(substr_count($smV, "@include('cipi-gui::partials.section-nav', \$sectionNav)") === 1 && substr_count($smV, "@include('cipi-gui::partials.section-nav-drawer', \$sectionNav)") === 1
-        && substr_count($adV, "@include('cipi-gui::partials.section-nav', \$sectionNav)") === 1 && substr_count($adV, "@include('cipi-gui::partials.section-nav-drawer', \$sectionNav)") === 1, 'both pages: the column and the drawer, from the sectionNav their component hands over');
-    $check(str_contains($secNav, "'section-nav-column hidden lg:block' => ! \$drawer") && str_contains($secNav, "wire:click=\"setTab('{{ \$tab }}')\"") && str_contains($secNav, 'reveal()'), 'the column from lg up, a section is a setTab, the current one scrolled into view');
-    $check(str_contains($secDrawer, 'lg:hidden') && str_contains($secDrawer, '<x-cipi::drawer show="open">') && str_contains((string) file_get_contents($root.'/resources/views/partials/mobile-nav.blade.php'), '<x-cipi::drawer show="mobileNavOpen"'), 'below lg a drawer, the same component as the main menu on phones');
-    $check(str_contains($css, '@media (min-width: 1024px) {') && str_contains($css, '.cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar { width: 4.25rem; }') && str_contains($css, 'content: attr(data-tip);') && str_contains($css, ':is(:hover, :focus-visible)::after'), 'icons only where the column shows, each named on hover and keyboard focus');
-    $check(str_contains((string) file_get_contents($root.'/resources/views/livewire/nav.blade.php'), 'data-tip="{{ $link[\'label\'] }}'), 'every sidebar link carries its tooltip text');
-    $check(str_contains((string) file_get_contents($root.'/src/Support/Sections.php'), "\$grouped['More'] = \$rest;"), 'a tab in no group is listed under More');
-    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.0]'), 'version 4.14.0+ (changelog 4.14.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

@@ -10,7 +10,7 @@
 
     @livewire('cipi-gui.nav', [], key('nav-sidebar'))
 
-    <div class="sidebar-footer border-t px-4 py-3 text-2xs text-subtle flex items-center justify-between gap-2">
+    <div class="border-t px-4 py-3 text-2xs text-subtle flex items-center justify-between gap-2">
         <span>cipi/gui {{ \CipiGui\Support\Theme::VERSION }}</span>
         <a href="https://cipi.sh/docs/gui" target="_blank" rel="noopener" class="text-subtle">Docs ↗</a>
     </div>

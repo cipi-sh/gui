@@ -1,8 +1,4 @@
-<div wire:init="init" @class(['section-layout' => $server])>
-    @if($server)
-        @include('cipi-gui::partials.section-nav', $sectionNav)
-    @endif
-    <div class="min-w-0">
+<div wire:init="init">
     <x-cipi::page-header :title="$server?->name ?? 'Server'">
         <x-slot:eyebrow><x-cipi::icon name="server" class="h-3.5 w-3.5" /> Server</x-slot:eyebrow>
         <x-slot:meta>
@@ -40,7 +36,11 @@
             </x-cipi::empty>
         </div>
     @else
-        @include('cipi-gui::partials.section-nav-drawer', $sectionNav)
+        <nav class="tabs" aria-label="Server sections" x-data x-init="$nextTick(() => { const tab = $el.querySelector('.tab-btn.active'); if (tab) { $el.scrollLeft = Math.max(0, tab.offsetLeft - ($el.clientWidth - tab.offsetWidth) / 2); } })">
+            @foreach($tabs as $tab => $label)
+                <button type="button" wire:click="setTab('{{ $tab }}')" class="tab-btn {{ $activeTab === $tab ? 'active' : '' }}" @if($activeTab === $tab) aria-current="page" @endif>{{ $label }}</button>
+            @endforeach
+        </nav>
 
         @if($error)
             <x-cipi::alert type="danger" class="mb-4">{{ $error }}</x-cipi::alert>
@@ -1258,5 +1258,4 @@
     @endif
 
     @include('cipi-gui::partials.job-overlay')
-    </div>
 </div>
