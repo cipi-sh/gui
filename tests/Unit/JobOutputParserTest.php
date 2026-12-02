@@ -191,4 +191,39 @@ class JobOutputParserTest extends TestCase
         $this->assertStringContainsString('https://', $hints[1]);
         $this->assertNotSame($parser->deployHints(), $hints);
     }
+
+    #[Test]
+    public function it_says_when_a_laravel_rust_build_has_no_driver_for_its_database(): void
+    {
+        $parser = new JobOutputParser;
+
+        // The report: Laravel's skeleton on a MariaDB database, on a Cipi that stopped the deploy there —
+        // and reported it as a stop of its own above "Deploy failed".
+        $output = "task rust:driver\n[rusttest]  RuntimeException  in deploy.php on line 143:\n\n"
+            ."  The database of this app is MariaDB (DATABASE_URL in ~/shared/.env) and the binary of this repository would have no\n"
+            ."  driver for it: laravel-rust is built with database-postgres, and MariaDB needs database-mysql. Stopped before the build\n"
+            ."  — it would end at \"uses an unsupported or disabled driver\". One of:\n    - keep MariaDB: add \"database-mysql\" to the features of laravel-rust in Cargo.toml, commit, deploy again;\n\n"
+            ."\e[0;31m[ERROR]\e[0m Stopped unexpectedly at deploy.sh:502 in _deploy_run() (exit 255): deploy_log_tee \"\$lf\"\n"
+            ."        Nothing after it ran. Please report it: https://github.com/cipi-sh/cipi/issues\n"
+            ."\e[0;31m[ERROR]\e[0m Deploy failed (exit 255)\n\e[0;33m[WARN]\e[0m Log: /var/log/cipi-apps/rusttest/deploy.log";
+
+        $this->assertSame("This build has no driver for the app's database: MariaDB needs the database-mysql feature of laravel-rust.", $parser->extractError($output));
+        $hints = $parser->deployHints($output);
+        $this->assertCount(3, $hints);
+        $this->assertStringContainsString('sudo cipi self-update', $hints[0]);
+        $this->assertStringContainsString('Cargo.toml', $hints[1]);
+        $this->assertStringNotContainsString('deploy key', implode(' ', $hints));
+
+        // The build that went through without the driver, on a recipe with no check: the same hints.
+        $this->assertSame($hints, $parser->deployHints("task rust:migrate\nerr database connection `postgres` uses an unsupported or disabled driver"));
+
+        // Any other deploy that failed on such a Cipi: the error is the line after the false stop.
+        $other = "task deploy:update_code\n[ERROR] Stopped unexpectedly at deploy.sh:502 in _deploy_run() (exit 1): deploy_log_tee \"\$lf\"\n"
+            ."        Nothing after it ran. Please report it: https://github.com/cipi-sh/cipi/issues\n[ERROR] Deploy failed (exit 1)";
+        $this->assertSame('Deploy failed (exit 1)', $parser->extractError($other));
+
+        // A stop that is one stays the error: another file, or nothing said after it.
+        $this->assertStringStartsWith('Stopped unexpectedly at db.sh:3', $parser->extractError("[ERROR] Stopped unexpectedly at db.sh:3 in db_command() (exit 1): false\n[ERROR] Later"));
+        $this->assertStringStartsWith('Stopped unexpectedly at deploy.sh:502', $parser->extractError('[ERROR] Stopped unexpectedly at deploy.sh:502 in _deploy_run() (exit 1): x'));
+    }
 }

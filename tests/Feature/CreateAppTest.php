@@ -387,11 +387,13 @@ class CreateAppTest extends TestCase
             ->assertSet('engine', 'pgsql')
             ->assertDontSeeHtml('data-create-rust-driver');
 
-        // MariaDB is still a choice — with what it takes said before the first deploy, not by it.
+        // MariaDB is still a choice — and what the deploy does about its driver is said in the form.
         $form->set('engine', 'mariadb')
             ->assertSeeHtml('data-create-rust-driver')
             ->assertSee('database-mysql')
-            ->assertSee('Or choose PostgreSQL as the database engine below')
+            ->assertSee('the deploy adds')
+            ->assertSee('nothing to change in the repository')
+            ->assertDontSee('which stops without it')
             ->set('engine', 'pgsql')
             ->assertDontSeeHtml('data-create-rust-driver')
             ->call('createApp')
@@ -422,11 +424,13 @@ class CreateAppTest extends TestCase
     #[Test]
     public function a_laravel_rust_app_on_a_server_without_postgresql_is_told_what_its_database_needs(): void
     {
+        // Nothing to install and nothing to commit: the deploy gives the build the driver.
         $this->createForm()->call('setAppKind', 'rust')
             ->assertSet('engine', 'mariadb')
             ->assertSeeHtml('data-create-rust-driver')
             ->assertSee('The database of this app will be MariaDB')
-            ->assertSee('Or install PostgreSQL on this server first')
+            ->assertSee('the deploy adds')
+            ->assertDontSee('install PostgreSQL on this server first')
             ->set('noDb', true)
             ->assertDontSeeHtml('data-create-rust-driver');
     }

@@ -442,19 +442,14 @@
                         </div>
                         <p class="field-hint">Empty fields use the framework defaults shown as placeholders.</p>
                     @elseif($appKind === 'rust')
-                        <x-cipi::alert type="info" data-create-rust-beta>Laravel for Rust is in beta and this app type is experimental. The first deploy installs nothing more but compiles every crate: allow several minutes. The database driver is compiled into the app: the repository's <code>Cargo.toml</code> must enable the one of the engine below — Laravel's skeleton enables PostgreSQL's (<code>database-postgres</code>) only.</x-cipi::alert>
+                        <x-cipi::alert type="info" data-create-rust-beta>Laravel for Rust is in beta and this app type is experimental. The first deploy installs nothing more but compiles every crate: allow several minutes. The database driver is compiled into the app: Laravel's skeleton enables PostgreSQL's (<code>database-postgres</code>) only, and a deploy adds the one of another engine to the build.</x-cipi::alert>
                         @php
                             // The engine the app's database will be on: the one chosen, or the server's only one.
                             $rustEngine = $noDb ? '' : ($engine !== '' ? $engine : (string) ($availableEngines[0]['engine'] ?? ''));
                         @endphp
                         @if($rustEngine !== '' && $rustEngine !== 'pgsql')
-                            <x-cipi::alert type="warning" data-create-rust-driver>
-                                The database of this app will be {{ $this->engineLabel($rustEngine) }}, and Laravel's skeleton builds the PostgreSQL driver only: add <code>database-mysql</code> to the features of <code>laravel-rust</code> in the repository's <code>Cargo.toml</code> before the first deploy, which stops without it.
-                                @if($this->hasPostgres())
-                                    Or choose PostgreSQL as the database engine below, which needs no change.
-                                @else
-                                    Or install PostgreSQL on this server first and choose it here, which needs no change.
-                                @endif
+                            <x-cipi::alert type="info" data-create-rust-driver>
+                                The database of this app will be {{ $this->engineLabel($rustEngine) }}. Laravel's skeleton builds the PostgreSQL driver only, so the deploy adds <code>database-mysql</code> to the build itself: nothing to change in the repository. Named among the features of <code>laravel-rust</code> in its <code>Cargo.toml</code>, the driver is in your own builds too.
                             </x-cipi::alert>
                         @endif
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
