@@ -27,7 +27,7 @@
 - **Where nothing hovers** (a tablet) there is no rail: the sidebar stays whole, and the column shows from 1280px, where both have room.
 - **Where the column has no room** — below 1024px, and below 1280px where nothing hovers — a *Section* button opens the same list in a drawer from the left, like the main menu on phones.
 - `Support\Sections::group()`: the tabs under their headings. `ServerManage::TAB_GROUPS`, `AppDetail::TAB_GROUPS`. `partials/section-nav` (the list), `partials/section-nav-drawer` (the button and its drawer), `<x-cipi::drawer>` — the drawer the main menu on phones uses too. Icon `chevron-left`.
-- Screenshots of the server and app pages retaken (`job-deploy` and `app-env` not: their step in `dev/screenshots.mjs` reaches the wrong Livewire component, as on 4.13.1).
+- Screenshots of the server and app pages retaken (`job-deploy` and `app-env` not: their step in `dev/screenshots.mjs` reaches the wrong Livewire component, as on 4.13.1), and `server-sidebar-open` (new): the rail pointed at. `dev/screenshots.mjs` starts Chrome with a mouse: a headless Chrome on a machine without one — a GitHub runner — answers that nothing hovers, and its shots were a tablet's. That one shot is of the window as it is (`beyond: false`): a capture beyond the window lays the page out again and can lose what the pointer is over.
 - `tests/Feature/SectionNavTest.php` (new): the grouping, every tab of a server and of an app in a group, the column and the drawer on both pages, no column without a server. `tests/standalone.php`: the same in the code and the views.
 
 ### Notes
