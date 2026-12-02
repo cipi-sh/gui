@@ -34,7 +34,7 @@ use CipiGui\Models\CipiConnectorAccount;
 use RuntimeException;
 
 /**
- * Every provider the panel drives, in the order of Settings → Connectors and
+ * Every provider the panel drives, in the order of the Integrations page and
  * of the sidebar. A connector shows in the sidebar once it has an account;
  * both are for admins only.
  */
@@ -72,7 +72,7 @@ final class Connectors
         'hackly' => Hackly::class,
     ];
 
-    /** The groups of Settings → Connectors, in order. */
+    /** The groups of the Integrations page, in order. */
     public const CATEGORIES = [
         'cloud' => 'Clouds and servers',
         'dns' => 'Domains and DNS',
@@ -99,7 +99,7 @@ final class Connectors
     }
 
     /**
-     * Settings → Connectors, group by group: each connector where it belongs,
+     * The Integrations page, group by group: each connector where it belongs,
      * and again, with what it does there, in the groups it also covers.
      *
      * @return array<string, list<array{connector: Connector, blurb: string|null}>>

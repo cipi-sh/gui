@@ -61,8 +61,8 @@
                     </x-cipi::empty>
                 @else
                     <div class="table-scroll">
-                        <table>
-                            <thead><tr><th>Channel</th><th>Type</th><th>Sends to</th>@if($this->supportsEvents())<th>Receives</th>@endif<th></th></tr></thead>
+                        <table class="table-stack stack-all">
+                            <thead><tr><th>Channel</th><th>Type</th><th class="at-md">Sends to</th>@if($this->supportsEvents())<th class="at-lg">Receives</th>@endif<th></th></tr></thead>
                             <tbody>
                                 @foreach($channels as $ch)
                                     @php $cid = (string) $ch['id']; $test = $tests[$cid] ?? null; @endphp
@@ -75,7 +75,7 @@
                                             </span>
                                         </td>
                                         <td><span class="flex items-center gap-2 text-soft"><x-cipi::icon :name="N::icon((string) $ch['type'])" /> {{ N::label((string) $ch['type']) }}</span></td>
-                                        <td class="text-xs text-muted font-mono break-all">
+                                        <td class="text-xs text-muted font-mono break-all at-md" data-label="Sends to">
                                             {{ N::target($ch) ?: '—' }}
                                             @if($test)
                                                 <p class="mt-1 font-sans {{ ! empty($test['ok']) ? 'text-success' : 'text-danger' }}" data-test-result="{{ ! empty($test['ok']) ? 'ok' : 'fail' }}">
@@ -84,7 +84,7 @@
                                             @endif
                                         </td>
                                         @if($this->supportsEvents())
-                                            <td class="text-xs" data-channel-events="{{ N::events($ch) === null ? 'all' : implode(',', N::events($ch)) }}">
+                                            <td class="text-xs at-lg" data-label="Receives" data-channel-events="{{ N::events($ch) === null ? 'all' : implode(',', N::events($ch)) }}">
                                                 @if(N::events($ch) === null)
                                                     <span class="text-muted">Everything</span>
                                                 @else
@@ -96,7 +96,7 @@
                                                 @endif
                                             </td>
                                         @endif
-                                        <td class="text-right">
+                                        <td class="text-right cell-actions">
                                             @if($canManage)
                                                 <div class="btn-actions">
                                                     <button type="button" wire:click="testChannel('{{ $cid }}')" class="btn btn-ghost btn-xs" wire:loading.attr="disabled" wire:target="testChannel('{{ $cid }}')" title="Send a test notification">Test</button>

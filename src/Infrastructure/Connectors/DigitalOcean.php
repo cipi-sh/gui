@@ -526,7 +526,7 @@ final class DigitalOcean extends Connector
     private static function s3(ScopedClient $api): S3Client
     {
         if ($api->scope('spaces_key') === '' || $api->scope('spaces_secret') === '') {
-            throw new ConnectorException(__('Buckets speak S3 and need a Spaces key: make one in the Spaces keys tab (full access), then paste it in this account (Settings → Connectors → DigitalOcean → Edit).'));
+            throw new ConnectorException(__('Buckets speak S3 and need a Spaces key: make one in the Spaces keys tab (full access), then paste it in this account (Integrations → DigitalOcean → Edit).'));
         }
 
         return S3Client::make($api->scope('spaces_key'), $api->scope('spaces_secret'), 'https://{region}.digitaloceanspaces.com', 'fra1');

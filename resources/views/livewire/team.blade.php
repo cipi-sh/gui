@@ -33,9 +33,9 @@
 
     <div class="card card-flush">
         <div class="table-scroll">
-            <table>
+            <table class="table-stack stack-all">
                 <thead>
-                    <tr><th>Account</th><th>Role</th><th>2FA</th><th>Access</th><th class="text-right">Actions</th></tr>
+                    <tr><th>Account</th><th>Role</th><th class="at-md">2FA</th><th class="at-lg">Access</th><th class="text-right cell-actions">Actions</th></tr>
                 </thead>
                 <tbody>
                     @foreach($users as $user)
@@ -44,8 +44,8 @@
                                 <p class="font-semibold text-strong">{{ $user['name'] ?: $user['email'] }} @if($user['self'])<span class="badge badge-neutral ml-1">you</span>@endif @if($user['sso'])<span class="badge badge-blue ml-1" title="Signs in through the identity provider">SSO</span>@endif</p>
                                 <p class="text-xs text-muted">{{ $user['email'] }}</p>
                             </td>
-                            <td><span class="badge {{ $user['role'] === 'admin' ? 'badge-accent' : 'badge-neutral' }}">{{ $user['role'] === 'admin' ? 'Admin' : 'User' }}</span></td>
-                            <td>
+                            <td data-label="Role"><span class="badge {{ $user['role'] === 'admin' ? 'badge-accent' : 'badge-neutral' }}">{{ $user['role'] === 'admin' ? 'Admin' : 'User' }}</span></td>
+                            <td class="at-md" data-label="2FA">
                                 @if($user['two_factor'])
                                     <span class="badge badge-green">On</span>
                                 @elseif($twoFactorRequired && $user['sso'])
@@ -56,8 +56,8 @@
                                     <span class="badge badge-amber">Off</span>
                                 @endif
                             </td>
-                            <td class="text-soft">{{ $user['access'] }}</td>
-                            <td>
+                            <td class="text-soft at-lg" data-label="Access">{{ $user['access'] }}</td>
+                            <td class="cell-actions">
                                 <div class="btn-actions">
                                     <button type="button" wire:click="openEdit({{ $user['id'] }})" class="btn btn-secondary btn-sm">{{ $user['self'] ? 'Your access' : 'Edit access' }}</button>
                                     @unless($user['self'])
@@ -86,8 +86,8 @@
             <div class="px-5 pb-5"><p class="text-muted">No open invites.</p></div>
         @else
             <div class="table-scroll">
-                <table class="table-compact">
-                    <thead><tr><th>Invite</th><th>Role</th><th>Access</th><th>Expires</th><th class="text-right">Actions</th></tr></thead>
+                <table class="table-compact table-stack stack-all">
+                    <thead><tr><th>Invite</th><th class="at-md">Role</th><th class="at-lg">Access</th><th>Expires</th><th class="text-right cell-actions">Actions</th></tr></thead>
                     <tbody>
                         @foreach($invites as $invite)
                             @php
@@ -100,10 +100,10 @@
                             @endphp
                             <tr wire:key="invite-{{ $invite->id }}">
                                 <td class="text-strong">{{ $invite->label ?: 'Invite #'.$invite->id }}<span class="block text-2xs text-subtle">created {{ $invite->created_at?->diffForHumans() }}</span></td>
-                                <td><span class="badge {{ $invite->role === 'admin' ? 'badge-accent' : 'badge-neutral' }}">{{ ucfirst($invite->role) }}</span></td>
-                                <td class="text-xs text-soft">{{ $accessLabel }}</td>
-                                <td class="text-xs text-muted whitespace-nowrap">{{ $invite->expires_at->diffForHumans() }}</td>
-                                <td>
+                                <td class="at-md" data-label="Role"><span class="badge {{ $invite->role === 'admin' ? 'badge-accent' : 'badge-neutral' }}">{{ ucfirst($invite->role) }}</span></td>
+                                <td class="text-xs text-soft at-lg" data-label="Access">{{ $accessLabel }}</td>
+                                <td class="text-xs text-muted whitespace-nowrap" data-label="Expires">{{ $invite->expires_at->diffForHumans() }}</td>
+                                <td class="cell-actions">
                                     <div class="btn-actions">
                                         <x-cipi::copy :value="route('cipi-gui.invite', ['token' => $invite->token])" label="Copy link" />
                                         <button type="button" wire:click="revokeInvite({{ $invite->id }})" data-confirm="Revoke this invite? The link stops working." class="btn btn-ghost btn-sm danger">Revoke</button>

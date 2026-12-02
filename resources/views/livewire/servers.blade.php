@@ -1,9 +1,13 @@
-<div>
+<div class="section-layout">
+    @include('cipi-gui::partials.section-nav', $sectionNav)
+    <div class="min-w-0">
     <x-cipi::page-header title="Connections" subtitle="Cipi servers this panel manages through the REST API. Tokens are encrypted at rest.">
         <x-slot:actions>
             <button type="button" wire:click="openAdd" class="btn btn-primary"><x-cipi::icon name="plus" /> Add server</button>
         </x-slot:actions>
     </x-cipi::page-header>
+
+    @include('cipi-gui::partials.section-nav-drawer', $sectionNav)
 
     @if($servers->isEmpty())
         <div class="card">
@@ -18,15 +22,15 @@
     @else
         <div class="card card-flush">
             <div class="table-scroll">
-                <table>
+                <table class="table-stack" data-servers-table>
                     <thead>
                         <tr>
                             <th>Server</th>
-                            <th title="The machine's own name (hostname): what a notification calls the server">Hostname</th>
-                            <th>IP</th>
+                            <th class="at-md" title="The machine's own name (hostname): what a notification calls the server">Hostname</th>
+                            <th class="at-lg">IP</th>
                             <th>Status</th>
-                            <th>Last contact</th>
-                            <th>Token</th>
+                            <th class="at-lg">Last contact</th>
+                            <th class="at-xl">Token</th>
                             <th class="text-right">Actions</th>
                         </tr>
                     </thead>
@@ -36,16 +40,19 @@
                             <tr wire:key="server-row-{{ $server->id }}" class="{{ $server->is_active ? '' : 'opacity-60' }}">
                                 <td>
                                     <p class="font-semibold text-strong">{{ $server->name }}</p>
-                                    <p class="text-xs text-muted">{{ $server->base_url }}</p>
+                                    <p class="text-xs text-muted break-words">{{ $server->base_url }}</p>
+                                    @if($server->hostname || $server->ip)
+                                        <p class="below-md text-xs text-subtle mt-0.5 font-mono">{{ implode(' · ', array_filter([$server->hostname, $server->ip])) }}</p>
+                                    @endif
                                 </td>
-                                <td data-server-hostname>
+                                <td class="at-md" data-server-hostname>
                                     @if($server->hostname)
                                         <span class="badge badge-accent badge-mono" title="The machine's own name: what a notification calls this server">{{ $server->hostname }}</span>
                                     @else
                                         <span class="text-xs text-subtle" title="Read at the next connection test">—</span>
                                     @endif
                                 </td>
-                                <td class="font-mono text-xs text-muted">@if($server->ip)<x-cipi::copyable :value="$server->ip" label="Copy IP" />@else — @endif</td>
+                                <td class="font-mono text-xs text-muted at-lg">@if($server->ip)<x-cipi::copyable :value="$server->ip" label="Copy IP" />@else — @endif</td>
                                 <td>
                                     @if(! $server->is_active)
                                         <span class="badge badge-gray">Disabled</span>
@@ -62,9 +69,9 @@
                                         <p class="text-xs text-danger mt-1 max-w-xs truncate" title="{{ $test['message'] ?? $server->last_error }}">{{ $test['message'] ?? $server->last_error }}</p>
                                     @endif
                                 </td>
-                                <td class="text-xs text-muted whitespace-nowrap">{{ $server->last_connected_at?->diffForHumans() ?? 'Never' }}</td>
-                                <td class="font-mono text-xs text-subtle">{{ $server->token_hint ?? 'unreadable' }}</td>
-                                <td>
+                                <td class="text-xs text-muted whitespace-nowrap at-lg">{{ $server->last_connected_at?->diffForHumans() ?? 'Never' }}</td>
+                                <td class="font-mono text-xs text-subtle at-xl">{{ $server->token_hint ?? 'unreadable' }}</td>
+                                <td class="cell-actions">
                                     <div class="btn-actions">
                                         <button type="button" wire:click="testConnection({{ $server->id }})" wire:loading.attr="disabled" wire:target="testConnection({{ $server->id }})" class="btn btn-ghost btn-sm">
                                             <span wire:loading.remove wire:target="testConnection({{ $server->id }})">Test</span>
@@ -179,4 +186,5 @@
             </div>
         </x-cipi::modal>
     @endif
+    </div>
 </div>

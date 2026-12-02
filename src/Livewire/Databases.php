@@ -668,6 +668,16 @@ class Databases extends Component
             && ($needle === '' || str_contains(mb_strtolower($db['name'].' '.($db['user'] ?? '').' '.$db['server_name']), $needle))));
 
         $errors = $scopeId === 0 ? $this->serverErrors : array_intersect_key($this->serverErrors, [$scopeId => true]);
+
+        // The two menus above the list: every server, and the engines of the servers in view.
+        $serverOptions = [['value' => 0, 'label' => 'All servers', 'count' => count($this->databases)]];
+        foreach ($servers as $s) {
+            $serverOptions[] = ['value' => $s->id, 'label' => $s->name, 'hint' => $s->host, 'count' => $serverCounts[$s->id] ?? 0, 'dot' => isset($this->serverErrors[$s->id]) ? 'dot-red' : 'dot-green'];
+        }
+        $engineOptions = [['value' => 'all', 'label' => 'All engines', 'count' => $counts['all'] ?? count($scoped)]];
+        foreach ($engineCards as $card) {
+            $engineOptions[] = ['value' => $card['engine'], 'label' => $card['label'], 'count' => $counts[$card['engine']] ?? 0];
+        }
         $createServers = $this->manageableServers();
         $backups = [];
         foreach ((array) session('cipi_gui_db_backups', []) as $serverId => $files) {
@@ -683,6 +693,8 @@ class Databases extends Component
             'serverCounts' => $serverCounts,
             'serverErrors' => $errors,
             'engineCards' => array_values($engineCards),
+            'serverOptions' => $serverOptions,
+            'engineOptions' => $engineOptions,
             'mysqlLabel' => $mysqlLabel,
             'scopedCount' => count($scoped),
             'visible' => $visible,

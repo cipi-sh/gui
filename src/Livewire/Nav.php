@@ -94,7 +94,7 @@ class Nav extends Component
             }
         }
 
-        // Connectors with an account (Settings → Connectors), admins only.
+        // Integrations with an account (the Integrations page, below), admins only.
         if (Access::isAdmin($user) && ($connected = Connectors::connected()) !== []) {
             $links[] = ['section' => 'Infrastructure'];
             foreach ($connected as $connector) {
@@ -110,6 +110,8 @@ class Nav extends Component
         $links[] = ['section' => 'Panel'];
         if (Access::isAdmin($user)) {
             $links[] = $this->link('cipi-gui.servers', 'servers', 'Connections');
+            // Every provider there is to connect: the ones with an account are the entries of Infrastructure, above.
+            $links[] = $this->link('cipi-gui.integrations', 'puzzle', 'Integrations');
             $links[] = $this->link('cipi-gui.team', 'user', 'Team');
         }
         $links[] = $this->link('cipi-gui.settings', 'settings', 'Settings');

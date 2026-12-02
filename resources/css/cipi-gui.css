@@ -121,7 +121,7 @@ button { cursor: pointer; background: none; border: 0; }
 a { color: var(--link); text-decoration: none; transition: color 0.15s ease; }
 a:hover { color: var(--link-hover); }
 code, kbd, pre, .font-mono { font-family: var(--font-mono); }
-code { font-size: 0.85em; padding: 0.05rem 0.3rem; border-radius: var(--radius-sm); background: var(--bg-raised); border: 1px solid var(--border-subtle); color: var(--text-soft); }
+code { font-size: 0.85em; padding: 0.05rem 0.3rem; border-radius: var(--radius-sm); background: var(--bg-raised); border: 1px solid var(--border-subtle); color: var(--text-soft); overflow-wrap: anywhere; }
 pre code, .terminal code { padding: 0; border: 0; background: none; }
 h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
 hr { border: 0; border-top: 1px solid var(--border); }
@@ -392,6 +392,7 @@ input.input-sm, select.input-sm, .input.input-sm { min-height: 1.875rem; padding
 .check-card:hover { border-color: var(--border-strong); }
 .check-card:has(input:checked) { border-color: var(--accent-line); background: var(--accent-soft); }
 .check-card input { margin-top: 0.15rem; }
+.check-card > span { min-width: 0; overflow-wrap: anywhere; }
 .check-card-title { display: block; color: var(--text); font-weight: 500; }
 .check-card-text { display: block; margin-top: 0.125rem; font-size: 0.75rem; color: var(--text-muted); }
 /* Fields side by side line up on their labels (align-items: flex-start on the row), so what hangs
@@ -746,6 +747,9 @@ svg.spark:not([class*="h-"]):not([class*="w-"]) { width: 96px; height: 24px; }
 .env-grip:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
 
 .server-card-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; }
+/* Four in a row where the card has the room for them — its own, not the screen's: two cards side by side are half as wide. */
+.server-card { container: servercard / inline-size; }
+@container servercard (min-width: 30rem) { .server-card-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .metric-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.375rem; }
 
 /* ── Utilities ─────────────────────────────────────────────────────────── */
@@ -797,6 +801,8 @@ svg.spark:not([class*="h-"]):not([class*="w-"]) { width: 96px; height: 24px; }
 .grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .col-span-2 { grid-column: span 2 / span 2; }
 .col-span-full { grid-column: 1 / -1; }
+/* As many columns as fit the place the grid is in, whatever the screen: a page with a section column is narrower than its screen says. */
+.grid-fill { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
 
 .space-y-1 > * + * { margin-top: 0.25rem; }
 .space-y-2 > * + * { margin-top: 0.5rem; }
@@ -1017,7 +1023,6 @@ svg.spark:not([class*="h-"]):not([class*="w-"]) { width: 96px; height: 24px; }
     .sm\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .sm\:col-span-2 { grid-column: span 2 / span 2; }
     .sm\:col-span-4 { grid-column: span 4 / span 4; }
-    .server-card-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 @media (min-width: 768px) {
@@ -1132,3 +1137,128 @@ input[type="checkbox"].switch:disabled { opacity: 0.5; cursor: not-allowed; }
 .passkey-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.625rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-raised); }
 .auth-divider { display: flex; align-items: center; gap: 0.75rem; color: var(--text-subtle); font-size: 0.75rem; margin: 1rem 0; }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+
+/* ── Filter menus (4.15.0) ──────────────────────────────────────────────
+   What a list is narrowed to — a server, a type, an engine — is a button that
+   says it, with the choices in a list under it: a list that can be long, and
+   then has a field to find one in it. components/filter-menu. */
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+.filter-bar > .search-input { flex: 1 1 13rem; max-width: 22rem; margin-left: auto; }
+@media (max-width: 1023px) { .filter-bar > .search-input { max-width: none; } }
+@media (max-width: 639px) {
+    .filter-bar > .filter-menu { flex: 1 1 9rem; }
+    .filter-bar > .filter-menu > .filter-menu-btn { width: 100%; }
+    .filter-bar > .filter-menu > .filter-menu-btn > svg { margin-left: auto; }
+    .filter-bar > .search-input { flex-basis: 100%; }
+}
+.filter-menu { position: relative; min-width: 0; max-width: 100%; }
+.filter-menu-btn {
+    display: inline-flex; align-items: center; gap: 0.5rem; max-width: 100%; min-height: 2.25rem;
+    padding: 0.4rem 0.625rem 0.4rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--bg-elevated); font-size: 0.8125rem; color: var(--text); white-space: nowrap;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+.filter-menu-btn:hover { border-color: var(--border-strong); background: var(--bg-hover); }
+.filter-menu-btn.is-set { border-color: var(--accent-line); background: var(--accent-soft); }
+.filter-menu-name { color: var(--text-subtle); }
+.filter-menu-value { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; font-weight: 500; }
+.filter-menu-value > .truncate { max-width: 12rem; }
+.filter-menu-btn .count, .filter-option .count { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--text-subtle); }
+.filter-menu-btn > svg { width: 0.875rem; height: 0.875rem; color: var(--text-subtle); }
+.filter-menu-panel {
+    position: absolute; z-index: 40; top: calc(100% + 0.375rem); left: 0;
+    width: max-content; min-width: max(100%, 14rem); max-width: min(22rem, calc(100vw - 2rem));
+    border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); box-shadow: var(--shadow-pop);
+}
+.filter-menu-search { padding: 0.5rem; border-bottom: 1px solid var(--border-subtle); }
+.filter-menu-list { max-height: 19rem; overflow-y: auto; overscroll-behavior: contain; padding: 0.375rem; }
+.filter-option { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.45rem 0.625rem; border-radius: var(--radius); font-size: 0.8125rem; color: var(--text-soft); text-align: left; }
+.filter-option:hover, .filter-option:focus-visible { background: var(--bg-hover); color: var(--text); outline: none; }
+.filter-option[aria-selected="true"] { color: var(--text); font-weight: 500; }
+.filter-option-text { min-width: 0; flex: 1 1 auto; }
+.filter-option.is-empty:not([aria-selected="true"]) .filter-option-text { color: var(--text-subtle); }
+.filter-option-hint { display: block; font-size: 0.6875rem; font-weight: 400; color: var(--text-subtle); }
+.filter-option-check { width: 0.875rem; height: 0.875rem; color: var(--accent); visibility: hidden; }
+.filter-option[aria-selected="true"] .filter-option-check { visibility: visible; }
+.filter-option-first { position: relative; margin-bottom: 0.375rem; }
+.filter-option-first::after { content: ''; position: absolute; left: 0; right: 0; bottom: -0.2rem; height: 1px; background: var(--border-subtle); }
+.filter-menu-none { padding: 0.625rem; font-size: 0.75rem; color: var(--text-subtle); }
+.dot-sm { width: 0.4rem; height: 0.4rem; box-shadow: none; }
+
+/* A menu that opens under its button stays on the screen (partials/menu-script): upward when it would end
+   below it, moved in when it would cross a side, and scrolling inside when the screen is shorter than it. */
+:is(.dropdown-menu, .filter-menu-panel, .server-switch-menu) { transform: translateX(var(--menu-shift, 0)); }
+:is(.dropdown-menu, .filter-menu-panel, .server-switch-menu).drop-up { top: auto; bottom: calc(100% + 0.375rem); }
+/* On a phone the choices of a filter are as wide as the bar the filters are in, under their row — not a panel
+   hanging from a button that is half the screen, and off it. */
+@media (max-width: 639px) {
+    .filter-bar { position: relative; }
+    .filter-bar > .filter-menu { position: static; }
+    .filter-bar > .filter-menu > .filter-menu-panel { left: 0; right: 0; top: auto; width: auto; min-width: 0; max-width: none; margin-top: 0.375rem; }
+}
+:is(.dropdown-menu, .server-switch-menu) { max-width: calc(100vw - 1rem); }
+
+/* ── Tables that make room (4.15.0) ─────────────────────────────────────
+   A table is as wide as the place it is in — a page, a page with a section
+   column, a dialog — and that width, not the screen's, says what it shows:
+     .at-xl .at-lg .at-md .at-sm     shown from that width up (a column, a label of a button);
+     .below-xl … .below-sm           shown only under it: what a column that left said, in a cell that stays.
+   table.table-fit sizes itself this way and is never scrolled sideways; table.table-stack also turns its rows
+   into blocks under the narrowest width — the first cell as the title, the others labelled by data-label
+   (.stack-all: with the cells that had left; .no-stack: without that one).
+   A table with neither keeps scrolling sideways where it does not fit (a matrix). */
+/* position: what a cell hides for screen readers (.sr-only, absolute) is the wrapper's to clip when it scrolls:
+   left to the page, it made a phone's page as wide as the table it could not see. */
+.table-scroll { container: tbl / inline-size; position: relative; }
+/* Where a container is a stacking context of its own (browsers differ), the one whose row menu is open is on top. */
+.table-scroll:has(.dropdown-menu:not([style*="display: none"]):not([x-cloak])) { z-index: 5; }
+/* (A capped list — the deploy audit — keeps its own scrolling.) */
+.table-scroll:not(.overflow-y-auto):has(> table:is(.table-fit, .table-stack)) { overflow: visible; }
+.table-scroll > table:is(.table-fit, .table-stack) { min-width: 0; }
+/* A value of any length in a badge or a line of a row: cut, with the whole of it in its title. */
+.badge-clip { max-width: 10rem; min-width: 0; }
+.badge-clip > .truncate { min-width: 0; }
+:is(.below-xl, .below-lg, .below-md, .below-sm) { display: none; }
+@container tbl (max-width: 69.99rem) { .at-xl { display: none !important; } .below-xl { display: revert; } }
+@container tbl (max-width: 57.99rem) { .at-lg { display: none !important; } .below-lg { display: revert; } }
+@container tbl (max-width: 45.99rem) { .at-md { display: none !important; } .below-md { display: revert; } }
+@container tbl (max-width: 33.99rem) {
+    .at-sm { display: none !important; }
+    .below-sm { display: revert; }
+    table.table-fit :is(th, td) { padding-left: 0.625rem; padding-right: 0.625rem; }
+    table.table-stack, table.table-stack > tbody { display: block; }
+    table.table-stack > thead { display: none; }
+    table.table-stack > tbody > tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 1rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border-subtle); }
+    table.table-stack > tbody > tr:last-child { border-bottom: 0; }
+    table.table-stack > tbody > tr > td { display: block; padding: 0; border: 0; min-width: 0; background: none !important; text-align: left; }
+    table.table-stack > tbody > tr:hover { background: var(--bg-hover); }
+    table.table-stack > tbody > tr > td:first-child, table.table-stack > tbody > tr > td.cell-wide { flex: 1 1 100%; }
+    table.table-stack > tbody > tr > td[data-label]::before { content: attr(data-label); margin-right: 0.4rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-subtle); }
+    table.table-stack > tbody > tr > td.cell-actions { flex: 1 1 100%; }
+    table.table-stack > tbody > tr > td.cell-actions .btn-actions { justify-content: flex-start; flex-wrap: wrap; margin-left: -0.5rem; }
+    /* A block has a line of its own for the actions: their labels are back. */
+    table.table-stack > tbody > tr > td.cell-actions :is(.at-xl, .at-lg, .at-md) { display: revert !important; }
+    table.table-stack > tbody > tr > td:empty { display: none; }
+    table.table-stack > tbody > tr > td[colspan] { flex: 1 1 100%; }
+    /* .stack-all: a block has room for what the narrow table had not — the cells that left are back, labelled;
+       .no-stack is the one a phone can do without. */
+    table.table-stack.stack-all > tbody > tr > td:is(.at-md, .at-lg, .at-xl):not(.no-stack) { display: block !important; }
+    table.table-stack > tbody > tr > td.no-stack { display: none !important; }
+}
+/* A row's actions stay on one line in a table that fits itself: the columns give way, not the buttons. */
+/* The widths above are what a table of ordinary values needs. One with longer ones — a server called at length, a
+   branch named after a ticket — is measured (partials/table-script) and gives up its columns in the same order, one
+   set at a time, until it fits: .drop-1 is what happens under the first width, .drop-4 under the last. What is left
+   when nothing more can go scrolls in its card (.is-wide), as every table did, instead of leaving the page. */
+.table-scroll:is(.drop-1, .drop-2, .drop-3, .drop-4) .at-xl { display: none !important; }
+.table-scroll:is(.drop-1, .drop-2, .drop-3, .drop-4) .below-xl { display: revert; }
+.table-scroll:is(.drop-2, .drop-3, .drop-4) .at-lg { display: none !important; }
+.table-scroll:is(.drop-2, .drop-3, .drop-4) .below-lg { display: revert; }
+.table-scroll:is(.drop-3, .drop-4) .at-md { display: none !important; }
+.table-scroll:is(.drop-3, .drop-4) .below-md { display: revert; }
+.table-scroll.drop-4 .at-sm { display: none !important; }
+.table-scroll.drop-4 .below-sm { display: revert; }
+.table-scroll.drop-4 table.table-fit :is(th, td) { padding-left: 0.625rem; padding-right: 0.625rem; }
+.table-scroll.is-wide:not(.overflow-y-auto):has(> table:is(.table-fit, .table-stack)) { overflow-x: auto; }
+table:is(.table-fit, .table-stack) .btn-actions { flex-wrap: nowrap; }
+table:is(.table-fit, .table-stack) td:has(> .btn-actions) { width: 1%; white-space: nowrap; }

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
- * One account of a connector (Settings → Connectors): a Cloudflare API token,
+ * One account of a connector (the Integrations page): a Cloudflare API token,
  * a DigitalOcean or Hetzner token, an AWS access key, a Google Cloud service
  * account, an Azure service principal… The credentials are stored encrypted
  * and never go back to the page: secret fields are left blank to keep them.

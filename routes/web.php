@@ -13,6 +13,7 @@ use CipiGui\Livewire\Apps;
 use CipiGui\Livewire\Dashboard;
 use CipiGui\Livewire\Databases;
 use CipiGui\Livewire\Infrastructure;
+use CipiGui\Livewire\Integrations;
 use CipiGui\Livewire\ServerManage;
 use CipiGui\Livewire\Settings;
 use CipiGui\Livewire\Servers;
@@ -69,7 +70,9 @@ Route::middleware(['auth', 'cipi-gui.2fa'])->group(function () {
     Route::middleware('cipi-gui.admin')->group(function () {
         Route::get('/servers', Servers::class)->name('cipi-gui.servers');
         Route::get('/team', Team::class)->name('cipi-gui.team');
-        // Connectors (4.8.0): Cloudflare, DigitalOcean, AWS… — accounts in Settings → Connectors.
+        // Integrations (4.15.0): every provider the panel can drive, and their accounts — a card of Settings before.
+        Route::get('/integrations', Integrations::class)->name('cipi-gui.integrations');
+        // The page of one of them (4.8.0): Cloudflare, DigitalOcean, AWS…
         Route::get('/infrastructure/{connector}', Infrastructure::class)->name('cipi-gui.infrastructure')
             ->where('connector', '[a-z0-9-]+');
     });

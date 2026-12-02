@@ -6,56 +6,38 @@
         'blue', 'sky' => 'badge-blue', default => 'badge-gray',
     };
 @endphp
-<div data-infrastructure="{{ $definition->key() }}">
+<div data-infrastructure="{{ $definition->key() }}" @class(['section-layout' => $current !== null])>
+    @if($current)
+        @include('cipi-gui::partials.section-nav', $sectionNav)
+    @endif
+    <div class="min-w-0">
     <x-cipi::page-header :title="$definition->label()" :subtitle="$definition->description()">
+        <x-slot:eyebrow><x-cipi::icon name="puzzle" class="h-3.5 w-3.5" /> <a href="{{ route('cipi-gui.integrations') }}">Integrations</a></x-slot:eyebrow>
         <x-slot:actions>
+            @if(count($accountOptions) > 1)
+                {{-- One account at a time: a menu, however many there are. --}}
+                <x-cipi::filter-menu name="Account" :options="$accountOptions" :value="$current?->uuid" action="useAccount" :all="false" data-infra-accounts />
+            @endif
             @if($current)
                 <button type="button" wire:click="refresh" class="btn btn-secondary" wire:loading.attr="disabled" wire:target="refresh"><x-cipi::icon name="refresh" /> Refresh</button>
             @endif
-            <a href="{{ route('cipi-gui.settings') }}#connectors" class="btn btn-ghost"><x-cipi::icon name="settings" /> Accounts</a>
+            <a href="{{ route('cipi-gui.integrations', ['category' => $definition->category()]) }}" class="btn btn-ghost"><x-cipi::icon name="settings" /> Accounts</a>
         </x-slot:actions>
     </x-cipi::page-header>
 
     @if($this->accounts->isEmpty())
         <div class="card">
             <x-cipi::empty icon="cloud" title="No {{ $definition->label() }} account yet">
-                Add one in Settings → Connectors: the panel keeps its credentials encrypted and shows here what it reaches.
+                Add one in Integrations: the panel keeps its credentials encrypted and shows here what it reaches.
                 <x-slot:actions>
-                    <a href="{{ route('cipi-gui.settings') }}#connectors" class="btn btn-primary btn-sm"><x-cipi::icon name="plus" /> Add an account</a>
+                    <a href="{{ route('cipi-gui.integrations', ['category' => $definition->category()]) }}" class="btn btn-primary btn-sm"><x-cipi::icon name="plus" /> Add an account</a>
                 </x-slot:actions>
             </x-cipi::empty>
         </div>
     @else
-        @if($this->accounts->count() > 1)
-            <div class="segmented mb-4" role="tablist" aria-label="Accounts" data-infra-accounts>
-                @foreach($this->accounts as $acc)
-                    <button type="button" wire:click="useAccount('{{ $acc->uuid }}')" wire:key="acc-{{ $acc->uuid }}" role="tab"
-                            class="segmented-item {{ $current?->uuid === $acc->uuid ? 'active' : '' }}" aria-selected="{{ $current?->uuid === $acc->uuid ? 'true' : 'false' }}"
-                            title="{{ $acc->status }}">
-                        <span class="dot {{ $acc->isHealthy() ? 'dot-green' : ($acc->status ? 'dot-red' : '') }}" aria-hidden="true"></span> {{ $acc->name }}
-                    </button>
-                @endforeach
-            </div>
-        @endif
+        @include('cipi-gui::partials.section-nav-drawer', $sectionNav)
 
-        @if($groups !== [])
-            <nav class="tabs mb-2" aria-label="{{ $definition->label() }} services">
-                @foreach($groups as $g)
-                    <button type="button" wire:click="selectGroup({{ Js::from($g) }})" wire:key="grp-{{ md5($g) }}" class="tab-btn {{ $group === $g ? 'active' : '' }}">{{ $g }}</button>
-                @endforeach
-            </nav>
-        @endif
-        <nav class="tabs" aria-label="{{ $definition->label() }} lists" data-infra-tabs>
-            @foreach($tabs as $t)
-                <button type="button" wire:click="select('{{ $t->key }}')" wire:key="tab-{{ $t->key }}"
-                        class="tab-btn {{ ($section->key === $t->key || $section->parent === $t->key) ? 'active' : '' }}"
-                        @if($section->key === $t->key) aria-current="page" @endif>
-                    <span class="inline-flex items-center gap-2"><x-cipi::icon :name="$t->icon" /> {{ $t->label }}</span>
-                </button>
-            @endforeach
-        </nav>
-
-        <div class="card card-flush mt-4" data-infra-section="{{ $section->key }}">
+        <div class="card card-flush" data-infra-section="{{ $section->key }}">
             <div class="card-header p-5 mb-0">
                 <div class="min-w-0">
                     @if($parent)
@@ -126,11 +108,14 @@
                 </div>
             @else
                 <div class="table-scroll" wire:loading.class="opacity-60" wire:target="select, useAccount, refresh, back, filters, start, submit">
-                    <table class="table-compact" data-infra-table>
+                    {{-- What a connector lists is its own: the first two columns stay, the others leave from the last one
+                         as the table loses room, and on a phone a row is a block with the first five, labelled. --}}
+                    @php $fit = fn (int $i) => match (true) { $i < 2 => '', $i === 2 => 'at-md', $i < 5 => 'at-lg', default => 'at-xl' }; @endphp
+                    <table class="table-compact table-stack stack-all" data-infra-table>
                         <thead>
                             <tr>
                                 @foreach($section->columns as $column)
-                                    <th>{{ $column->label }}</th>
+                                    <th class="{{ $fit($loop->index) }}">{{ $column->label }}</th>
                                 @endforeach
                                 <th class="text-right"><span class="sr-only">Actions</span></th>
                             </tr>
@@ -146,7 +131,7 @@
                                 <tr wire:key="row-{{ md5($section->key.'|'.$id) }}">
                                     @foreach($section->columns as $column)
                                         @php $text = $column->text($row); $href = $column->href($row); @endphp
-                                        <td>
+                                        <td class="{{ $fit($loop->index) }} {{ $loop->index > 4 ? 'no-stack' : '' }}" @unless($loop->first) data-label="{{ $column->label }}" @endunless>
                                             @if($href && $text !== '')
                                                 <a href="{{ $href }}" target="_blank" rel="noopener noreferrer" class="row-link">{{ Str::limit($text, 160) }}</a>
                                             @elseif($text === '')
@@ -164,7 +149,7 @@
                                             @endif
                                         </td>
                                     @endforeach
-                                    <td class="text-right">
+                                    <td class="text-right cell-actions">
                                         <div class="btn-actions">
                                             @foreach($opens as $action)
                                                 <button type="button" wire:click="start({{ Js::from($action->key) }}, {{ Js::from($id) }})" class="btn btn-ghost btn-sm"><x-cipi::icon :name="$action->icon" /> {{ $action->label }}</button>
@@ -277,4 +262,5 @@
             </div>
         </x-cipi::modal>
     @endif
+    </div>
 </div>

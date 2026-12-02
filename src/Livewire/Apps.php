@@ -67,6 +67,7 @@ class Apps extends Component
     #[Url(as: 'q', except: '')]
     public string $search = '';
 
+    /** all, or a key of APP_TYPES (`?type=` in the URL): laravel, laravel-rust, symfony, wordpress, node, custom. */
     #[Url(as: 'type', except: 'all')]
     public string $kindFilter = 'all';
 
@@ -323,7 +324,7 @@ class Apps extends Component
 
     public function setKindFilter(string $kind): void
     {
-        $this->kindFilter = in_array($kind, ['all', 'laravel', 'node', 'custom'], true) ? $kind : 'all';
+        $this->kindFilter = isset(self::APP_TYPES[$kind]) ? $kind : 'all';
     }
 
     public function clearFilters(): void
@@ -997,14 +998,26 @@ class Apps extends Component
 
         $scoped = $scopeId === 0 ? $this->apps : array_values(array_filter($this->apps, fn (array $app) => (int) $app['server_id'] === $scopeId));
 
-        $counts = ['all' => count($scoped), 'laravel' => 0, 'node' => 0, 'custom' => 0];
+        // A type the URL names and this panel does not know is no filter.
+        $type = isset(self::APP_TYPES[$this->kindFilter]) ? $this->kindFilter : 'all';
+        $counts = ['all' => count($scoped)] + array_fill_keys(array_keys(self::APP_TYPES), 0);
         foreach ($scoped as $app) {
-            $counts[$this->appKind($app)]++;
+            $counts[$this->appType($app)]++;
+        }
+
+        // The two menus above the list: every server, and every type an app can be.
+        $serverOptions = [['value' => 0, 'label' => 'All servers', 'count' => count($this->apps)]];
+        foreach ($servers as $s) {
+            $serverOptions[] = ['value' => $s->id, 'label' => $s->name, 'hint' => $s->host, 'count' => $serverCounts[$s->id] ?? 0, 'dot' => isset($this->serverErrors[$s->id]) ? 'dot-red' : 'dot-green'];
+        }
+        $typeOptions = [['value' => 'all', 'label' => 'All types', 'count' => $counts['all']]];
+        foreach (self::APP_TYPES as $key => $label) {
+            $typeOptions[] = ['value' => $key, 'label' => $label, 'count' => $counts[$key]];
         }
 
         $needle = mb_strtolower(trim($this->search));
-        $visible = array_values(array_filter($scoped, function (array $app) use ($needle): bool {
-            if ($this->kindFilter !== 'all' && $this->appKind($app) !== $this->kindFilter) {
+        $visible = array_values(array_filter($scoped, function (array $app) use ($needle, $type): bool {
+            if ($type !== 'all' && $this->appType($app) !== $type) {
                 return false;
             }
             if ($needle === '') {
@@ -1030,6 +1043,10 @@ class Apps extends Component
             'scopedCount' => count($scoped),
             'visibleApps' => $visible,
             'counts' => $counts,
+            'typeFilter' => $type,
+            'typeLabel' => self::APP_TYPES[$type] ?? '',
+            'serverOptions' => $serverOptions,
+            'typeOptions' => $typeOptions,
             'createServer' => $servers->firstWhere('id', $this->createServerId),
             'phpVersions' => $this->installedPhpVersions !== [] ? $this->installedPhpVersions : config('cipi-gui.php_versions'),
             'legacyPhpVersions' => $this->legacyPhpVersions,
