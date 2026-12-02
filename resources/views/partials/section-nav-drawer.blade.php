@@ -1,5 +1,5 @@
-{{-- Below lg, where the section column would leave the content no room: a button that opens partials/section-nav in a drawer. --}}
-<div class="section-nav-toggle lg:hidden" x-data="{ open: false }">
+{{-- Where the section column would leave the content no room: a button that opens partials/section-nav in a drawer. --}}
+<div class="section-nav-toggle" x-data="{ open: false }">
     <button type="button" class="btn btn-secondary w-full" x-on:click="open = true" :aria-expanded="open">
         <x-cipi::icon name="menu" />
         <span class="text-subtle">Section</span>
