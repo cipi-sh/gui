@@ -1276,8 +1276,9 @@ namespace {
         && str_contains($read('src/Livewire/Infrastructure.php'), 'public function setTab(string $tab): void'), "an integration's page: its lists in the section column instead of two rows of tabs, its accounts in a menu");
 
     $css = $read('resources/css/cipi-gui.css');
-    $check(str_contains($css, '.table-scroll { container: tbl / inline-size; position: relative; }') && preg_match_all('/@container tbl \(max-width: (\d+\.99)rem\)/', $css, $cq) === 4 && $cq[1] === ['69.99', '57.99', '45.99', '33.99'],
-        'a table answers to the room it has, not to the screen: four widths, the same next to a section column and on a phone');
+    $check(str_contains($css, '.table-scroll { container: tbl / inline-size; position: relative; }') && preg_match_all('/@container tbl \(max-width: (\d+\.99)rem\)/', $css, $cq) === 4 && $cq[1] === ['69.99', '57.99', '45.99', '33.99']
+        && substr_count($css, '.table-scroll:not(.measured) .at-') === 3 && str_contains($css, ':is(.at-xl, .at-lg, .at-md, .at-sm) { display: none !important; }'),
+        'a table answers to the room it has, not to the screen: four widths, the first three until it is measured, the same next to a section column and on a phone');
     $check(str_contains($css, 'table.table-stack > thead { display: none; }') && str_contains($css, 'td[data-label]::before { content: attr(data-label);') && str_contains($css, '.table-scroll > table:is(.table-fit, .table-stack) { min-width: 0; }'),
         'under the narrowest one a .table-stack is a list of blocks, each value with its label; neither kind asks for a width to scroll');
     $bare = [];
@@ -1292,10 +1293,13 @@ namespace {
     $check($bare === [], 'every table fits, stacks, or says it scrolls on purpose ('.implode(', ', $bare ?: ['none bare']).')');
     $menuScript = $read('resources/views/partials/menu-script.blade.php');
     $tableScript = $read('resources/views/partials/table-script.blade.php');
-    $check(str_contains($read('resources/views/layouts/app.blade.php'), "@include('cipi-gui::partials.table-script')") && str_contains($tableScript, "const DROPS = ['drop-1', 'drop-2', 'drop-3', 'drop-4'];") && str_contains($tableScript, "scroller.classList.add('is-wide')") && str_contains($tableScript, 'observer.takeRecords();')
+    $check(str_contains($read('resources/views/layouts/app.blade.php'), "@include('cipi-gui::partials.table-script')") && str_contains($tableScript, "const DROPS = ['drop-1', 'drop-2', 'drop-3', 'drop-4'];") && str_contains($tableScript, "scroller.classList.add('is-wide')") && str_contains($tableScript, 'observer.takeRecords();') && str_contains($tableScript, "scroller.classList.add('measured')") && str_contains($tableScript, 'const NARROWEST = 33.99;')
         && str_contains($css, '.table-scroll:is(.drop-1, .drop-2, .drop-3, .drop-4) .at-xl { display: none !important; }') && str_contains($css, '.table-scroll.drop-4 .at-sm { display: none !important; }')
         && str_contains($css, '.table-scroll.is-wide:not(.overflow-y-auto):has(> table:is(.table-fit, .table-stack)) { overflow-x: auto; }'),
-        'a table with values longer than its columns expected is measured: it drops the next set of columns until it fits, and scrolls in its card only when none is left');
+        'a table is measured: every column it has room for, the next set dropped until it fits — few narrow columns stay where many wide ones could not — and a scroll in its card only when none is left');
+    $appDetailV = $read('resources/views/livewire/app-detail.blade.php');
+    $check(str_contains($appDetailV, '<div class="below-xl text-2xs text-subtle whitespace-nowrap mt-1" data-audit-compact><span class="below-lg">') && str_contains($css, 'table.table-stack.stack-all :is(.below-xl, .below-lg, .below-md, .below-sm) { display: none; }')
+        && str_contains($appsV, 'data-app-compact') && str_contains($dbV, 'data-db-compact'), 'what a column that left said is said by a cell that stays: the origin and the author of a deploy under its event, the type and the server of an app under its name — and not twice once the row is a block');
     $check(str_contains($read('resources/views/partials/sidebar.blade.php'), 'class="cipi-gui-sidebar hidden lg:flex"') && str_contains($read('resources/views/partials/mobile-nav.blade.php'), 'class="lg:hidden"')
         && str_contains($read('resources/views/livewire/header.blade.php'), 'btn btn-ghost btn-icon lg:hidden'), 'the sidebar is a drawer under 1024px, not 768px: a tablet upright has the whole screen for the page');
     $check(str_contains($css, '.server-card { container: servercard / inline-size; }') && str_contains($css, '@container servercard (min-width: 30rem) { .server-card-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } }')

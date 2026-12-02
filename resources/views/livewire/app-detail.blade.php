@@ -1399,6 +1399,10 @@
                                             $event = (string) ($record['event'] ?? '');
                                             $ts = \CipiGui\Support\Clock::local($record['ts'] ?? null);
                                             $claimed = is_array($record['claimed'] ?? null) ? array_filter($record['claimed']) : [];
+                                            $operator = trim((string) ($record['operator'] ?? ''));
+                                            $claimedActor = trim((string) ($claimed['actor'] ?? ''));
+                                            $claimedSource = trim((string) ($claimed['source'] ?? ''));
+                                            $by = $operator !== '' ? $operator : $claimedActor;
                                         @endphp
                                         <tr wire:key="audit-{{ $record['seq'] ?? $loop->index }}">
                                             <td class="font-mono text-2xs text-subtle at-lg no-stack">{{ $record['seq'] ?? '' }}</td>
@@ -1406,7 +1410,11 @@
                                                 <span class="text-strong" title="{{ $record['ts'] ?? '' }}">{{ $ts?->diffForHumans() ?? '—' }}</span>
                                                 <span class="block text-2xs text-subtle">{{ $ts?->format('Y-m-d H:i') }}</span>
                                             </td>
-                                            <td><span class="badge {{ match ($event) { 'published' => 'badge-green', 'failed' => 'badge-red', 'rollback' => 'badge-amber', default => '' } }}">{{ $event ?: '—' }}</span></td>
+                                            <td>
+                                                <span class="badge {{ match ($event) { 'published' => 'badge-green', 'failed' => 'badge-red', 'rollback' => 'badge-amber', default => '' } }}">{{ $event ?: '—' }}</span>
+                                                {{-- Where it came from and who started it, when their columns have no room: nothing the ledger says is lost to a narrow card. --}}
+                                                <div class="below-xl text-2xs text-subtle whitespace-nowrap mt-1" data-audit-compact><span class="below-lg">{{ $record['origin'] ?? '—' }}@if($by !== '') · @endif</span>@if($by !== '')<span class="text-soft">{{ $by }}</span>@endif</div>
+                                            </td>
                                             <td class="font-mono text-xs whitespace-nowrap" data-label="Release">
                                                 {{ $record['release'] ?? '—' }}
                                                 @if(!empty($record['commit']))<span class="text-subtle"> · {{ substr((string) $record['commit'], 0, 7) }}</span>@endif
@@ -1416,11 +1424,6 @@
                                             </td>
                                             <td class="text-right tabular-nums text-xs {{ isset($auditTook[$loop->index]) ? 'text-soft' : 'text-subtle' }} at-md" data-label="Took">{{ isset($auditTook[$loop->index]) ? \CipiGui\Support\DeployLog::format($auditTook[$loop->index]) : '—' }}</td>
                                             <td class="text-xs at-lg" data-label="Origin"><span class="badge badge-neutral">{{ $record['origin'] ?? '—' }}</span>@if(!empty($record['trigger']))<span class="text-subtle"> {{ $record['trigger'] }}</span>@endif</td>
-                                            @php
-                                                $operator = trim((string) ($record['operator'] ?? ''));
-                                                $claimedActor = trim((string) ($claimed['actor'] ?? ''));
-                                                $claimedSource = trim((string) ($claimed['source'] ?? ''));
-                                            @endphp
                                             <td class="text-xs at-xl" data-label="By">
                                                 @if($operator !== '')
                                                     <span class="text-strong">{{ $operator }}</span>

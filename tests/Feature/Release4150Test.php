@@ -314,11 +314,13 @@ class Release4150Test extends TestCase
         $this->get(route('cipi-gui.apps'))->assertOk()->assertSee("const MENUS = '.dropdown-menu, .filter-menu-panel, .server-switch-menu'", false);
 
         $css = file_get_contents(dirname(__DIR__, 2).'/resources/css/cipi-gui.css');
-        foreach (['69.99rem' => 'at-xl', '57.99rem' => 'at-lg', '45.99rem' => 'at-md', '33.99rem' => 'at-sm'] as $width => $class) {
-            $this->assertMatchesRegularExpression('/@container tbl \(max-width: '.preg_quote($width, '/').'\) \{\s*\.'.$class.' \{ display: none !important; \}/', $css);
+        // By width until the table is measured; under the narrowest width, by width alone.
+        foreach (['69.99rem' => 'at-xl', '57.99rem' => 'at-lg', '45.99rem' => 'at-md'] as $width => $class) {
+            $this->assertStringContainsString('@container tbl (max-width: '.$width.') { .table-scroll:not(.measured) .'.$class.' { display: none !important; }', $css);
         }
+        $this->assertMatchesRegularExpression('/@container tbl \(max-width: 33\.99rem\) \{\s*:is\(\.at-xl, \.at-lg, \.at-md, \.at-sm\) \{ display: none !important; \}/', $css);
         $this->assertStringContainsString('container: tbl / inline-size', $css);
-        // …and what a width cannot know — values longer than a column expected — is measured in the browser.
+        // …and what a width cannot know — how wide these columns are, with these values — is measured in the browser.
         $this->assertStringContainsString('.table-scroll:is(.drop-1, .drop-2, .drop-3, .drop-4) .at-xl { display: none !important; }', $css);
         $this->get(route('cipi-gui.apps'))->assertSee("const DROPS = ['drop-1', 'drop-2', 'drop-3', 'drop-4'];", false)
             ->assertSee('class="cipi-gui-sidebar hidden lg:flex"', false);

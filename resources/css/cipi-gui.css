@@ -1219,12 +1219,15 @@ input[type="checkbox"].switch:disabled { opacity: 0.5; cursor: not-allowed; }
 .badge-clip { max-width: 10rem; min-width: 0; }
 .badge-clip > .truncate { min-width: 0; }
 :is(.below-xl, .below-lg, .below-md, .below-sm) { display: none; }
-@container tbl (max-width: 69.99rem) { .at-xl { display: none !important; } .below-xl { display: revert; } }
-@container tbl (max-width: 57.99rem) { .at-lg { display: none !important; } .below-lg { display: revert; } }
-@container tbl (max-width: 45.99rem) { .at-md { display: none !important; } .below-md { display: revert; } }
+/* The three widths above the narrowest are what a table of ordinary values needs, and hold until the table has
+   been measured (partials/table-script sets .measured): then it is what fits that decides — .drop-1 … .drop-4,
+   below. Under the narrowest width nothing is measured: every set is gone, and a .table-stack is blocks. */
+@container tbl (max-width: 69.99rem) { .table-scroll:not(.measured) .at-xl { display: none !important; } .table-scroll:not(.measured) .below-xl { display: revert; } }
+@container tbl (max-width: 57.99rem) { .table-scroll:not(.measured) .at-lg { display: none !important; } .table-scroll:not(.measured) .below-lg { display: revert; } }
+@container tbl (max-width: 45.99rem) { .table-scroll:not(.measured) .at-md { display: none !important; } .table-scroll:not(.measured) .below-md { display: revert; } }
 @container tbl (max-width: 33.99rem) {
-    .at-sm { display: none !important; }
-    .below-sm { display: revert; }
+    :is(.at-xl, .at-lg, .at-md, .at-sm) { display: none !important; }
+    :is(.below-xl, .below-lg, .below-md, .below-sm) { display: revert; }
     table.table-fit :is(th, td) { padding-left: 0.625rem; padding-right: 0.625rem; }
     table.table-stack, table.table-stack > tbody { display: block; }
     table.table-stack > thead { display: none; }
@@ -1244,12 +1247,15 @@ input[type="checkbox"].switch:disabled { opacity: 0.5; cursor: not-allowed; }
        .no-stack is the one a phone can do without. */
     table.table-stack.stack-all > tbody > tr > td:is(.at-md, .at-lg, .at-xl):not(.no-stack) { display: block !important; }
     table.table-stack > tbody > tr > td.no-stack { display: none !important; }
+    /* …and what a cell said in place of one that had left is said by that cell again. */
+    table.table-stack.stack-all :is(.below-xl, .below-lg, .below-md, .below-sm) { display: none; }
 }
 /* A row's actions stay on one line in a table that fits itself: the columns give way, not the buttons. */
-/* The widths above are what a table of ordinary values needs. One with longer ones — a server called at length, a
-   branch named after a ticket — is measured (partials/table-script) and gives up its columns in the same order, one
-   set at a time, until it fits: .drop-1 is what happens under the first width, .drop-4 under the last. What is left
-   when nothing more can go scrolls in its card (.is-wide), as every table did, instead of leaving the page. */
+/* A measured table (partials/table-script) shows every column it has room for — a table of few, narrow columns
+   keeps them all where a wide one could not — and gives the others up in the order of the widths, one set at a
+   time, until it fits: .drop-1 is what happens under the first width, .drop-4 under the last. So a server called
+   at length, or a branch named after a ticket, costs a column instead of the page. What is left when nothing
+   more can go scrolls in its card (.is-wide), as every table did, instead of leaving the page. */
 .table-scroll:is(.drop-1, .drop-2, .drop-3, .drop-4) .at-xl { display: none !important; }
 .table-scroll:is(.drop-1, .drop-2, .drop-3, .drop-4) .below-xl { display: revert; }
 .table-scroll:is(.drop-2, .drop-3, .drop-4) .at-lg { display: none !important; }
