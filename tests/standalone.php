@@ -1117,6 +1117,28 @@ namespace {
         && \CipiGui\Support\Sync::movable([['app' => 'fast', 'kind' => 'rust'], ['app' => 'web', 'kind' => 'node'], ['app' => 'blog', 'kind' => 'custom'], ['app' => 'shop', 'kind' => 'laravel']]) === ['fast', 'blog', 'shop'],
         'a transfer moves a Laravel Rust app with the others; a plain Node app is still left out');
 
+    echo "--- 4.14.0: a server's and an app's sections in a grouped column\n";
+    $secNav = (string) file_get_contents($root.'/resources/views/partials/section-nav.blade.php');
+    $secDrawer = (string) file_get_contents($root.'/resources/views/partials/section-nav-drawer.blade.php');
+    $css = (string) file_get_contents($root.'/resources/css/cipi-gui.css');
+    $smV = (string) file_get_contents($root.'/resources/views/livewire/server-manage.blade.php');
+    $adV = (string) file_get_contents($root.'/resources/views/livewire/app-detail.blade.php');
+    $check(! str_contains($smV, 'class="tabs"') && ! str_contains($adV, 'class="tabs"'), 'no sideways row of tabs on the server and app pages');
+    $check(substr_count($smV, "@include('cipi-gui::partials.section-nav', \$sectionNav)") === 1 && substr_count($smV, "@include('cipi-gui::partials.section-nav-drawer', \$sectionNav)") === 1
+        && substr_count($adV, "@include('cipi-gui::partials.section-nav', \$sectionNav)") === 1 && substr_count($adV, "@include('cipi-gui::partials.section-nav-drawer', \$sectionNav)") === 1, 'both pages: the column and the drawer, from the sectionNav their component hands over');
+    $check(str_contains($secNav, "'section-nav-column' => ! \$drawer") && ! str_contains($secNav, 'lg:block') && str_contains($secNav, "wire:click=\"setTab('{{ \$tab }}')\"") && str_contains($secNav, 'reveal()'), 'the column is the stylesheet\'s to show, a section is a setTab, the current one scrolled into view');
+    $check(! str_contains($secDrawer, 'lg:hidden') && str_contains($secDrawer, '<x-cipi::drawer show="open">') && str_contains((string) file_get_contents($root.'/resources/views/partials/mobile-nav.blade.php'), '<x-cipi::drawer show="mobileNavOpen"'), 'where the column has no room a drawer, the same component as the main menu on phones');
+    $check(str_contains($css, '@media (min-width: 1024px) and (hover: hover), (min-width: 1280px) {') && str_contains($css, '.section-nav-column { display: none;') && str_contains($css, '.section-nav-column { display: block; }') && str_contains($css, '.section-nav-toggle { display: none; }'),
+        'the column from 1024px next to the rail, from 1280px next to the whole sidebar where nothing hovers; the drawer everywhere else');
+    $check(str_contains($css, '@media (min-width: 1024px) and (hover: hover) {') && str_contains($css, '.cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar { width: calc(4.125rem + 1px); }')
+        && str_contains($css, '.cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar:is(:hover, :has(:focus-visible)) .sidebar-inner { width: 18.625rem;')
+        && str_contains($css, '.cipi-gui-shell:has(.section-nav-column) .cipi-gui-sidebar:not(:hover, :has(:focus-visible)) :is(.brand-name, .brand-tag, .nav-link > .truncate, .sidebar-footer) { opacity: 0; }'),
+        'next to the column the sidebar is a rail of icons; pointed at or reached with the keyboard it opens over the column, names and all');
+    $navV = (string) file_get_contents($root.'/resources/views/livewire/nav.blade.php');
+    $check(str_contains($navV, '<nav class="flex-1 overflow-y-auto px-3 pb-4">') && ! preg_match('/\.cipi-gui-sidebar nav \{[^}]*\boverflow(-y)?:/', $css) && ! str_contains($css, 'data-tip') && ! str_contains($navV, 'data-tip'),
+        'the rail scrolls like the sidebar it is: nothing takes the list\'s scrolling away, and there is no tooltip that would need it to');
+    $check(str_contains((string) file_get_contents($root.'/src/Support/Sections.php'), "\$grouped['More'] = \$rest;"), 'a tab in no group is listed under More');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.0]'), 'version 4.14.0+ (changelog 4.14.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

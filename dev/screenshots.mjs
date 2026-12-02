@@ -27,7 +27,10 @@ const ONLY = process.argv.slice(2);
 const PORT = 9333;
 mkdirSync(OUT, { recursive: true });
 
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--window-size=1440,900', ...CHROME_FLAGS, 'about:blank'], { stdio: 'ignore' });
+// A headless Chrome on a machine with no mouse (a CI runner) answers that nothing hovers, and the panel then lays
+// itself out as on a tablet: the shots are a desktop's wherever they are taken, so Chrome is told it has a mouse.
+const MOUSE = '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4';
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--window-size=1440,900', MOUSE, ...CHROME_FLAGS, 'about:blank'], { stdio: 'ignore' });
 const bye = () => { try { chrome.kill(); } catch {} try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} };
 process.on('exit', bye);
 
@@ -74,14 +77,15 @@ async function set(prop, value) { await evaluate(`${wire()}.set(${JSON.stringify
 async function click(selector) { await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('no ' + ${JSON.stringify(selector)}); el.click(); return true; })()`); }
 async function jobDone() { await waitFor(`!!document.querySelector('.job-status-icon-success')`, 60000); await sleep(800); }
 
-async function shoot(name, { full = true, height } = {}) {
+async function shoot(name, { full = true, height, beyond = true } = {}) {
   if (ONLY.length && !ONLY.includes(name)) return;
   // An autofocused field may have scrolled the page: the fixed header and sidebar must sit at the top of the capture.
   // A toast of the action just done would sit over the page.
   await evaluate(`document.querySelectorAll('.toast').forEach((t) => (t.style.display = 'none')); window.scrollTo(0, 0)`); await sleep(150);
   let h = height ?? vp.height;
   if (full) h = Math.max(h, await evaluate('document.documentElement.scrollHeight'));
-  const r = await send('Page.captureScreenshot', { format: 'webp', quality: 88, captureBeyondViewport: true, clip: { x: 0, y: 0, width: vp.width, height: h, scale: 1 } });
+  // beyond: false is the window as it is — a capture beyond it lays the page out again, and on some Chromes what the pointer is over is forgotten for that frame.
+  const r = await send('Page.captureScreenshot', { format: 'webp', quality: 88, captureBeyondViewport: beyond, clip: { x: 0, y: 0, width: vp.width, height: h, scale: 1 } });
   writeFileSync(`${OUT}/${name}.webp`, Buffer.from(r.data, 'base64'));
   console.log('shot', name, `${vp.width}x${h} @${vp.scale}x`);
 }
@@ -145,6 +149,13 @@ try {
   // ── databases, server, connections, settings ──
   if (want('databases')) { await goto('/databases'); await ready(); await shoot('databases'); }
   if (want('server-overview', 'server-overview-light')) { await goto('/server/1'); await ready(); await shoot('server-overview'); await theme('light'); await shoot('server-overview-light'); await theme('dark'); }
+  // The rail next to the section column, pointed at: it opens over the column. The window only: see shoot().
+  if (want('server-sidebar-open')) {
+    await goto('/server/1'); await ready();
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 30, y: 300 }); await sleep(600);
+    await shoot('server-sidebar-open', { full: false, beyond: false });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 720, y: 450 }); await sleep(300);
+  }
   if (want('server-monitor')) { await goto('/server/1?tab=monitor'); await ready(); await shoot('server-monitor'); }
   if (want('server-api-access')) { await goto('/server/1?tab=ip'); await ready(); await shoot('server-api-access'); }
   if (want('server-firewall', 'server-firewall-light')) { await goto('/server/1?tab=firewall'); await ready(); await shoot('server-firewall'); await theme('light'); await shoot('server-firewall-light'); await theme('dark'); }
