@@ -13,7 +13,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 /**
  * 4.14.0: a server's and an app's sections in a grouped column (a drawer
- * below lg), not a row of tabs that scrolls sideways.
+ * where it has no room), not a row of tabs that scrolls sideways.
  */
 class SectionNavTest extends TestCase
 {

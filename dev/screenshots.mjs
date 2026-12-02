@@ -145,6 +145,13 @@ try {
   // ── databases, server, connections, settings ──
   if (want('databases')) { await goto('/databases'); await ready(); await shoot('databases'); }
   if (want('server-overview', 'server-overview-light')) { await goto('/server/1'); await ready(); await shoot('server-overview'); await theme('light'); await shoot('server-overview-light'); await theme('dark'); }
+  // The rail next to the section column, pointed at: it opens over the column.
+  if (want('server-sidebar-open')) {
+    await goto('/server/1'); await ready();
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 30, y: 300 }); await sleep(600);
+    await shoot('server-sidebar-open', { full: false });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 720, y: 450 }); await sleep(300);
+  }
   if (want('server-monitor')) { await goto('/server/1?tab=monitor'); await ready(); await shoot('server-monitor'); }
   if (want('server-api-access')) { await goto('/server/1?tab=ip'); await ready(); await shoot('server-api-access'); }
   if (want('server-firewall', 'server-firewall-light')) { await goto('/server/1?tab=firewall'); await ready(); await shoot('server-firewall'); await theme('light'); await shoot('server-firewall-light'); await theme('dark'); }
