@@ -44,6 +44,9 @@
                     <span class="badge {{ $this->envBadgeClass($app['env']) }}" title="Environment" data-app-env="{{ $app['env'] }}">{{ $app['env'] }}</span>
                     <span class="badge {{ $isLaravel ? 'badge-accent' : ($isNode ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>
                     <span class="badge">{{ $this->appRuntimeLabel($app) }}</span>
+                    @if($app['preview_of'] ?? null)
+                        <a href="{{ route('cipi-gui.apps.show', ['name' => $app['preview_of']] + ($server ? ['server' => $server->id] : [])) }}" class="badge badge-blue" title="This app is the preview of a branch: it is removed when the branch is deleted from the repository" data-preview-of="{{ $app['preview_of'] }}"><x-cipi::icon name="branch" class="h-3 w-3" /> Preview of {{ $app['preview_of'] }}</a>
+                    @endif
                     @if($app['force_https'] ?? false)<span class="badge"><x-cipi::icon name="lock" class="h-3 w-3" /> HTTPS</span>@endif
                     <a href="{{ $this->siteUrl() }}" target="_blank" rel="noopener" class="text-sm text-soft inline-flex items-center gap-1 ml-1">{{ $app['domain'] }} <x-cipi::icon name="external" class="h-3.5 w-3.5" /></a>
                     @if($server)
@@ -243,6 +246,14 @@
                             <div>
                                 <label for="edit-repo">Repository</label>
                                 <input id="edit-repo" type="text" wire:model="editRepository" class="font-mono" placeholder="git@github.com:org/repo.git">
+                                @error('editRepository') <p class="field-error">{{ $message }}</p> @enderror
+                                <label class="check text-sm mt-2" data-public-repo>
+                                    <input type="checkbox" wire:model.live="editPublic">
+                                    A public repository that is not yours
+                                </label>
+                                @if($editPublic)
+                                    <p class="field-hint" data-public-repo-note>Cipi reads it over <code>https</code>, with no deploy key. Nobody but its owner can add a webhook to it, so a push cannot deploy this app: deploy it from here, or from the server, when you want the latest commit.</p>
+                                @endif
                             </div>
                             <div>
                                 <label for="edit-branch">Branch</label>
@@ -1306,7 +1317,16 @@
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <div class="card">
                     <div class="card-header"><h2 class="card-title">Deploy</h2></div>
-                    <p class="text-sm text-muted mb-4">Zero-downtime release from <code>{{ $app['branch'] ?: 'main' }}</code>. Pushes deploy automatically through the webhook.</p>
+                    <p class="text-sm text-muted mb-4" data-deploy-intro="{{ $app['public_repository'] ? 'public' : ($app['webhook_auto'] ? 'auto' : 'manual') }}">
+                        Zero-downtime release from <code>{{ $app['branch'] ?: 'main' }}</code>.
+                        @if($app['public_repository'])
+                            A public repository that is not yours has no webhook: this app deploys when you ask.
+                        @elseif($app['webhook_auto'])
+                            Pushes deploy automatically through the webhook.
+                        @else
+                            Automatic deploys are off: a push is ignored, and the app deploys when you ask.
+                        @endif
+                    </p>
                     @if($can['deploy'] ?? false)
                         @php $deployBusy = $this->deployActive(); @endphp
                         <div class="space-y-2">
@@ -1339,13 +1359,72 @@
                         </div>
                     @endif
                     @if($app['repository'] !== '' && ($can['edit'] ?? false))
-                        <div class="mt-5 pt-4 border-t">
-                            <p class="font-medium text-strong mb-1">Git webhook</p>
-                            <p class="text-xs text-muted mb-3">Recreate the GitHub/GitLab hook, or rotate <code>CIPI_WEBHOOK_TOKEN</code>.</p>
-                            <div class="btn-group">
-                                <button type="button" wire:click="recreateWebhook(false)" data-confirm="Recreate the provider webhook?" class="btn btn-secondary btn-sm">Recreate</button>
-                                <button type="button" wire:click="recreateWebhook(true)" data-confirm="Rotate the webhook secret? The old one stops working immediately." class="btn btn-ghost btn-sm">Rotate secret</button>
-                            </div>
+                        {{-- Where a push goes, who answers it, whether it deploys, and its secret — for every type of app. --}}
+                        <div class="mt-5 pt-4 border-t" data-webhook="{{ $webhook['mode'] ?? ($webhookUnavailable ? 'unavailable' : 'loading') }}">
+                            <p class="font-medium text-strong mb-1 flex items-center gap-1.5"><x-cipi::icon name="link" class="h-4 w-4 text-muted" /> Git webhook</p>
+                            @if(! $webhookLoaded)
+                                <div class="skeleton h-20 w-full"></div>
+                            @elseif($webhookUnavailable)
+                                {{-- A server that cannot say: what the panel could always do. --}}
+                                <p class="text-xs text-muted mb-3">Recreate the hook on the Git provider, or rotate its secret.</p>
+                                <div class="btn-group">
+                                    <button type="button" wire:click="recreateWebhook(false)" data-confirm="Recreate the provider webhook?" class="btn btn-secondary btn-sm">Recreate</button>
+                                    <button type="button" wire:click="recreateWebhook(true)" data-confirm="Rotate the webhook secret? The old one stops working immediately." class="btn btn-ghost btn-sm">Rotate secret</button>
+                                </div>
+                                <p class="text-xs text-muted mt-3" data-webhook-unavailable>{{ $webhookUnavailable }}</p>
+                            @elseif(! ($webhook['available'] ?? false))
+                                <p class="text-xs text-muted" data-webhook-none>
+                                    @if($webhook['public'] ?? false)
+                                        This app deploys a public repository that is not yours. Only its owner can add a webhook to it, so pushes cannot deploy the app: use <strong>Deploy now</strong> when you want the latest commit.
+                                    @else
+                                        {{ $webhook['reason'] ?? 'This app has no webhook.' }}
+                                    @endif
+                                </p>
+                            @else
+                                @php $hookMode = $this->webhookMode(); @endphp
+                                @if($hookMode)
+                                    <p class="text-xs text-muted mb-3"><strong class="text-soft">{{ $hookMode['title'] }}.</strong> {{ $hookMode['text'] }}</p>
+                                @endif
+                                <label class="check text-sm" data-webhook-auto>
+                                    <input type="checkbox" @checked($webhook['auto'] ?? true) wire:click="setWebhookAuto({{ ($webhook['auto'] ?? true) ? 'false' : 'true' }})" wire:loading.attr="disabled" wire:target="setWebhookAuto">
+                                    Deploy automatically on push
+                                </label>
+                                <p class="field-hint">@if($webhook['auto'] ?? true)A push to <code>{{ $webhook['branch'] ?? ($app['branch'] ?: 'main') }}</code> deploys.@else A push is ignored. Deploys you start here or on the server still run.@endif</p>
+                                @if(! ($webhook['ready'] ?? true) && ($webhook['needs'] ?? '') !== '')
+                                    <x-cipi::alert type="warn" class="mt-3" data-webhook-needs><span class="text-xs">Pushes cannot deploy yet: {{ $webhook['needs'] }}</span></x-cipi::alert>
+                                @endif
+                                <div class="mt-3 space-y-2 text-xs">
+                                    <div>
+                                        <p class="text-muted mb-1">Payload URL</p>
+                                        <x-cipi::copyable :value="(string) ($webhook['url'] ?? '')" label="Copy the webhook URL" class="font-mono break-all" />
+                                    </div>
+                                    <div>
+                                        <p class="text-muted mb-1">Secret</p>
+                                        @if($webhookSecret)
+                                            <x-cipi::copyable :value="$webhookSecret" label="Copy the webhook secret" class="font-mono break-all" />
+                                            <button type="button" wire:click="toggleWebhookSecret" class="text-link ml-1">Hide</button>
+                                        @else
+                                            <span class="font-mono text-muted">••••••••••••</span>
+                                            <button type="button" wire:click="toggleWebhookSecret" class="text-link ml-1" wire:loading.attr="disabled" wire:target="toggleWebhookSecret">Show</button>
+                                        @endif
+                                    </div>
+                                    <p class="text-muted" data-webhook-registered="{{ ($webhook['registered'] ?? false) ? 'yes' : 'no' }}">
+                                        @if($webhook['registered'] ?? false)
+                                            Registered on {{ ucfirst((string) ($webhook['provider'] ?? 'the Git provider')) }} by Cipi.
+                                            @unless($webhook['in_sync'] ?? true) The provider still has another URL: recreate the hook to move it.@endunless
+                                        @else
+                                            Not registered by Cipi: add it to the repository's webhooks with this URL and secret, for push events, as JSON.
+                                        @endif
+                                    </p>
+                                </div>
+                                @if($webhookNotice)
+                                    <x-cipi::alert type="warn" class="mt-3" data-webhook-notice><span class="text-xs">{{ $webhookNotice }}</span></x-cipi::alert>
+                                @endif
+                                <div class="btn-group mt-3">
+                                    <button type="button" wire:click="rotateWebhookSecret" data-confirm="Make a new webhook secret? The old one stops working immediately." data-confirm-label="New secret" class="btn btn-secondary btn-sm"><x-cipi::icon name="key" /> New secret</button>
+                                    <button type="button" wire:click="recreateWebhook(false)" data-confirm="Recreate the webhook on the Git provider?" class="btn btn-ghost btn-sm">Recreate on the provider</button>
+                                </div>
+                            @endif
                         </div>
                     @endif
                 </div>
@@ -1447,8 +1526,8 @@
                     @endif
                 </div>
 
-                @if($isLaravel || $isNode)
-                    <div class="card lg:col-span-3" data-deploy-pipeline="{{ $isNode ? 'node' : 'laravel' }}">
+                @if($appType !== 'custom')
+                    <div class="card lg:col-span-3" data-deploy-pipeline="{{ $appType }}">
                         <div class="card-header">
                             <div>
                                 <h2 class="card-title">Deploy pipeline</h2>
@@ -1466,8 +1545,15 @@
                                     ? ((int) $s % 60 === 0 ? ((int) $s / 60).' min' : intdiv((int) $s, 60).' min '.((int) $s % 60).' s')
                                     : '';
                             @endphp
-                            @if($isNode)
-                            <form wire:submit="saveDeployConfig" class="space-y-4" data-deploy-pipeline-form="node">
+                            @if($appType !== 'laravel')
+                            {{-- No artisan hooks outside Laravel: the releases kept, the two clocks, the snapshot — and
+                                 what each recipe adds: migrations (Symfony's Doctrine, Laravel Rust), the asset build
+                                 (WordPress, Symfony). A Node and a Laravel Rust app build with the command on the Node tab. --}}
+                            @php
+                                $dcHasMigrate = in_array($appType, ['symfony', 'laravel-rust'], true);
+                                $dcHasBuild = in_array($appType, ['wordpress', 'symfony'], true);
+                            @endphp
+                            <form wire:submit="saveDeployConfig" class="space-y-4" data-deploy-pipeline-form="{{ $appType }}">
                                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <div>
                                         <label for="dc-keep">Releases to keep</label>
@@ -1489,11 +1575,28 @@
                                         </div>
                                     @endif
                                 </div>
-                                <label class="check-card" style="max-width:22rem;">
-                                    <input type="checkbox" wire:model="dcPredeploySnapshot">
-                                    <span><span class="check-card-title font-mono text-xs">DB snapshot</span><span class="check-card-text">Dump the app's database before each deploy</span></span>
-                                </label>
-                                <p class="field-hint">The build command, the start command and the output folder of a Node app are on its <strong>Node</strong> tab.</p>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                                    @if($dcHasMigrate)
+                                        <label class="check-card" data-dc-migrate>
+                                            <input type="checkbox" wire:model="dcMigrate">
+                                            <span><span class="check-card-title font-mono text-xs">migrate</span><span class="check-card-text">{{ $appType === 'symfony' ? 'Run Doctrine migrations' : 'Run migrations' }}</span></span>
+                                        </label>
+                                    @endif
+                                    <label class="check-card">
+                                        <input type="checkbox" wire:model="dcPredeploySnapshot">
+                                        <span><span class="check-card-title font-mono text-xs">DB snapshot</span><span class="check-card-text">Dump the app's database before each deploy</span></span>
+                                    </label>
+                                </div>
+                                @if($dcHasBuild)
+                                    <div data-dc-node-build>
+                                        <label for="dc-node">Asset build</label>
+                                        <input id="dc-node" type="text" wire:model="dcNodeBuild" placeholder="npm ci && npm run build — empty to skip" class="font-mono" maxlength="{{ \CipiGui\Support\BuildCommand::MAX_LENGTH }}">
+                                        @error('dcNodeBuild') <p class="field-error">{{ $message }}</p> @enderror
+                                        <p class="field-hint">{{ $appType === 'wordpress' ? 'The build of the theme or the plugins, run in every release.' : 'Encore or Vite, run in every release.' }}</p>
+                                    </div>
+                                @else
+                                    <p class="field-hint">The build command{{ $appType === 'laravel-rust' ? '' : ', the start command and the output folder' }} of {{ $appType === 'laravel-rust' ? 'a Laravel Rust' : 'a Node' }} app {{ $appType === 'laravel-rust' ? 'is' : 'are' }} on its <strong>Node</strong> tab.</p>
+                                @endif
                                 <div class="flex justify-end"><button type="submit" class="btn btn-primary">Save pipeline</button></div>
                             </form>
                             @else
@@ -1564,6 +1667,130 @@
                         @endif
                     </div>
                 @endif
+            </div>
+
+        {{-- ═══ Previews of a branch ═══ --}}
+        @elseif($activeTab === 'previews')
+            @php $canPreviews = $this->canManagePreviews(); @endphp
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4" data-previews="{{ $previewsUnavailable ? 'unavailable' : ($previewsDomain ? 'ready' : 'no-domain') }}">
+                <div class="card card-flush lg:col-span-2">
+                    <div class="card-header p-5 mb-0">
+                        <div>
+                            <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="branch" /> Previews</h2>
+                            <p class="card-subtitle">A branch of this app's repository on a URL of its own, with its own database and HTTPS. It deploys at every push to the branch and is removed when the branch is deleted from the repository.</p>
+                        </div>
+                        <button type="button" wire:click="loadPreviews" class="btn btn-ghost btn-icon btn-sm" aria-label="Reload previews"><x-cipi::icon name="refresh" wire:loading.class="animate-spin" wire:target="loadPreviews" /></button>
+                    </div>
+                    @if(! $previewsLoaded)
+                        <div class="p-5"><div class="skeleton h-20 w-full"></div></div>
+                    @elseif($previewsUnavailable)
+                        <div class="p-5"><x-cipi::alert type="warn" data-previews-unavailable>{{ $previewsUnavailable }}</x-cipi::alert></div>
+                    @elseif($previews === [])
+                        <div class="p-5">
+                            <x-cipi::empty icon="branch" title="No previews">
+                                @if($previewsDomain)
+                                    Create one from a branch: it gets an address like <code>{{ $app['app'] }}-&lt;branch&gt;-&lt;random&gt;.{{ $previewsDomain }}</code>.
+                                @else
+                                    Previews live under the server's own domain, and this server has none yet.
+                                @endif
+                            </x-cipi::empty>
+                        </div>
+                    @else
+                        <div class="table-scroll">
+                            <table class="table-compact table-stack stack-all" data-previews-table>
+                                <thead>
+                                    <tr>
+                                        <th>Branch</th>
+                                        <th>Address</th>
+                                        <th class="at-lg">Database</th>
+                                        <th class="at-md">Deploys</th>
+                                        <th class="text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($previews as $preview)
+                                        <tr wire:key="preview-{{ $preview['name'] }}" data-preview="{{ $preview['name'] }}">
+                                            <td>
+                                                <span class="font-mono text-sm">{{ $preview['branch'] ?? '' }}</span>
+                                                <a href="{{ route('cipi-gui.apps.show', ['name' => $preview['name']] + ($server ? ['server' => $server->id] : [])) }}" class="block text-xs text-link" title="A preview is an app: open its page">{{ $preview['name'] }}</a>
+                                            </td>
+                                            <td data-label="Address">
+                                                @if(($preview['url'] ?? '') !== '')
+                                                    <a href="{{ $preview['url'] }}" target="_blank" rel="noopener" class="text-sm text-soft inline-flex items-center gap-1 break-all">{{ $preview['domain'] ?? $preview['url'] }} <x-cipi::icon name="external" class="h-3.5 w-3.5" /></a>
+                                                @else
+                                                    <span class="text-sm text-soft break-all">{{ $preview['domain'] ?? '' }}</span>
+                                                @endif
+                                            </td>
+                                            <td class="at-lg" data-label="Database"><span class="font-mono text-xs">{{ ($preview['database'] ?? null) ?: '—' }}</span></td>
+                                            <td class="at-md" data-label="Deploys">
+                                                @if(! ($preview['webhook'] ?? false))
+                                                    <span class="badge badge-neutral" title="Cipi could not register a webhook for it: deploy it from its page">By hand</span>
+                                                @elseif($preview['auto'] ?? true)
+                                                    <span class="badge badge-green">On push</span>
+                                                @else
+                                                    <span class="badge badge-neutral" title="Automatic deploys are off for this preview">Off</span>
+                                                @endif
+                                                @if($preview['keep'] ?? false)<span class="badge badge-amber" title="Not removed when its branch is deleted">Kept</span>@endif
+                                            </td>
+                                            <td class="text-right whitespace-nowrap cell-actions">
+                                                @if($canPreviews)
+                                                    <button type="button" wire:click="togglePreviewKeep(@js($preview['name']))" class="btn btn-ghost btn-sm" title="{{ ($preview['keep'] ?? false) ? 'Remove it when its branch is deleted' : 'Keep it when its branch is deleted' }}">{{ ($preview['keep'] ?? false) ? 'Do not keep' : 'Keep' }}</button>
+                                                    <button type="button" wire:click="deletePreview(@js($preview['name']))" data-confirm="Delete the preview of {{ $preview['branch'] ?? '' }}? Its address, certificate, database and files are removed." data-confirm-label="Delete preview" class="btn btn-ghost btn-icon btn-sm" title="Delete this preview" aria-label="Delete the preview of {{ $preview['branch'] ?? '' }}"><x-cipi::icon name="trash" class="h-3.5 w-3.5" /></button>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h2 class="card-title">New preview</h2></div>
+                    @if($previewsUnavailable)
+                        <p class="text-sm text-muted">Not available on this server yet.</p>
+                    @elseif($previewsLoaded && ! $previewsDomain)
+                        <p class="text-sm text-muted" data-previews-no-domain>
+                            Previews need the server's own domain: a wildcard record that points at the server, such as <code>*.example.com</code>.
+                            @if($canManageServer && $server)
+                                Set it from <a href="{{ route('cipi-gui.server-manage', ['serverId' => $server->id, 'tab' => 'domain']) }}" class="text-link">Server → Domain</a>.
+                            @else
+                                Whoever manages this server sets it from its Domain section.
+                            @endif
+                        </p>
+                    @elseif(! $canPreviews)
+                        <p class="text-sm text-muted">A preview is a new app on the server: creating one needs the Manage level on this server.</p>
+                    @else
+                        <form wire:submit="createPreview" class="space-y-4" data-preview-form>
+                            <div>
+                                <label for="preview-branch">Branch</label>
+                                <input id="preview-branch" type="text" wire:model="previewBranch" class="font-mono" placeholder="feature/new-cart" autocomplete="off" autocapitalize="none" spellcheck="false">
+                                @error('previewBranch') <p class="field-error">{{ $message }}</p> @enderror
+                                <p class="field-hint">Any branch but <code>{{ $app['branch'] ?: 'main' }}</code>, which this app deploys.</p>
+                            </div>
+                            <div>
+                                <label for="preview-db">Database</label>
+                                <select id="preview-db" wire:model="previewDb">
+                                    @foreach($this->previewDbModes() as $mode => $label)
+                                        <option value="{{ $mode }}">{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                @error('previewDb') <p class="field-error">{{ $message }}</p> @enderror
+                                <p class="field-hint">Its own database either way — never this app's. A copy takes as long as the database is large.</p>
+                            </div>
+                            <label class="check text-sm">
+                                <input type="checkbox" wire:model="previewKeep">
+                                Keep it when the branch is deleted
+                            </label>
+                            @if($previewRefused)
+                                <x-cipi::alert type="danger" title="Refused — nothing was created" data-preview-refused><span class="text-sm">{{ $previewRefused }}</span></x-cipi::alert>
+                            @endif
+                            <button type="submit" class="btn btn-primary w-full" wire:loading.attr="disabled" wire:target="createPreview"><x-cipi::icon name="plus" /> Create preview</button>
+                        </form>
+                        <p class="text-xs text-muted mt-4">It is made like this app — same type, PHP, build and <code>.env</code>, without what is this app's own: its key, its database, its domain. Its environment is <code>preview</code>, so a <code>cipi-preview.yml</code> in the repository is read before <code>cipi.yml</code>.</p>
+                    @endif
+                </div>
             </div>
 
         {{-- ═══ cipi.yml ═══ --}}
@@ -1747,7 +1974,15 @@
                 <div class="card-header">
                     <div>
                         <h2 class="card-title">Environment</h2>
-                        <p class="card-subtitle"><code>shared/.env</code> — changes apply on the next deploy or <code>config:cache</code>.</p>
+                        <p class="card-subtitle" data-env-type="{{ $appType }}"><code>shared/.env</code> —
+                            @switch($appType)
+                                @case('wordpress') read by <code>wp-config.php</code> at every request: a change applies at once. @break
+                                @case('symfony') changes apply on the next deploy or <code>cache:clear</code>. @break
+                                @case('node') read when the app is built and when its process starts: deploy, or restart it, to apply a change. @break
+                                @case('laravel-rust') read when the app starts: deploy, or restart it, to apply a change. @break
+                                @default changes apply on the next deploy or <code>config:cache</code>.
+                            @endswitch
+                        </p>
                     </div>
                     @if($envLoaded)
                         <div class="flex flex-wrap items-center gap-2">
@@ -1939,21 +2174,34 @@
                 <div class="card-header">
                     <div>
                         <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="code" /> Commands</h2>
-                        <p class="card-subtitle">Whitelisted, non-interactive commands in <code>/home/{{ $app['app'] }}</code> — composer, npm, git, file tools.</p>
+                        <p class="card-subtitle" data-run-type="{{ $appType }}">Whitelisted, non-interactive commands, run as the app's user in
+                            @if($appType === 'custom') the app's folder (<code>/home/{{ $app['app'] }}/htdocs</code>) @else the release being served (<code>/home/{{ $app['app'] }}/current</code>) @endif —
+                            @switch($appType)
+                                @case('wordpress') WP-CLI (<code>wp</code>), composer, file tools. @break
+                                @case('symfony') the console (<code>php bin/console</code>), composer, npm, file tools. @break
+                                @case('node') npm, node, file tools. @break
+                                @case('laravel-rust') npm for the frontend, file tools. @break
+                                @case('custom') composer, git, php, file tools. @break
+                                @default composer, npm, file tools.
+                            @endswitch
+                        </p>
                     </div>
                 </div>
                 @if($runUnsupported)
                     <p class="text-muted">Needs an up-to-date Cipi on the server (<code>sudo cipi self-update &amp;&amp; sudo cipi api update</code>) and the <code>apps-run</code> ability.</p>
                 @else
-                    @include('cipi-gui::partials.preset-list', ['kind' => 'run', 'presets' => $runPresets, 'use' => 'useRunPreset', 'canEdit' => $canEditPresets, 'editing' => $presetEditing === 'run', 'custom' => $presetsCustom['run']])
+                    @include('cipi-gui::partials.preset-list', ['kind' => $runKind, 'presets' => $runPresets, 'use' => 'useRunPreset', 'canEdit' => $canEditPresets, 'editing' => $presetEditing === $runKind, 'custom' => $presetsCustom[$runKind]])
                     <form wire:submit="runAppCommand">
                         <div class="input-group">
                             <span class="input-addon">$</span>
-                            <input type="text" wire:model="runCommand" class="font-mono flex-1" placeholder="composer install --no-dev --no-interaction" autocomplete="off" aria-label="Command">
+                            <input type="text" wire:model="runCommand" class="font-mono flex-1" placeholder="{{ $runPresets[0] ?? 'ls -al' }}" autocomplete="off" aria-label="Command">
                             <button type="submit" class="btn btn-primary"><x-cipi::icon name="play" /> Run</button>
                         </div>
                         @error('runCommand') <p class="field-error">{{ $message }}</p> @enderror
                     </form>
+                    @if($appType === 'wordpress')
+                        <p class="field-hint" data-run-wpcli><code>wp</code> is WP-CLI: where it is not on the server yet, install it from <a href="{{ route('cipi-gui.server-manage', ($server ? ['serverId' => $server->id] : []) + ['tab' => 'packages']) }}" class="text-link">Server → Packages</a>. Its interactive commands — <code>wp shell</code>, <code>wp db cli</code>, anything that opens an editor — are refused.</p>
+                    @endif
                     @if($runLoaded && $runAllowedCommands)
                         <details class="mt-4 text-sm">
                             <summary class="cursor-pointer text-muted">Allowed programs ({{ count($runAllowedCommands) }})</summary>
@@ -2049,6 +2297,7 @@
                 'app' => $appName,
                 'serverId' => $serverId,
                 'isCustomApp' => (bool) ($app['custom'] ?? false),
+                'appType' => $appType,
             ], key('logs-'.$appName))
         @endif
 

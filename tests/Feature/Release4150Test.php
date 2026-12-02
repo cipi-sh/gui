@@ -86,7 +86,7 @@ class Release4150Test extends TestCase
     #[Test]
     public function the_version_is_4_15_0(): void
     {
-        $this->assertSame('4.15.0', Theme::VERSION);
+        $this->assertTrue(version_compare(Theme::VERSION, '4.15.0', '>='));
     }
 
     #[Test]

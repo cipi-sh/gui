@@ -355,6 +355,18 @@ class CipiApiClient
         return $this->get('/run-commands')['data'] ?? [];
     }
 
+    /**
+     * The whitelist with what is worth running in this app, by its type (API 1.53+).
+     *
+     * @return array{app?: string, type?: string, commands?: list<string>, suggested?: list<string>}
+     */
+    public function appRunCommands(string $name): array
+    {
+        $data = $this->get("/apps/{$name}/run-commands")['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
     public function runAppCommand(string $name, string $command): array
     {
         return $this->post("/apps/{$name}/run", ['command' => $command]);
@@ -814,6 +826,125 @@ class CipiApiClient
         $data = $this->post('/nginx/wildcards/sync')['data'] ?? [];
 
         return is_array($data) ? $data : [];
+    }
+
+    // ── The server's own domain, webhooks Cipi answers, previews of a branch (API 1.53+ / Cipi ≥ 5.24.0) ──
+
+    /**
+     * The wildcard record of the server (`cipi server domain status --json`).
+     *
+     * @return array{configured?: bool, domain?: ?string, wildcard?: ?string, webhooks?: ?array{host: string, url: string, certificate: bool, https: bool, apps: list<string>}, api_suggestion?: ?string, api_domain?: ?string, preview_pattern?: ?string, previews?: list<array{name: string, app: string, branch: string, domain: string}>}
+     */
+    public function serverDomain(): array
+    {
+        $data = $this->get('/server/domain')['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** Async job (`server-domain-set`): the DNS check, the webhook vhost, its certificate, every app's endpoint. */
+    public function setServerDomain(string $domain, bool $ssl = true, bool $skipDnsCheck = false): array
+    {
+        $payload = ['domain' => $domain];
+        if (! $ssl) {
+            $payload['ssl'] = false;
+        }
+        if ($skipDnsCheck) {
+            $payload['skip_dns_check'] = true;
+        }
+
+        return $this->put('/server/domain', $payload);
+    }
+
+    /** Async job (`server-domain-remove`). */
+    public function removeServerDomain(): array
+    {
+        return $this->delete('/server/domain');
+    }
+
+    /** Every app's webhook endpoint written again; answers the domain. */
+    public function syncServerDomain(): array
+    {
+        $data = $this->post('/server/domain/sync')['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * The Git webhook of an app, of any type: where a push goes, who answers
+     * it, its secret, whether it deploys by itself, what the provider has.
+     *
+     * @return array<string, mixed>
+     */
+    public function showWebhook(string $app): array
+    {
+        $data = $this->get("/apps/{$app}/webhook")['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** A push deploys by itself, or is ignored. Answers the webhook after the change. */
+    public function setWebhookAuto(string $app, bool $auto): array
+    {
+        $data = $this->put("/apps/{$app}/webhook/auto", ['auto' => $auto])['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * A new secret, registered on the Git provider when the server can.
+     *
+     * @return array{data: array<string, mixed>, registered: bool, message: string}
+     */
+    public function rotateWebhook(string $app): array
+    {
+        $response = $this->post("/apps/{$app}/webhook/rotate");
+
+        return [
+            'data' => is_array($response['data'] ?? null) ? $response['data'] : [],
+            'registered' => (bool) ($response['registered'] ?? false),
+            'message' => (string) ($response['message'] ?? ''),
+        ];
+    }
+
+    /**
+     * Previews of a branch: of the server, or of one app.
+     *
+     * @return array{server_domain?: ?string, previews?: list<array<string, mixed>>}
+     */
+    public function listPreviews(?string $app = null): array
+    {
+        $data = $this->get($app === null ? '/previews' : "/apps/{$app}/previews")['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** Async job (`preview-create`): it ends with the first deploy. */
+    public function createPreview(string $app, string $branch, ?string $db = null, bool $keep = false): array
+    {
+        $payload = ['branch' => $branch];
+        if ($db !== null && $db !== '') {
+            $payload['db'] = $db;
+        }
+        if ($keep) {
+            $payload['keep'] = true;
+        }
+
+        return $this->post("/apps/{$app}/previews", $payload);
+    }
+
+    /** Kept, or removed, when its branch is deleted. Answers the preview. */
+    public function keepPreview(string $preview, bool $keep): array
+    {
+        $data = $this->put("/previews/{$preview}/keep", ['keep' => $keep])['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** Async job (`preview-delete`): host, certificate, database, files. */
+    public function deletePreview(string $preview): array
+    {
+        return $this->delete("/previews/{$preview}");
     }
 
     // ── Meilisearch / Laravel Scout (API 1.31+ / Cipi ≥ 5.2.2) ────────

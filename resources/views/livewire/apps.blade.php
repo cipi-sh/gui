@@ -121,7 +121,7 @@
                         </div>
                         <div class="flex flex-wrap gap-1 mt-3">
                             <span class="badge {{ $this->envBadgeClass($app['env']) }}" title="Environment" data-app-env="{{ $app['env'] }}">{{ $app['env'] }}</span>
-                            <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>
+                            <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>@if($app['preview_of'] ?? null)<span class="badge badge-blue" title="The preview of a branch of {{ $app['preview_of'] }}: removed when the branch is deleted" data-app-preview-of="{{ $app['preview_of'] }}"><x-cipi::icon name="branch" class="h-3 w-3" /> Preview</span>@endif
                             <span class="badge">{{ $this->appRuntimeLabel($app) }}</span>
                             @if($kind === 'laravel')<span class="badge">{{ $this->engineLabel($app['engine']) }}</span>@endif
                         </div>
@@ -184,7 +184,7 @@
                                         </td>
                                     @endif
                                     <td class="at-md">
-                                        <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>
+                                        <span class="badge {{ $kind === 'laravel' ? 'badge-accent' : ($kind === 'node' ? 'badge-blue' : 'badge-neutral') }}">{{ $this->appKindLabel($app) }}</span>@if($app['preview_of'] ?? null)<span class="badge badge-blue" title="The preview of a branch of {{ $app['preview_of'] }}: removed when the branch is deleted" data-app-preview-of="{{ $app['preview_of'] }}"><x-cipi::icon name="branch" class="h-3 w-3" /> Preview</span>@endif
                                     </td>
                                     <td class="text-soft whitespace-nowrap at-lg">
                                         @if($kind === 'node')
@@ -341,9 +341,16 @@
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div class="sm:col-span-2">
-                            <label for="app-repo">Repository <span class="text-subtle font-normal">{{ $appKind === 'custom' ? '(optional — empty for SFTP only)' : '(Git SSH URL)' }}</span></label>
+                            <label for="app-repo">Repository <span class="text-subtle font-normal">{{ $publicRepo ? '(its https address)' : ($appKind === 'custom' ? '(optional — empty for SFTP only)' : '(Git SSH URL)') }}</span></label>
                             <input id="app-repo" type="text" wire:model="repository" placeholder="git@github.com:org/repo.git" autocomplete="off">
                             @error('repository') <p class="field-error">{{ $message }}</p> @enderror
+                            <label class="check text-sm mt-2" data-create-public-repo>
+                                <input type="checkbox" wire:model.live="publicRepo">
+                                A public repository that is not mine
+                            </label>
+                            @if($publicRepo)
+                                <p class="field-hint" data-create-public-repo-note>Its <code>https://</code> address is enough: Cipi reads it without a deploy key. Only its owner can add a webhook to it, so pushes cannot deploy this app — you deploy it from the panel or the server when you want the latest commit.</p>
+                            @endif
                             @if(in_array($appKind, ['wordpress', 'symfony', 'rust'], true))
                                 <p class="field-hint" data-create-repo-required>Required: every deploy is a release of this repository. A site uploaded over SFTP, with no repository, is a <strong>Custom PHP</strong> app.</p>
                             @endif

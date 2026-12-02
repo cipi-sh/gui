@@ -1,0 +1,325 @@
+<?php
+
+namespace CipiGui\Tests\Feature;
+
+use CipiGui\Livewire\AppDetail;
+use CipiGui\Livewire\LogViewer;
+use CipiGui\Livewire\ServerManage;
+use CipiGui\Models\CipiServer;
+use CipiGui\Support\Presets;
+use CipiGui\Support\Theme;
+use CipiGui\Tests\TestCase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\Test;
+
+/**
+ * 4.16.0: each type of app has its commands, its log, its .env and its
+ * deploy options; the server has a domain of its own, under which Cipi
+ * answers every app's Git webhook and makes the previews of a branch.
+ */
+class Release4160Test extends TestCase
+{
+    private CipiServer $server;
+
+    /** The server's domain, as GET /api/server/domain answers it; '' for a server without one. */
+    private string $domain = 'example.com';
+
+    /** @var array<string, array<string, mixed>> GET /api/apps/{name} */
+    private array $apps = [
+        'shop' => ['app' => 'shop', 'domain' => 'shop.example.com', 'php' => '8.5', 'engine' => 'mariadb', 'node' => false, 'aliases' => [],
+            'repository' => 'git@github.com:acme/shop.git', 'branch' => 'main', 'webhook_auto' => true, 'public_repository' => false, 'preview_of' => null],
+        'blog' => ['app' => 'blog', 'domain' => 'blog.example.com', 'php' => '8.5', 'engine' => 'mariadb', 'node' => false, 'custom' => true, 'framework' => 'wordpress', 'aliases' => [],
+            'repository' => 'git@github.com:acme/blog.git', 'branch' => 'main'],
+        'api' => ['app' => 'api', 'domain' => 'api.example.com', 'php' => '8.5', 'engine' => 'pgsql', 'node' => false, 'custom' => true, 'framework' => 'symfony', 'aliases' => [],
+            'repository' => 'git@github.com:acme/api.git', 'branch' => 'main'],
+        'docs' => ['app' => 'docs', 'domain' => 'docs.example.com', 'php' => '8.5', 'engine' => 'mariadb', 'node' => false, 'aliases' => [],
+            'repository' => 'https://github.com/laravel/docs.git', 'branch' => 'main', 'public_repository' => true],
+        'shopfx7asfy' => ['app' => 'shopfx7asfy', 'domain' => 'shop-feature-x-7asfy.example.com', 'php' => '8.5', 'engine' => 'mariadb', 'node' => false, 'aliases' => [],
+            'repository' => 'git@github.com:acme/shop.git', 'branch' => 'feature/x', 'env' => 'preview', 'preview_of' => 'shop'],
+    ];
+
+    /** @var array<string, mixed> the webhook of shop */
+    private array $hook = [
+        'app' => 'shop', 'available' => true, 'reason' => null, 'mode' => 'server', 'url' => 'https://webhooks.example.com/shop', 'token' => 's3cr3t-token',
+        'branch' => 'main', 'auto' => true, 'agent' => false, 'ready' => true, 'needs' => null, 'server_domain' => 'example.com', 'provider' => 'github',
+        'registered' => true, 'hook_id' => '41', 'registered_url' => 'https://webhooks.example.com/shop', 'in_sync' => true, 'public' => false,
+    ];
+
+    /** @var list<array<string, mixed>> the previews of shop */
+    private array $previews = [
+        ['name' => 'shopfx7asfy', 'app' => 'shop', 'branch' => 'feature/x', 'domain' => 'shop-feature-x-7asfy.example.com', 'url' => 'https://shop-feature-x-7asfy.example.com',
+            'php' => '8.5', 'created_at' => '2026-12-01 10:00:00', 'keep' => false, 'auto' => true, 'webhook' => true, 'database' => 'shopfx7asfy'],
+    ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Http::fake(function (Request $request) {
+            $path = (string) parse_url($request->url(), PHP_URL_PATH);
+            $method = $request->method();
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            foreach ($this->apps as $name => $app) {
+                if ($path === "/api/apps/{$name}" && $method === 'GET') {
+                    return Http::response(['data' => $app]);
+                }
+            }
+
+            return match (true) {
+                // The webhook of an app.
+                $path === '/api/apps/shop/webhook' && $method === 'GET' => Http::response(['data' => $this->hook]),
+                $path === '/api/apps/shop/webhook/auto' && $method === 'PUT' => Http::response(['data' => $this->hook = ['auto' => (bool) $request->data()['auto']] + $this->hook, 'message' => 'ok']),
+                $path === '/api/apps/shop/webhook/rotate' && $method === 'POST' => Http::response(['data' => $this->hook = ['token' => 'new-s3cr3t', 'registered' => false] + $this->hook, 'registered' => false, 'message' => 'New secret saved.']),
+                $path === '/api/apps/docs/webhook' && $method === 'GET' => Http::response(['data' => ['app' => 'docs', 'available' => false, 'reason' => 'A public repository that is not yours has no webhook', 'mode' => 'none', 'public' => true]]),
+                // Previews of a branch.
+                $path === '/api/apps/shop/previews' && $method === 'GET' => Http::response(['data' => ['server_domain' => $this->domain !== '' ? $this->domain : null, 'previews' => $this->previews]]),
+                $path === '/api/apps/shop/previews' && $method === 'POST' => Http::response(['job_id' => 'job-preview', 'status' => 'pending'], 202),
+                $path === '/api/previews/shopfx7asfy/keep' && $method === 'PUT' => Http::response(['data' => ['keep' => true] + $this->previews[0]]),
+                $path === '/api/previews/shopfx7asfy' && $method === 'DELETE' => Http::response(['job_id' => 'job-delete', 'status' => 'pending'], 202),
+                // The server's domain.
+                $path === '/api/server/domain' && $method === 'GET' => Http::response(['data' => $this->domain === ''
+                    ? ['configured' => false, 'domain' => null, 'wildcard' => null, 'webhooks' => null, 'api_suggestion' => null, 'api_domain' => null, 'preview_pattern' => null, 'previews' => []]
+                    : ['configured' => true, 'domain' => $this->domain, 'wildcard' => '*.'.$this->domain,
+                        'webhooks' => ['host' => 'webhooks.'.$this->domain, 'url' => "https://webhooks.{$this->domain}/<app>", 'certificate' => true, 'https' => true, 'apps' => ['shop', 'blog']],
+                        'api_suggestion' => 'api.'.$this->domain, 'api_domain' => null, 'preview_pattern' => "<app>-<branch>-<random>.{$this->domain}",
+                        'previews' => [['name' => 'shopfx7asfy', 'app' => 'shop', 'branch' => 'feature/x', 'domain' => 'shop-feature-x-7asfy.example.com']]]]),
+                $path === '/api/server/domain' && $method === 'PUT' => Http::response(['job_id' => 'job-domain', 'status' => 'pending'], 202),
+                // What each type of app has.
+                $path === '/api/apps/blog/env' && $method === 'GET' => Http::response(['data' => ['vars' => ['WP_HOME' => 'https://blog.example.com', 'WP_DEBUG' => 'false']]]),
+                in_array($path, ['/api/apps/blog/deploy-config', '/api/apps/api/deploy-config'], true) => Http::response(['data' => ($method === 'PUT' ? $request->data() : [])
+                    + ['keep_releases' => 5, 'predeploy_snapshot' => false, 'build_timeout' => 1800, 'step_timeout' => 300, 'node_build' => null, 'migrate' => true]]),
+                $path === '/api/apps/blog/logs' => Http::response(['data' => ['available_types' => ['wordpress', 'nginx', 'php', 'deploy'], 'app_log' => 'wordpress', 'files' => []]]),
+                $path === '/api/run-commands' => Http::response(['data' => ['commands' => ['composer', 'npm', 'php', 'wp'], 'notes' => []]]),
+                default => Http::response(['data' => []]),
+            };
+        });
+
+        $this->server = $this->server();
+        $this->actingAs($this->admin());
+        session(['cipi_gui_server_id' => $this->server->id]);
+    }
+
+    private function app(string $name, string $tab = 'overview'): \Livewire\Features\SupportTesting\Testable
+    {
+        return Livewire::withQueryParams(['tab' => $tab])->test(AppDetail::class, ['name' => $name]);
+    }
+
+    /** @return array<string, mixed>|null the body of the last request of this method to this path */
+    private function sent(string $method, string $path): ?array
+    {
+        $sent = Http::recorded(fn (Request $r) => $r->method() === $method && parse_url($r->url(), PHP_URL_PATH) === $path);
+
+        return $sent->isEmpty() ? null : $sent->last()[0]->data();
+    }
+
+    #[Test]
+    public function the_version_is_4_16_0(): void
+    {
+        $this->assertTrue(version_compare(Theme::VERSION, '4.16.0', '>='));
+    }
+
+    #[Test]
+    public function a_wordpress_app_has_its_environment_its_commands_and_its_deploy_options(): void
+    {
+        $this->app('blog', 'env')
+            ->assertSet('activeTab', 'env')
+            ->assertSet('envLoaded', true)
+            ->assertSeeHtml('data-env-type="wordpress"')
+            ->assertSee('WP_HOME');
+
+        $this->app('blog', 'run')
+            ->assertSeeHtml('data-run-type="wordpress"')
+            ->assertSeeHtml('data-run-wpcli')
+            ->assertSee('wp plugin list')
+            ->assertDontSee('composer dump-autoload --optimize')   // Laravel's list
+            ->call('useRunPreset', 'wp cache flush')
+            ->assertSet('runCommand', 'wp cache flush');
+
+        $this->app('blog', 'deploy')
+            ->assertSet('deployConfigLoaded', true)
+            ->assertSeeHtml('data-deploy-pipeline="wordpress"')
+            ->assertSeeHtml('data-dc-node-build')
+            ->assertDontSeeHtml('data-dc-migrate')
+            ->assertDontSee('Extra Artisan commands')
+            ->set('dcKeepReleases', '3')
+            ->set('dcNodeBuild', 'npm ci && npm run build')
+            ->call('saveDeployConfig')
+            ->assertHasNoErrors();
+
+        $this->assertSame(
+            ['keep_releases' => 3, 'predeploy_snapshot' => false, 'node_build' => 'npm ci && npm run build', 'build_timeout' => 1800, 'step_timeout' => 300],
+            $this->sent('PUT', '/api/apps/blog/deploy-config'),
+        );
+    }
+
+    #[Test]
+    public function a_symfony_app_is_offered_its_console_and_has_migrations_to_turn_off(): void
+    {
+        $this->app('api', 'run')
+            ->assertSeeHtml('data-run-type="symfony"')
+            ->assertSee('php bin/console cache:clear')
+            ->assertDontSee('wp plugin list');
+
+        $this->app('api', 'deploy')
+            ->assertSeeHtml('data-deploy-pipeline="symfony"')
+            ->assertSeeHtml('data-dc-migrate')
+            ->assertSeeHtml('data-dc-node-build')
+            ->set('dcMigrate', false)
+            ->call('saveDeployConfig')
+            ->assertHasNoErrors();
+
+        $saved = $this->sent('PUT', '/api/apps/api/deploy-config');
+        $this->assertFalse($saved['migrate']);
+        $this->assertArrayNotHasKey('optimize', $saved);
+        $this->assertArrayNotHasKey('extra_artisan', $saved);
+    }
+
+    #[Test]
+    public function each_type_of_app_has_a_list_of_commands_of_its_own(): void
+    {
+        $this->app('blog', 'run')
+            ->call('editPresets', 'run-wordpress')->assertSet('presetEditing', 'run-wordpress')
+            ->set('presetDraft', 'wp plugin update --all')->call('addPreset', 'run-wordpress')
+            ->assertHasNoErrors()
+            // Another type's list is not edited from this app's page.
+            ->call('addPreset', 'run');
+
+        $this->assertContains('wp plugin update --all', Presets::get('run-wordpress'));
+        $this->assertSame(Presets::DEFAULTS[Presets::RUN], Presets::get(Presets::RUN));
+        $this->assertFalse(Presets::isCustom(Presets::RUN));
+    }
+
+    #[Test]
+    public function the_webhook_card_keeps_the_secret_off_the_page_until_it_is_asked_for(): void
+    {
+        $page = $this->app('shop', 'deploy')
+            ->assertSeeHtml('data-webhook="server"')
+            ->assertSee('https://webhooks.example.com/shop')
+            ->assertSee('Deploy automatically on push')
+            ->assertSeeHtml('data-deploy-intro="auto"')
+            ->assertDontSee('s3cr3t-token');
+
+        $page->call('toggleWebhookSecret')->assertSee('s3cr3t-token')
+            ->call('toggleWebhookSecret')->assertDontSee('s3cr3t-token');
+
+        $page->call('setWebhookAuto', false)
+            ->assertSee('A push is ignored')
+            ->assertSeeHtml('data-deploy-intro="manual"');
+        $this->assertSame(['auto' => false], $this->sent('PUT', '/api/apps/shop/webhook/auto'));
+
+        // The provider was not told: the new secret is shown, to be pasted there.
+        $page->call('rotateWebhookSecret')
+            ->assertSeeHtml('data-webhook-notice')
+            ->assertSee('new-s3cr3t');
+    }
+
+    #[Test]
+    public function a_public_repository_that_is_not_ours_says_that_pushes_cannot_deploy_it(): void
+    {
+        $this->app('docs', 'deploy')
+            ->assertSet('editPublic', true)
+            ->assertSeeHtml('data-deploy-intro="public"')
+            ->assertSeeHtml('data-webhook-none')
+            ->assertDontSee('Deploy automatically on push')
+            ->assertSee('Deploy now');
+    }
+
+    #[Test]
+    public function previews_are_listed_created_kept_and_deleted_from_the_app(): void
+    {
+        $page = $this->app('shop', 'previews')
+            ->assertSet('activeTab', 'previews')
+            ->assertSeeHtml('data-previews="ready"')
+            ->assertSee('feature/x')
+            ->assertSee('shop-feature-x-7asfy.example.com')
+            ->assertSee('cipi-preview.yml');
+
+        $page->set('previewBranch', 'main')->call('createPreview')->assertHasErrors('previewBranch');
+        $page->set('previewBranch', 'feature/../x')->call('createPreview')->assertHasErrors('previewBranch');
+        $this->assertNull($this->sent('POST', '/api/apps/shop/previews'));
+
+        $page->set('previewBranch', 'feature/new-cart')->set('previewDb', 'copy')->call('createPreview')
+            ->assertHasNoErrors()
+            ->assertSet('showJobOverlay', true);
+        $this->assertSame(['branch' => 'feature/new-cart', 'db' => 'copy'], $this->sent('POST', '/api/apps/shop/previews'));
+
+        $page->call('togglePreviewKeep', 'shopfx7asfy');
+        $this->assertSame(['keep' => true], $this->sent('PUT', '/api/previews/shopfx7asfy/keep'));
+
+        // Only a preview the server listed for this app.
+        $page->call('deletePreview', 'blog');
+        Http::assertNotSent(fn (Request $r) => $r->method() === 'DELETE');
+        $page->call('deletePreview', 'shopfx7asfy');
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && parse_url($r->url(), PHP_URL_PATH) === '/api/previews/shopfx7asfy');
+    }
+
+    #[Test]
+    public function a_server_without_a_domain_says_where_previews_start(): void
+    {
+        $this->domain = '';
+        $this->previews = [];
+
+        $this->app('shop', 'previews')
+            ->assertSeeHtml('data-previews="no-domain"')
+            ->assertSeeHtml('data-previews-no-domain')
+            ->assertDontSeeHtml('data-preview-form');
+    }
+
+    #[Test]
+    public function a_preview_says_whose_it_is_and_has_no_previews_of_its_own(): void
+    {
+        $this->app('shopfx7asfy')
+            ->assertSeeHtml('data-preview-of="shop"')
+            ->assertDontSeeHtml("setTab('previews')");
+
+        $this->app('shop')->assertSeeHtml("setTab('previews')");
+    }
+
+    #[Test]
+    public function the_server_has_a_domain_section_and_sets_it_as_a_job(): void
+    {
+        $page = Livewire::withQueryParams(['tab' => 'domain'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+            ->assertSeeHtml('data-server-domain="on"')
+            ->assertSee('*.example.com')
+            ->assertSee('Certificate installed')
+            ->assertSee('shop-feature-x-7asfy.example.com');
+
+        $page->set('serverDomainInput', 'not a domain')->call('saveServerDomain')->assertHasErrors('serverDomainInput');
+        $this->assertNull($this->sent('PUT', '/api/server/domain'));
+
+        $page->set('serverDomainInput', 'Cipi.Example.com')->call('saveServerDomain')
+            ->assertHasNoErrors()
+            ->assertSet('showJobOverlay', true);
+        $this->assertSame(['domain' => '*.cipi.example.com'], $this->sent('PUT', '/api/server/domain'));
+    }
+
+    #[Test]
+    public function a_server_without_a_domain_shows_the_section_empty(): void
+    {
+        $this->domain = '';
+
+        Livewire::withQueryParams(['tab' => 'domain'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+            ->assertSeeHtml('data-server-domain="off"')
+            ->assertSee('Not set')
+            ->assertSee('Set domain');
+    }
+
+    #[Test]
+    public function the_log_tabs_are_the_logs_of_the_type_of_app(): void
+    {
+        $viewer = Livewire::test(LogViewer::class, ['app' => 'blog', 'serverId' => $this->server->id, 'isCustomApp' => true, 'appType' => 'wordpress'])
+            ->assertSeeHtml('data-log-app-type="wordpress"')
+            ->assertSee('WordPress')
+            ->assertDontSee('Laravel')
+            ->call('loadLogs')
+            ->assertSeeHtml('data-log-own')
+            ->assertSee('PHP-FPM')
+            ->assertDontSee('Laravel');
+
+        $viewer->set('logType', 'wordpress')
+            ->assertSet('hint', fn ($hint) => is_string($hint) && str_contains($hint, 'WP_DEBUG_LOG=/home/blog/logs/wordpress.log'));
+    }
+}

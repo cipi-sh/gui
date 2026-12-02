@@ -124,6 +124,62 @@ function handle(string $method, string $route, array $body, array $query, string
         return appRoute($method, $sub, $name, $body, $query, $rawBody, $s, $state, $profile);
     }
 
+    // The server's own domain, and the previews of a branch that live under it
+    if ($r('/server/domain(/sync)?')) {
+        $sub = (string) $p(1);
+        if ($method === 'GET' && $sub === '') {
+            return [200, ['data' => serverDomainView($s)]];
+        }
+        if ($method === 'POST' && $sub === '/sync') {
+            if (($s['server_domain'] ?? '') === '') {
+                throw new DemoHttpError(422, 'No server domain is set');
+            }
+
+            return [200, ['data' => serverDomainView($s), 'message' => 'Webhook endpoints written again']];
+        }
+        if ($method === 'PUT' && $sub === '') {
+            $base = strtolower(rtrim(preg_replace('/^\*\./', '', trim((string) ($body['domain'] ?? ''))), '.'));
+            if (! preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/', $base)) {
+                throw new DemoHttpError(422, 'The domain is a wildcard record that points at the server: *.example.com, or *.cipi.example.com');
+            }
+
+            return [202, dispatchJob($state, $profile, 'server-domain-set', ['domain' => $base, 'ssl' => ($body['ssl'] ?? true) !== false])];
+        }
+        if ($method === 'DELETE' && $sub === '') {
+            if (($s['server_domain'] ?? '') === '') {
+                throw new DemoHttpError(422, 'No server domain is set');
+            }
+            if (previewRows($s) !== []) {
+                throw new DemoHttpError(422, 'Previews live under '.$s['server_domain'].': '.implode(', ', array_column(previewRows($s), 'name')).'. Delete them first.');
+            }
+
+            return [202, dispatchJob($state, $profile, 'server-domain-remove', [])];
+        }
+    }
+    if ($method === 'GET' && $r('/previews')) {
+        return [200, ['data' => ['server_domain' => ($s['server_domain'] ?? '') ?: null, 'previews' => previewRows($s)]]];
+    }
+    if ($r('/previews/([a-z][a-z0-9]{2,31})(/keep)?')) {
+        $name = $p(1);
+        if (! isset($s['apps'][$name])) {
+            throw new DemoHttpError(404, "Preview '{$name}' not found");
+        }
+        if (empty($s['apps'][$name]['info']['preview_of'])) {
+            throw new DemoHttpError(422, "'{$name}' is not a preview: an app is deleted with DELETE /api/apps/{$name}");
+        }
+        if ($method === 'PUT' && $p(2) === '/keep') {
+            $s['apps'][$name]['info']['preview_keep'] = (bool) ($body['keep'] ?? false);
+            foreach (previewRows($s) as $row) {
+                if ($row['name'] === $name) {
+                    return [200, ['data' => $row]];
+                }
+            }
+        }
+        if ($method === 'DELETE' && $p(2) === null) {
+            return [202, dispatchJob($state, $profile, 'preview-delete', ['app' => $name])];
+        }
+    }
+
     if ($method === 'GET' && $r('/run-commands')) {
         return [200, ['data' => [
             'commands' => ['composer', 'npm', 'npx', 'yarn', 'pnpm', 'php', 'node', 'git', 'ls', 'll', 'cat', 'head', 'tail', 'grep', 'find', 'du', 'df', 'mkdir', 'cp', 'mv', 'rm', 'touch', 'chmod', 'tar', 'zip', 'unzip', 'wc'],
@@ -387,7 +443,7 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
         case $sub === '' && $method === 'GET':
             return [200, ['data' => publicApp($info, true)]];
         case $sub === '' && $method === 'PUT':
-            $changes = array_intersect_key($body, array_flip(['php', 'branch', 'repository', 'domain', 'env', 'node', 'node_version', 'build', 'start', 'output', 'health_path']));
+            $changes = array_intersect_key($body, array_flip(['php', 'branch', 'repository', 'domain', 'env', 'node', 'node_version', 'build', 'start', 'output', 'health_path', 'public']));
             if ($changes === []) {
                 throw new DemoHttpError(422, 'Nothing to change');
             }
@@ -409,6 +465,52 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
             return $job('app-fix-permissions');
         case $sub === '/webhook/recreate' && $method === 'POST':
             return $job('app-webhook-recreate', ['rotate' => (bool) ($body['rotate_secret'] ?? false)]);
+        // The Git webhook of an app, of any type: who answers a push, whether it deploys, its secret
+        case $sub === '/webhook' && $method === 'GET':
+            return [200, ['data' => webhookView($s, $name)]];
+        case $sub === '/webhook/auto' && $method === 'PUT':
+            if (empty($info['repository'])) {
+                throw new DemoHttpError(422, "'{$name}' has no webhook: no repository");
+            }
+            $info['webhook_auto'] = (bool) ($body['auto'] ?? true);
+
+            return [200, ['data' => webhookView($s, $name), 'message' => $info['webhook_auto'] ? 'Automatic deploys on: a push deploys.' : 'Automatic deploys off: a push is ignored.']];
+        case $sub === '/webhook/rotate' && $method === 'POST':
+            if (empty($info['repository']) || ! empty($info['public_repository'])) {
+                throw new DemoHttpError(422, "'{$name}' has no webhook");
+            }
+            $info['webhook_token'] = bin2hex(random_bytes(20));
+
+            return [200, ['data' => webhookView($s, $name), 'registered' => true, 'message' => 'New secret saved and registered on the Git provider.']];
+        // Previews of a branch: an app of its own under the server's domain
+        case $sub === '/previews' && $method === 'GET':
+            return [200, ['data' => ['server_domain' => ($s['server_domain'] ?? '') ?: null, 'previews' => previewRows($s, $name)]]];
+        case $sub === '/previews' && $method === 'POST':
+            $branch = trim((string) ($body['branch'] ?? ''));
+            if (($s['server_domain'] ?? '') === '') {
+                throw new DemoHttpError(422, 'Previews need the server\'s domain: a wildcard record that points here');
+            }
+            if ($isCustom && ! $isNode || empty($info['repository'])) {
+                throw new DemoHttpError(422, "'{$name}' is a custom app: a preview is another release of a repository, and a custom app has none");
+            }
+            if (! preg_match('#^[A-Za-z0-9][A-Za-z0-9._/-]{0,190}$#', $branch) || $branch === ($info['branch'] ?? '')) {
+                throw new DemoHttpError(422, $branch === ($info['branch'] ?? '') ? "'{$branch}' is the branch '{$name}' itself deploys: a preview is of another branch" : 'Invalid branch name');
+            }
+            foreach (previewRows($s, $name) as $row) {
+                if ($row['branch'] === $branch) {
+                    throw new DemoHttpError(422, "'{$name}' already has a preview of '{$branch}': {$row['name']}");
+                }
+            }
+
+            return $job('preview-create', ['branch' => $branch, 'keep' => (bool) ($body['keep'] ?? false), 'db' => (string) ($body['db'] ?? 'empty')]);
+        case $sub === '/run-commands' && $method === 'GET':
+            $type = $isNode ? 'node' : ($isCustom ? 'custom' : 'laravel');
+
+            return [200, ['data' => ['app' => $name, 'type' => $type, 'commands' => ['composer', 'npm', 'php', 'node', 'wp', 'git', 'ls', 'du'], 'suggested' => match ($type) {
+                'node' => ['npm ci', 'npm run build', 'npm ls --depth=0', 'node --version', 'du -sh .'],
+                'custom' => ['ls -al', 'du -sh .', 'git status', 'composer install --no-dev --no-interaction', 'php -v'],
+                default => ['composer install --no-dev --no-interaction', 'composer dump-autoload --optimize', 'npm ci', 'npm run build', 'ls -al', 'du -sh .'],
+            }]]];
 
         // Logs
         case $sub === '/logs' && $method === 'GET':
@@ -1942,6 +2044,10 @@ function runJob(array &$s, string $type, array $p): array
                     $s['apps'][$app]['info']['node_mode'] = $v;
                 } elseif ($k === 'node_version' && $v === 'default') {
                     $s['apps'][$app]['info']['node_version'] = null;
+                } elseif ($k === 'public') {
+                    // A public repository that is not ours: read over https, no webhook.
+                    $s['apps'][$app]['info']['public_repository'] = (bool) $v;
+                    $v = $v ? 'yes' : 'no';
                 } else {
                     $s['apps'][$app]['info'][$k] = $v;
                 }
@@ -2240,6 +2346,35 @@ function runJob(array &$s, string $type, array $p): array
 
             return [true, "→ Restarting {$p['service']}...\n  ✓ {$p['service']} active (running)", ['service' => $p['service'], 'restarted' => true]];
 
+        case 'server-domain-set':
+            $s['server_domain'] = $p['domain'];
+            $s['server_domain_cert'] = (bool) $p['ssl'];
+
+            return [true, "→ Server domain: *.{$p['domain']}\n  ✓ DNS: webhooks.{$p['domain']} reaches this server\n  ✓ DNS: *.{$p['domain']} is a wildcard\n✓ Saved\n→ Webhook endpoint (webhooks.{$p['domain']})...\n✓ Webhook endpoint ready — ".count($s['apps'])." app(s)\n".($p['ssl'] ? "✓ Certificate installed for webhooks.{$p['domain']}\n" : "No certificate requested\n"),
+                ['domain' => $p['domain'], 'webhooks' => "https://webhooks.{$p['domain']}/<app>", 'certificate' => (bool) $p['ssl']]];
+
+        case 'server-domain-remove':
+            $s['server_domain'] = '';
+
+            return [true, '✓ Server domain removed', null];
+
+        case 'preview-create':
+            $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($p['branch'])), '-');
+            $rand = substr(bin2hex(random_bytes(4)), 0, 5);
+            $pname = substr($app, 0, 12).substr(str_replace('-', '', $slug), 0, 10).$rand;
+            $host = "{$app}-{$slug}-{$rand}.{$s['server_domain']}";
+            $record = $a;
+            $record['info'] = array_merge($a['info'], ['app' => $pname, 'domain' => $host, 'branch' => $p['branch'], 'env' => 'preview', 'aliases' => [], 'preview_of' => $app, 'preview_keep' => (bool) $p['keep'], 'created_at' => gmdate('Y-m-d H:i:s'), 'webhook_token' => bin2hex(random_bytes(20))]);
+            $record['audit'] = [];
+            $s['apps'][$pname] = $record;
+
+            return [true, "→ Preview of '{$p['branch']}' for {$app}...\n  ✓ App {$pname} created\n  ✓ Database {$pname}\n  ✓ Certificate for {$host}\n  ✓ Deployed\n\n  PREVIEW_NAME: {$pname}\n  PREVIEW_URL: https://{$host}", ['preview' => $pname, 'url' => "https://{$host}"]];
+
+        case 'preview-delete':
+            unset($s['apps'][$app]);
+
+            return [true, "✓ Preview '{$app}' deleted", ['app' => $app, 'deleted' => true]];
+
         case 'backup-prune':
             $dry = ! empty($p['dry_run']);
             $old = gmdate('Y-m-d_020000', time() - 15 * 86400);
@@ -2411,6 +2546,61 @@ function createApp(array &$s, array &$state, string $profile, array $body): arra
  * App payload as the real API builds it: the list is a fixed projection without
  * `custom`; show returns the apps.json record (custom, docroot, …) plus live flags.
  */
+/** `cipi server domain status --json`. */
+function serverDomainView(array $s): array
+{
+    $base = (string) ($s['server_domain'] ?? '');
+    if ($base === '') {
+        return ['configured' => false, 'domain' => null, 'wildcard' => null, 'webhooks' => null, 'api_suggestion' => null, 'api_domain' => null, 'preview_pattern' => null, 'previews' => []];
+    }
+
+    return [
+        'configured' => true, 'domain' => $base, 'wildcard' => '*.'.$base,
+        'webhooks' => ['host' => 'webhooks.'.$base, 'url' => "https://webhooks.{$base}/<app>", 'certificate' => (bool) ($s['server_domain_cert'] ?? true), 'https' => (bool) ($s['server_domain_cert'] ?? true),
+            'apps' => array_keys(array_filter($s['apps'], fn ($a) => ! empty($a['info']['repository']) && empty($a['info']['public_repository'])))],
+        'api_suggestion' => 'api.'.$base, 'api_domain' => null, 'preview_pattern' => "<app>-<branch>-<random>.{$base}",
+        'previews' => array_map(fn ($r) => array_intersect_key($r, array_flip(['name', 'app', 'branch', 'domain'])), previewRows($s)),
+    ];
+}
+
+/** `cipi preview list [app] --json`. */
+function previewRows(array $s, ?string $of = null): array
+{
+    $rows = [];
+    foreach ($s['apps'] as $name => $a) {
+        $info = $a['info'];
+        if (empty($info['preview_of']) || ($of !== null && $info['preview_of'] !== $of)) {
+            continue;
+        }
+        $rows[] = ['name' => $name, 'app' => $info['preview_of'], 'branch' => $info['branch'] ?? '', 'domain' => $info['domain'] ?? '', 'url' => 'https://'.($info['domain'] ?? ''),
+            'php' => $info['php'] ?? null, 'created_at' => $info['created_at'] ?? null, 'keep' => (bool) ($info['preview_keep'] ?? false), 'auto' => (bool) ($info['webhook_auto'] ?? true),
+            'webhook' => true, 'database' => empty($info['engine']) ? null : $name];
+    }
+
+    return $rows;
+}
+
+/** `cipi app webhook show <app> --json`: with a server domain Cipi answers there; without, a Laravel app needs its agent. */
+function webhookView(array &$s, string $name): array
+{
+    $info = &$s['apps'][$name]['info'];
+    $base = (string) ($s['server_domain'] ?? '');
+    $laravel = empty($info['node']) && empty($info['custom']);
+    $public = ! empty($info['public_repository']);
+    if (empty($info['repository']) || $public) {
+        return ['app' => $name, 'available' => false, 'reason' => $public ? 'A public repository that is not yours has no webhook' : 'No repository', 'mode' => 'none', 'url' => null, 'token' => null,
+            'branch' => $info['branch'] ?? null, 'auto' => true, 'agent' => false, 'ready' => false, 'needs' => null, 'server_domain' => $base ?: null, 'provider' => null, 'registered' => false,
+            'hook_id' => null, 'registered_url' => null, 'in_sync' => true, 'public' => $public];
+    }
+    $info['webhook_token'] ??= bin2hex(random_bytes(20));
+    $mode = $base !== '' ? 'server' : ($laravel ? 'agent' : 'app');
+    $url = $mode === 'server' ? "https://webhooks.{$base}/{$name}" : 'https://'.($info['domain'] ?? '').'/cipi/webhook';
+
+    return ['app' => $name, 'available' => true, 'reason' => null, 'mode' => $mode, 'url' => $url, 'token' => $info['webhook_token'], 'branch' => $info['branch'] ?? 'main',
+        'auto' => (bool) ($info['webhook_auto'] ?? true), 'agent' => $mode === 'agent', 'ready' => true, 'needs' => null, 'server_domain' => $base ?: null, 'provider' => 'github',
+        'registered' => true, 'hook_id' => '412345678', 'registered_url' => $url, 'in_sync' => true, 'public' => false];
+}
+
 function publicApp(array $info, bool $show): array
 {
     $keys = ['app', 'domain', 'php', 'branch', 'env', 'repository', 'aliases', 'engine', 'octane', 'octane_port', 'node', 'node_mode', 'node_version', 'www_redirect', 'redirect', 'redirects', 'proxies', 'force_https', 'suspended', 'basic_auth', 'created_at'];
@@ -2422,6 +2612,9 @@ function publicApp(array $info, bool $show): array
         $out[$key] = $info[$key] ?? null;
     }
     $out['user'] = $out['app']; // the Linux user of an app is named after it
+    $out['preview_of'] = $info['preview_of'] ?? null;
+    $out['public_repository'] = ! empty($info['public_repository']);
+    $out['webhook_auto'] = (bool) ($info['webhook_auto'] ?? true);
     $out['php'] ??= '';
     $out['branch'] ??= '';
     $out['env'] ??= 'production';
@@ -2721,7 +2914,7 @@ function appLogs(string $name, array $info, array $query, array $audit = []): ar
         $files[] = ['path' => $file, 'total_lines' => $total, 'page' => $page, 'per_page' => $n, 'total_pages' => $pages, 'lines' => $lines];
     }
 
-    return ['app' => $name, 'type' => $type, 'page' => $page, 'per_page' => $perPage, 'available_types' => $available, 'files' => $files, 'warnings' => []];
+    return ['app' => $name, 'type' => $type, 'page' => $page, 'per_page' => $perPage, 'available_types' => $available, 'app_log' => $isLaravel ? 'laravel' : null, 'files' => $files, 'warnings' => []];
 }
 
 function seededPick(array $items, int $seed): mixed

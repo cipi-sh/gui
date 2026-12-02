@@ -12,8 +12,30 @@ class LogViewer extends Component
 {
     use InteractsWithCipiServer;
 
-    /** @var list<string> */
-    private const LOG_TYPES = ['all', 'nginx', 'php', 'worker', 'deploy', 'laravel'];
+    /**
+     * The logs of each type of app, its own first — what the tabs show until
+     * the server says which ones this app has (and all they show on a server
+     * that does not say).
+     *
+     * @var array<string, list<string>>
+     */
+    private const LOG_TYPES = [
+        'laravel' => ['all', 'laravel', 'nginx', 'php', 'worker', 'deploy'],
+        'symfony' => ['all', 'symfony', 'nginx', 'php', 'worker', 'deploy'],
+        'wordpress' => ['all', 'wordpress', 'nginx', 'php', 'deploy'],
+        'node' => ['all', 'node', 'nginx', 'deploy'],
+        'laravel-rust' => ['all', 'rust', 'nginx', 'worker', 'deploy'],
+        'custom' => ['all', 'nginx', 'php', 'deploy'],
+    ];
+
+    /** The log that is the app's own, by type of app: the framework's, or the process's. */
+    private const OWN_LOG = ['laravel' => 'laravel', 'symfony' => 'symfony', 'wordpress' => 'wordpress', 'node' => 'node', 'laravel-rust' => 'rust'];
+
+    /** What a person reads on each tab. */
+    public const LOG_LABELS = [
+        'all' => 'All', 'app' => 'App', 'nginx' => 'Nginx', 'php' => 'PHP-FPM', 'worker' => 'Workers', 'deploy' => 'Deploy',
+        'laravel' => 'Laravel', 'symfony' => 'Symfony', 'wordpress' => 'WordPress', 'node' => 'Node', 'rust' => 'Rust',
+    ];
 
     private const LARAVEL_LOG_PATH = '/shared/storage/logs/';
 
@@ -24,6 +46,14 @@ class LogViewer extends Component
     public string $logType = 'all';
 
     public bool $isCustomApp = false;
+
+    /** laravel | wordpress | symfony | laravel-rust | node | custom — given by the page around the viewer. */
+    #[Locked]
+    public string $appType = 'laravel';
+
+    /** The log the server says is the app's own (its framework's, or its process's); null until it says. */
+    #[Locked]
+    public ?string $ownLog = null;
 
     public int $page = 1;
 
@@ -44,11 +74,13 @@ class LogViewer extends Component
 
     public bool $autoRefresh = false;
 
-    public function mount(string $app, ?int $serverId = null, bool $isCustomApp = false): void
+    public function mount(string $app, ?int $serverId = null, bool $isCustomApp = false, ?string $appType = null): void
     {
         $this->appName = $app;
         $this->serverId = $serverId ?? session('cipi_gui_server_id');
         $this->isCustomApp = filter_var($isCustomApp, FILTER_VALIDATE_BOOLEAN);
+        // A page that does not say the type: what it could always say — custom, or Laravel.
+        $this->appType = is_string($appType) && isset(self::LOG_TYPES[$appType]) ? $appType : ($this->isCustomApp ? 'custom' : 'laravel');
         $this->logType = 'all';
         // Nothing is read here: the tab is sent at once ("Loading logs…") and
         // wire:init in the view calls loadLogs() — a read is a `sudo cipi …`
@@ -150,9 +182,20 @@ class LogViewer extends Component
     /** What it means that the app has no log file of a kind: when each one appears. */
     protected function noFileHint(string $type): string
     {
+        $own = $this->ownLogType();
+
         return match ($type) {
-            'php' => 'No PHP-FPM log for this app yet: PHP writes php-fpm-error.log at the first error a request raises. A Laravel app logs its own errors under Laravel.',
+            'php' => 'No PHP-FPM log for this app yet: PHP writes php-fpm-error.log at the first error a request raises.'.match ($own) {
+                'laravel' => ' A Laravel app logs its own errors under Laravel.',
+                'symfony' => ' A Symfony app logs its own errors under Symfony.',
+                'wordpress' => ' WordPress logs its own under WordPress, once its debug log is on.',
+                default => '',
+            },
             'laravel' => 'No Laravel log for this app yet: Laravel writes storage/logs/laravel.log at its first entry.',
+            'symfony' => 'No Symfony log for this app yet: Symfony writes var/log/prod.log at its first entry — when Monolog writes to a file. An app that logs to stderr has its lines under PHP-FPM.',
+            'wordpress' => 'No WordPress log for this app yet: WordPress writes one only when it is asked to. In the app\'s .env set WP_DEBUG=true and WP_DEBUG_LOG=/home/'.$this->appName.'/logs/wordpress.log (Environment); errors are under PHP-FPM meanwhile.',
+            'node' => 'No Node log for this app yet: it is what the app\'s process prints, written from its first start.',
+            'rust' => 'No log for this app yet: it is what the app\'s process prints and what it writes under storage/logs, from its first start.',
             'worker' => 'No worker log for this app: it has no worker, or none has written yet.',
             'deploy' => 'No deploy log for this app yet: it is written at the first deploy.',
             'nginx' => 'No Nginx log for this app yet.',
@@ -173,7 +216,9 @@ class LogViewer extends Component
     /** @param  array<string, mixed>  $data */
     protected function applyLogPayload(array $data): void
     {
-        $this->availableTypes = $data['available_types'] ?? [];
+        $this->availableTypes = array_values(array_filter((array) ($data['available_types'] ?? []), fn ($t) => is_string($t) && isset(self::LOG_LABELS[$t])));
+        $own = $data['app_log'] ?? null;
+        $this->ownLog = is_string($own) && isset(self::LOG_LABELS[$own]) ? $own : null;
         $this->warnings = $data['warnings'] ?? [];
         $this->files = $this->normalizeFiles($this->filterFilesForType($data['files'] ?? [], $this->logType));
     }
@@ -223,12 +268,24 @@ class LogViewer extends Component
     /** @return list<string> */
     public function logTypeOptions(): array
     {
-        // The API lists the types that exist for this app (no php/laravel for Node apps).
+        // The server lists the logs this app has, its own first: Laravel's for a Laravel app,
+        // Symfony's for a Symfony one, WordPress's, a Node process's.
         if ($this->availableTypes !== []) {
             return array_values(array_unique(array_merge(['all'], $this->availableTypes, [$this->logType])));
         }
 
-        return self::LOG_TYPES;
+        return self::LOG_TYPES[$this->appType] ?? self::LOG_TYPES['laravel'];
+    }
+
+    /** The log that is the app's own: what the server said, else what the type of app implies. */
+    public function ownLogType(): ?string
+    {
+        return $this->ownLog ?? (self::OWN_LOG[$this->appType] ?? null);
+    }
+
+    public function logLabel(string $type): string
+    {
+        return self::LOG_LABELS[$type] ?? ucfirst($type);
     }
 
     public function render()

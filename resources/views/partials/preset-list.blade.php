@@ -1,5 +1,6 @@
 {{-- The one-click commands above the Artisan and Commands inputs.
-     $kind: artisan | run · $presets: the list · $use: the action that fills the input
+     $kind: artisan, or the Commands list of the app's type (run, run-wordpress, run-symfony, …)
+     · $presets: the list · $use: the action that fills the input
      · $canEdit: the user is an admin of the panel · $editing: this list is in edit mode
      · $custom: the list was changed from the defaults. --}}
 <div class="mb-4" data-presets="{{ $kind }}">
@@ -26,12 +27,17 @@
         <div class="preset-editor">
             <form wire:submit="addPreset('{{ $kind }}')" class="input-group">
                 @if($kind === 'artisan')<span class="input-addon">php artisan</span>@else<span class="input-addon">$</span>@endif
-                <input type="text" wire:model="presetDraft" class="font-mono flex-1" maxlength="{{ \CipiGui\Support\Presets::MAX_LENGTH }}" placeholder="{{ $kind === 'artisan' ? 'horizon:terminate' : 'composer show --outdated' }}" autocomplete="off" aria-label="Command to save">
+                <input type="text" wire:model="presetDraft" class="font-mono flex-1" maxlength="{{ \CipiGui\Support\Presets::MAX_LENGTH }}" placeholder="{{ \CipiGui\Support\Presets::placeholder($kind) }}" autocomplete="off" aria-label="Command to save">
                 <button type="submit" class="btn btn-secondary"><x-cipi::icon name="plus" /> Save command</button>
             </form>
             @error('presetDraft') <p class="field-error">{{ $message }}</p> @enderror
             <p class="field-hint">
-                One list for every app and everyone on the panel. Leave the box empty to save what is in the input below.
+                @if($kind === 'artisan')
+                    One list for every app and everyone on the panel.
+                @else
+                    One list for every {{ \CipiGui\Support\Presets::label($kind) }} app and everyone on the panel — each type of app has its own.
+                @endif
+                Leave the box empty to save what is in the input below.
                 @if($custom)
                     <button type="button" wire:click="resetPresets('{{ $kind }}')" data-confirm="Restore the default list? The commands you added are removed and the ones you removed come back." data-confirm-label="Restore defaults" class="text-link">Restore the defaults</button>
                 @endif

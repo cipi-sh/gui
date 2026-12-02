@@ -1,9 +1,11 @@
-<div wire:init="loadLogs" @if($autoRefresh) wire:poll.5s="polledRefresh" @endif>
+<div wire:init="loadLogs" @if($autoRefresh) wire:poll.5s="polledRefresh" @endif data-log-app-type="{{ $appType }}">
+    @php $ownLog = $this->ownLogType(); @endphp
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div class="segmented" role="tablist" aria-label="Log type">
             @foreach($this->logTypeOptions() as $type)
-                <button type="button" role="tab" aria-selected="{{ $logType === $type ? 'true' : 'false' }}" wire:click="$set('logType', '{{ $type }}')" class="segmented-item {{ $logType === $type ? 'active' : '' }}">
-                    {{ ['all' => 'All', 'php' => 'PHP-FPM', 'nginx' => 'Nginx'][$type] ?? ucfirst($type) }}
+                <button type="button" role="tab" aria-selected="{{ $logType === $type ? 'true' : 'false' }}" wire:click="$set('logType', '{{ $type }}')" class="segmented-item {{ $logType === $type ? 'active' : '' }}"
+                        @if($type === $ownLog) title="The app's own log" data-log-own @endif>
+                    {{ $this->logLabel($type) }}
                 </button>
             @endforeach
         </div>
@@ -33,7 +35,7 @@
     @if($loading && empty($files))
         <div class="terminal"><div class="terminal-body"><div class="terminal-line dim">Loading logs…</div></div></div>
     @elseif(empty($files))
-        @include('cipi-gui::partials.terminal', ['lines' => [], 'title' => $appName.' — '.($logType === 'all' ? 'all logs' : $logType)])
+        @include('cipi-gui::partials.terminal', ['lines' => [], 'title' => $appName.' — '.($logType === 'all' ? 'all logs' : $this->logLabel($logType))])
     @else
         <div class="space-y-4">
             @foreach($files as $file)

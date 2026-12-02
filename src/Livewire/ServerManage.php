@@ -6,6 +6,7 @@ use CipiGui\Livewire\Concerns\InteractsWithCipiServer;
 use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
 use CipiGui\Livewire\Concerns\ManagesBackups;
 use CipiGui\Livewire\Concerns\ManagesMesh;
+use CipiGui\Livewire\Concerns\ManagesServerDomain;
 use CipiGui\Livewire\Concerns\ManagesSync;
 use CipiGui\Livewire\Concerns\ManagesUpdatePolicy;
 use CipiGui\Models\CipiServer;
@@ -26,11 +27,13 @@ class ServerManage extends Component
     use ManagesAsyncJobs;
     use ManagesBackups;
     use ManagesMesh;
+    use ManagesServerDomain;
     use ManagesSync;
     use ManagesUpdatePolicy;
 
     public const TABS = [
         'overview' => 'Overview',
+        'domain' => 'Domain',
         'metrics' => 'Metrics',
         'disk' => 'Disk',
         'php' => 'PHP',
@@ -53,7 +56,7 @@ class ServerManage extends Component
 
     /** The section column groups TABS under these headings, in this order. */
     public const TAB_GROUPS = [
-        'General' => ['overview', 'metrics', 'health', 'monitor'],
+        'General' => ['overview', 'domain', 'metrics', 'health', 'monitor'],
         'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages'],
         'Security' => ['ssh', 'firewall', 'zt', 'ip'],
         'Operations' => ['backups', 'sync', 'updates', 'smtp', 'disk'],
@@ -316,6 +319,8 @@ class ServerManage extends Component
                 }
             },
             'backups' => fn () => $this->loadBackups(),
+            // The wildcard record of the server: webhooks Cipi answers, a name for the API, previews.
+            'domain' => fn () => $this->loadServerDomain(),
             'engines' => function () {
                 $this->enginesData = $this->client()->listDatabaseEngines() + ['default' => null, 'engines' => []];
                 $this->rememberEngineServers($this->currentServer()?->id, (array) $this->enginesData['engines']);

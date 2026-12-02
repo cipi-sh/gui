@@ -4,6 +4,8 @@ namespace CipiGui\Livewire;
 
 use CipiGui\Livewire\Concerns\InteractsWithCipiServer;
 use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
+use CipiGui\Livewire\Concerns\ManagesPreviews;
+use CipiGui\Livewire\Concerns\ManagesWebhook;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
@@ -33,6 +35,8 @@ class AppDetail extends Component
     use ManagesAsyncJobs {
         jobLiveLines as protected jobOutputLines;
     }
+    use ManagesPreviews;
+    use ManagesWebhook;
 
     /** The lists the panel ships with; what the tabs show is Presets::get(), which an admin can edit. */
     public const ARTISAN_PRESETS = Presets::DEFAULTS[Presets::ARTISAN];
@@ -43,7 +47,7 @@ class AppDetail extends Component
     public const TAB_GROUPS = [
         'General' => ['overview', 'metrics', 'logs'],
         'Web' => ['domains', 'routing', 'cache', 'octane', 'access'],
-        'Deploy' => ['deploy', 'yml', 'env', 'authjson'],
+        'Deploy' => ['deploy', 'previews', 'yml', 'env', 'authjson'],
         'Tools' => ['artisan', 'run'],
     ];
 
@@ -86,6 +90,9 @@ class AppDetail extends Component
     public string $editEnv = AppEnv::DEFAULT;
 
     public string $editRepository = '';
+
+    /** The repository is a public one that is not ours: read over https, deployed by hand. */
+    public bool $editPublic = false;
 
     public string $editDomain = '';
 
@@ -543,6 +550,7 @@ class AppDetail extends Component
             $this->editBranch = $this->app['branch'];
             $this->editEnv = $this->app['env'];
             $this->editRepository = $this->app['repository'];
+            $this->editPublic = (bool) $this->app['public_repository'];
             $this->editDomain = $this->app['domain'];
             $this->editNodeMode = (string) ($this->app['node_mode'] ?? '');
             $this->editNodeVersion = (string) ($this->app['node_version'] ?? '');
@@ -597,11 +605,15 @@ class AppDetail extends Component
         if ($this->isOctaneApp($app)) {
             $tabs['octane'] = 'Octane';
         }
-        $tabs += [
-            'deploy' => 'Deploy',
-            'yml' => 'cipi.yml',
-        ];
-        if ($isLaravel && $can('env')) {
+        $tabs['deploy'] = 'Deploy';
+        if ($this->appCanHavePreviews($app)) {
+            // A branch of the repository on a URL of its own, under the server's domain.
+            $tabs['previews'] = 'Previews';
+        }
+        $tabs['yml'] = 'cipi.yml';
+        // Every app deployed in releases has a .env of its own: WordPress, Symfony, Node and
+        // Laravel Rust apps as well as Laravel ones. A custom app has none.
+        if ($this->appHasEnvFile($app) && $can('env')) {
             $tabs['env'] = 'Environment';
         }
         if (! $isNode && $can('env')) {
@@ -623,6 +635,25 @@ class AppDetail extends Component
         return $tabs;
     }
 
+    /**
+     * A preview is another branch of the app's repository, made like the app:
+     * for every type deployed from one. Not for a preview itself.
+     *
+     * @param  array<string, mixed>  $app
+     */
+    protected function appCanHavePreviews(array $app): bool
+    {
+        return $this->appType($app) !== 'custom'
+            && (string) ($app['repository'] ?? '') !== ''
+            && $this->appPreviewOf($app) === null;
+    }
+
+    /** The app's deploy options: every type deployed in releases has some. */
+    protected function appHasDeployOptions(array $app): bool
+    {
+        return $this->appType($app) !== 'custom';
+    }
+
     public function setTab(string $tab): void
     {
         if (! array_key_exists($tab, $this->tabs())) {
@@ -641,6 +672,7 @@ class AppDetail extends Component
             'cache' => [$this->loadPageCache(), $this->loadCacheExtras()],
             'octane' => $this->loadOctane(),
             'deploy' => $this->loadDeployTab(),
+            'previews' => $this->loadPreviews(),
             'yml' => $this->loadYml(),
             'env' => $this->loadEnv(),
             'authjson' => $this->loadAuthJson(),
@@ -652,9 +684,14 @@ class AppDetail extends Component
 
     protected function loadDeployTab(): void
     {
-        // A Node app has deploy options too: the releases kept, and the two clocks.
-        if ($this->isLaravelApp($this->app ?? []) || $this->isNodeApp($this->app ?? [])) {
+        // Every app deployed in releases has deploy options: the releases kept and the two
+        // clocks for all, and what its recipe can turn on or off for each type.
+        if ($this->appHasDeployOptions($this->app ?? [])) {
             $this->loadDeployConfig();
+        }
+        // Where a push goes and whether it deploys: for whoever may edit the app.
+        if ((string) ($this->app['repository'] ?? '') !== '' && $this->allowed('edit')) {
+            $this->loadWebhook();
         }
         if (! $this->auditLoaded) {
             $this->loadDeployAudit();
@@ -865,6 +902,15 @@ class AppDetail extends Component
         }
         if ($this->editRepository !== (string) $this->app['repository']) {
             $payload['repository'] = $this->editRepository;
+        }
+        // Sent when it changes, and again with a new repository that is public too.
+        if ($this->editPublic !== (bool) $this->app['public_repository'] || ($this->editPublic && isset($payload['repository']))) {
+            if ($this->editPublic && trim($this->editRepository) === '') {
+                $this->addError('editRepository', 'A public repository needs its address.');
+
+                return;
+            }
+            $payload['public'] = $this->editPublic;
         }
         if ($this->editDomain !== '' && $this->editDomain !== (string) $this->app['domain']) {
             $payload['domain'] = strtolower($this->editDomain);
@@ -1809,7 +1855,7 @@ class AppDetail extends Component
     {
         $this->deployConfigUnsupported = false;
 
-        if (! $this->isLaravelApp($this->app ?? []) && ! $this->isNodeApp($this->app ?? [])) {
+        if (! $this->appHasDeployOptions($this->app ?? [])) {
             $this->deployConfigUnsupported = true;
 
             return;
@@ -1853,7 +1899,7 @@ class AppDetail extends Component
             return;
         }
 
-        $node = $this->isNodeApp($this->app ?? []);
+        $type = $this->appType($this->app ?? []);
         $this->dcNodeBuild = trim($this->dcNodeBuild);
         $this->validate([
             'dcKeepReleases' => ['required', 'integer', 'min:1', 'max:20'],
@@ -1863,9 +1909,11 @@ class AppDetail extends Component
             'dcStepTimeout' => ['required', 'integer', 'min:60', 'max:1800'],
         ] : []), [], ['dcBuildTimeout' => 'build time limit', 'dcStepTimeout' => 'step time limit', 'dcKeepReleases' => 'releases to keep']);
 
-        // A Node app's recipe has no artisan hooks, and its build command is on the Node tab.
+        // What each recipe takes, and nothing else: the server refuses the whole save for an
+        // option the type does not have. Artisan hooks are Laravel's; a Node and a Laravel Rust
+        // app have their build command on the Node tab; WordPress has no migrations.
         $payload = ['keep_releases' => (int) $this->dcKeepReleases, 'predeploy_snapshot' => $this->dcPredeploySnapshot];
-        if (! $node) {
+        if ($type === 'laravel') {
             $payload += [
                 'migrate' => $this->dcMigrate,
                 'optimize' => $this->dcOptimize,
@@ -1875,6 +1923,12 @@ class AppDetail extends Component
                 'node_build' => $this->dcNodeBuild,
                 'extra_artisan' => array_values(array_filter(array_map('trim', explode("\n", $this->dcExtraArtisan)))),
             ];
+        }
+        if (in_array($type, ['symfony', 'laravel-rust'], true)) {
+            $payload['migrate'] = $this->dcMigrate;
+        }
+        if (in_array($type, ['wordpress', 'symfony'], true)) {
+            $payload['node_build'] = $this->dcNodeBuild;
         }
         // Only to a server that knows them: an older one would refuse the whole save.
         if ($this->dcTimeouts) {
@@ -2541,7 +2595,7 @@ class AppDetail extends Component
         $this->envUnsupported = false;
         $this->envLoaded = false;
 
-        if (! $this->isLaravelApp($this->app ?? [])) {
+        if (! $this->appHasEnvFile($this->app ?? [])) {
             $this->envUnsupported = true;
 
             return;
@@ -3028,7 +3082,7 @@ class AppDetail extends Component
 
     public function editPresets(string $kind): void
     {
-        if (! Access::isAdmin($this->panelUser()) || ! Presets::isKind($kind)) {
+        if (! Access::isAdmin($this->panelUser()) || ! Presets::isKind($kind) || ($kind !== Presets::ARTISAN && $kind !== $this->runPresetKind())) {
             return;
         }
 
@@ -3045,6 +3099,7 @@ class AppDetail extends Component
         }
 
         $command = trim($this->presetDraft) !== '' ? $this->presetDraft : ($kind === Presets::ARTISAN ? $this->artisanCommand : $this->runCommand);
+        $label = $kind === Presets::ARTISAN ? '' : Presets::label($kind).' ';
         if ($error = Presets::error($kind, $command)) {
             $this->addError('presetDraft', $error);
 
@@ -3054,7 +3109,7 @@ class AppDetail extends Component
         $this->resetErrorBag('presetDraft');
         Presets::add($kind, $command);
         $this->presetDraft = '';
-        $this->dispatch('notify', type: 'success', message: 'Saved to the list — for every app and everyone on the panel.');
+        $this->dispatch('notify', type: 'success', message: 'Saved to the list — for every '.$label.'app and everyone on the panel.');
     }
 
     public function removePreset(string $kind, string $command): void
@@ -3076,10 +3131,19 @@ class AppDetail extends Component
         $this->dispatch('notify', type: 'success', message: 'The list is back to the panel\'s defaults.');
     }
 
-    /** Editing the lists is for admins of the panel: they are shared by every app and every user. */
+    /** The Commands list of this app: each type of app has its own. */
+    public function runPresetKind(): string
+    {
+        return Presets::runKind($this->appType($this->app ?? []));
+    }
+
+    /**
+     * Editing the lists is for admins of the panel: they are shared by every app and every user.
+     * On an app's page the lists are Artisan's and the one of its type — no other.
+     */
     protected function presetsAllowed(string $kind): bool
     {
-        if (! Presets::isKind($kind)) {
+        if (! Presets::isKind($kind) || ($kind !== Presets::ARTISAN && $kind !== $this->runPresetKind())) {
             return false;
         }
         if (! Access::isAdmin($this->panelUser())) {
@@ -3217,6 +3281,7 @@ class AppDetail extends Component
             'cache' => [$this->loadPageCache(), $this->loadCacheExtras()],   // a deploy empties it; a Valkey job changes it
             'octane' => $this->loadOctane(),
             'deploy' => $this->loadDeployTab(),
+            'previews' => $this->loadPreviews(),   // one was created, or deleted
             'yml' => $this->loadYml(),
             default => null,
         };
@@ -3247,6 +3312,10 @@ class AppDetail extends Component
 
         if ($this->activeTab === 'deploy') {
             $this->loadDeployTab();
+        }
+        if ($this->activeTab === 'previews') {
+            // A preview that failed at its first deploy exists all the same: show it.
+            $this->loadPreviews();
         }
         if ($this->activeTab === 'octane') {
             // A switch that was rolled back left the app where it was: show it as it is.
@@ -3340,8 +3409,11 @@ class AppDetail extends Component
                 'ariaLabel' => 'App sections',
             ],
             'artisanPresets' => Presets::get(Presets::ARTISAN),
-            'runPresets' => Presets::get(Presets::RUN),
-            'presetsCustom' => [Presets::ARTISAN => Presets::isCustom(Presets::ARTISAN), Presets::RUN => Presets::isCustom(Presets::RUN)],
+            'runPresets' => Presets::get($runKind = $this->runPresetKind()),
+            'runKind' => $runKind,
+            'appType' => $this->appType($this->app ?? []),
+            'presetsCustom' => [Presets::ARTISAN => Presets::isCustom(Presets::ARTISAN), $runKind => Presets::isCustom($runKind)],
+            'canManageServer' => $server ? Access::canManageServer($this->panelUser(), $server->id) : false,
             'canEditPresets' => Access::isAdmin($this->panelUser()),
             'isAdmin' => Access::isAdmin($this->panelUser()),
             'canManageNginx' => $this->app !== null && $this->canManageNginx(),

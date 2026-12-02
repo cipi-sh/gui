@@ -92,6 +92,9 @@ class Apps extends Component
 
     public string $repository = '';
 
+    /** The repository is a public one that is not ours: read over https, deployed by hand (no webhook). */
+    public bool $publicRepo = false;
+
     /** Empty: the server deploys main when the repository has it, else the repository's default branch. */
     public string $branch = '';
 
@@ -387,7 +390,7 @@ class Apps extends Component
             'user', 'domain', 'repository', 'branch', 'env', 'docroot', 'engine', 'dbName',
             'nodeMode', 'nodeFramework', 'nodeVersion', 'nodeBuild', 'nodeStart',
             'nodeOutput', 'nodeHealthPath', 'octane', 'assetBuild',
-            'bedrock', 'noDb', 'rustQueue', 'rustScheduler', 'rustSsr', 'symfonyWorker', 'symfonyScheduler',
+            'bedrock', 'noDb', 'rustQueue', 'rustScheduler', 'rustSsr', 'symfonyWorker', 'symfonyScheduler', 'publicRepo',
         ]);
         $this->appKind = 'laravel';
         $this->createDraft = false;
@@ -608,6 +611,18 @@ class Apps extends Component
         return $branch === '' ? [] : ['branch' => $branch];
     }
 
+    /**
+     * `public` only when ticked, and only with a repository: a public
+     * repository that is not ours is read over https, with no deploy key and
+     * no webhook on it — the app deploys when asked, never on push.
+     *
+     * @return array{public?: true}
+     */
+    protected function publicRepoPayload(): array
+    {
+        return $this->publicRepo && trim($this->repository) !== '' ? ['public' => true] : [];
+    }
+
     /** Whether the create form's server has PostgreSQL among its engines. */
     protected function hasPostgres(): bool
     {
@@ -692,7 +707,7 @@ class Apps extends Component
         $payload = [
             'user' => $this->user, 'domain' => strtolower($this->domain), 'env' => $this->env,
             'framework' => $framework, 'repository' => $this->repository,
-        ] + $this->branchPayload();
+        ] + $this->branchPayload() + $this->publicRepoPayload();
         if ($isRust) {
             foreach (['node_version' => $this->nodeVersion, 'build' => $this->nodeBuild, 'health_path' => $this->nodeHealthPath] as $key => $value) {
                 if (trim($value) !== '') {
@@ -827,7 +842,7 @@ class Apps extends Component
         $payload = ['user' => $this->user, 'domain' => strtolower($this->domain), 'env' => $this->env];
 
         if ($isNode) {
-            $payload += ['node' => $this->nodeMode, 'repository' => $this->repository] + $this->branchPayload();
+            $payload += ['node' => $this->nodeMode, 'repository' => $this->repository] + $this->branchPayload() + $this->publicRepoPayload();
             foreach ([
                 'framework' => $this->nodeFramework,
                 'node_version' => $this->nodeVersion,
@@ -845,7 +860,7 @@ class Apps extends Component
 
             if ($this->repository !== '') {
                 $payload['repository'] = $this->repository;
-                $payload += $this->branchPayload();
+                $payload += $this->branchPayload() + $this->publicRepoPayload();
             }
             // Always said for a custom app: "/" is htdocs itself. A Cipi older
             // than 5.18.0 asks for the docroot when it is not given, with no
