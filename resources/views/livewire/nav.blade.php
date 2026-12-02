@@ -4,6 +4,7 @@
             <p class="nav-section" wire:key="nav-{{ $link['section'] }}">{{ $link['section'] }}</p>
         @else
             <a href="{{ $link['href'] }}" wire:key="nav-{{ $link['href'] }}" class="nav-link {{ $link['active'] ? 'active' : '' }}" @if(isset($link['title'])) title="{{ $link['title'] }}" @endif
+               data-tip="{{ $link['label'] }}{{ isset($link['meta']) ? ' · '.$link['meta'] : '' }}"
                @if($link['active']) aria-current="page" @endif
                @if($mobile) x-on:click="mobileNavOpen = false" @endif>
                 <x-cipi::icon :name="$link['icon']" />
