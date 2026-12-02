@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.17.0] — 2026-12-02
+
+**In the list of apps, the previews of a branch are under the app they are of.** A preview is an app on the server, and the list showed it as one more app, wherever its name put it. Now it is a row of its app — called by its branch, on a line that comes down from the app — and it is apps that the list counts.
+
+**The sidebar has one entry for what the panel is connected to: Connections.** *Integrations* was a second entry right under it, and the two opened pages with the same section column. That column is how one goes from the servers to the providers and back: the sidebar no longer says it twice.
+
+### Changed
+
+- **Apps: a preview is a row of its app.**
+  - Right under the app, in the order of their branches, joined to it by a line; there is no rule between an app and its previews, so they read as one block.
+  - The row is called by **its branch** — the name of the preview is its tooltip, its address is under it as for any app — and shows what is its own: environment, runtime, database, last deploy, status, and the same actions (Deploy, Manage, the menu). Its type and its server are the app's and are not said again: the Type column says *Preview*.
+  - **Apps are what is counted**: the line under the list (`4 of 4 apps on 2 servers · 2 previews of a branch`) and the counts of the Server and Type menus. A type shows the apps made as it, each with its previews.
+  - **Search** finds a preview by its branch too. A preview that matches is shown under its app, even when the app itself does not match; an app that matches keeps its previews.
+  - On a phone, a preview is a card under its app's, indented, on the same line.
+  - A preview whose app is not in the list — the user may see the preview and not the app, or the server no longer has the app — stays a row of its own, with *Preview* next to its type, as before.
+- **Sidebar: Connections alone.** The *Integrations* entry is gone from the Panel group. *Connections* opens the servers, as it did, and its section column has *Servers* and, under *Integrations*, every provider and each group — unchanged. The entry is the current one on the Integrations page too, and *Connections* above that page's title is a link back to the servers.
+
+### Notes
+
+- Nothing more is asked of a server: the list is grouped by `preview_of`, which the apps already carried. A server that does not report it has no previews to group.
+- `/integrations` is where it was, and so are the links to it (Settings, an integration's page, the section column).
+- No migration, no new setting.
+- `Support\AppGroups` makes the groups without the framework: `tests/Unit/AppGroupsTest.php`, and `tests/standalone.php` (579 checks). `tests/Feature/Release4170Test.php`: the list with two previews of an app — the rows, the counts, a search, a type, a preview without its app — and the sidebar on the pages of Connections and Integrations. The 4.15.0 test of the sidebar follows.
+
 ## [4.16.0] — 2026-12-02
 
 **Each type of app has what is its own**: its commands, its log, its `.env`, its deploy options. And the server gets **a domain of its own** — one wildcard record — under which Cipi answers every app's Git webhook, so the `cipi/agent` package is optional, and makes **previews of a branch**.
