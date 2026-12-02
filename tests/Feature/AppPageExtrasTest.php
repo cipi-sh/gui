@@ -245,6 +245,56 @@ class AppPageExtrasTest extends TestCase
     }
 
     #[Test]
+    public function the_copy_buttons_of_a_job_copy_what_it_printed_last(): void
+    {
+        // The report: Copy and MD in the summary of a finished job did nothing ("raw is not defined")
+        // after its output had been followed live. What they copy is an attribute of the terminal,
+        // drawn again with every update — and the terminal of each stage has a key of its own.
+        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])
+            ->call('deploy')
+            ->assertSeeHtml('wire:key="job-terminal-waiting"');
+
+        $this->job['output'] = "→ Deploying shop…\n";
+        $page->call('pollJob')
+            ->assertSeeHtml('<div data-job-live wire:key="job-terminal-live">')
+            ->assertSeeHtml('data-terminal data-copy="→ Deploying shop…">')
+            ->assertSeeHtml('data-terminal-copy="text"')
+            ->assertSeeHtml('data-terminal-copy="markdown"')
+            ->assertDontSeeHtml('job-terminal-waiting');
+
+        $this->job['output'] = "→ Deploying shop…\ntask deploy:vendors\n";
+        $page->call('pollJob')
+            ->assertSeeHtml("data-terminal data-copy=\"→ Deploying shop…\ntask deploy:vendors\">");
+
+        $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => "→ Deploying shop…\ntask deploy:vendors\n  It's \"live\" & <done>\n✓ Deployed", 'result' => null];
+        $page->call('pollJob')
+            ->assertSet('jobRunning', false)
+            ->assertSeeHtml("data-terminal data-copy=\"→ Deploying shop…\ntask deploy:vendors\n  It&#039;s &quot;live&quot; &amp; &lt;done&gt;\n✓ Deployed\" wire:key=\"job-terminal-output\">")
+            ->assertDontSeeHtml('job-terminal-live')
+            // Nothing of the output is Alpine state: the buttons ask the terminal they are in.
+            ->assertSeeHtml('x-on:click="window.cipiCopy(window.cipiTerminalText($el))')
+            ->assertSeeHtml('x-on:click="window.cipiCopy(window.cipiCodeBlock(window.cipiTerminalText($el)))"')
+            ->assertDontSeeHtml('window.cipiCopy(raw)')
+            ->assertDontSeeHtml('window.cipiCopy(md)');
+    }
+
+    #[Test]
+    public function the_clock_of_a_job_reads_its_end_from_the_page(): void
+    {
+        // On Livewire 3 the clock of a finished job kept counting: its end was Alpine state, set once.
+        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])
+            ->call('deploy')
+            ->assertSeeHtml('data-job-clock')
+            ->assertSeeHtml('data-end=""');
+
+        $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => '✓ Deployed', 'result' => null];
+        $page->call('pollJob');
+
+        $this->assertMatchesRegularExpression('/data-job-clock\s+data-start="\d{13}" data-end="\d{13}"/', $page->html());
+        $page->assertDontSeeHtml('end: null');
+    }
+
+    #[Test]
     public function a_deploy_on_an_older_api_is_followed_through_its_log(): void
     {
         // Before 1.44 a running job has no output; the page already reads the last lines of deploy.log.

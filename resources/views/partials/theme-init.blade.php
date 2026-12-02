@@ -49,5 +49,21 @@
         done();
         return Promise.resolve();
     };
+
+    // The text of the terminal a button is in: its data-copy, as the server last drew it. Read at
+    // the click, so it is never the text of an earlier render (partials/terminal.blade.php).
+    window.cipiTerminalText = function (el) {
+        var terminal = el && el.closest ? el.closest('[data-terminal]') : null;
+        return terminal ? (terminal.getAttribute('data-copy') || '') : '';
+    };
+
+    // A text as a Markdown code block. The fence is longer than any run of backticks in the text,
+    // so an output that has ``` in it does not close the block early.
+    window.cipiCodeBlock = function (text) {
+        text = String(text == null ? '' : text);
+        var fence = '```';
+        while (text.indexOf(fence) !== -1) fence += '`';
+        return fence + 'text\n' + text + (text !== '' ? '\n' : '') + fence;
+    };
 })();
 </script>

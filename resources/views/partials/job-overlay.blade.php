@@ -24,10 +24,15 @@
                     <p class="text-xs text-muted mt-0.5 flex flex-wrap items-center gap-2">
                         <span class="badge {{ $status === 'completed' ? 'badge-green' : ($status === 'failed' ? 'badge-red' : 'badge-accent') }}">{{ ucfirst($status) }}</span>
                         @if($activeJobStartedAt)
-                            <span class="tabular-nums"
-                                  x-data="{ start: {{ (int) $activeJobStartedAt }}, end: {{ $activeJobFinishedAt ? (int) $activeJobFinishedAt : 'null' }}, now: Date.now() }"
-                                  x-init="if (!end) { const t = setInterval(() => { now = Date.now(); if (end) clearInterval(t) }, 1000) }"
-                                  x-text="Math.max(0, Math.round(((end ?? now) - start) / 1000)) + 's'"></span>
+                            {{-- When the job started and ended are attributes, read at every tick: with the end
+                                 as Alpine state, set up once, the clock of a finished job kept counting on
+                                 Livewire 3 (x-data is not read again when it changes). --}}
+                            <span class="tabular-nums" data-job-clock
+                                  data-start="{{ (int) $activeJobStartedAt }}" data-end="{{ $activeJobFinishedAt ? (int) $activeJobFinishedAt : '' }}"
+                                  x-data="{ now: Date.now(), timer: null,
+                                            init() { this.timer = setInterval(() => { this.now = Date.now(); if (this.$el.dataset.end) clearInterval(this.timer) }, 1000) },
+                                            destroy() { clearInterval(this.timer) } }"
+                                  x-text="Math.max(0, Math.round((($el.dataset.end ? Number($el.dataset.end) : now) - Number($el.dataset.start)) / 1000)) + 's'"></span>
                         @endif
                         @if($activeJobType)
                             <code class="text-2xs">{{ $activeJobType }}</code>
@@ -81,20 +86,26 @@
             @endif
 
             @php $liveLines = ($jobRunning ?? false) ? $this->jobLiveLines() : []; @endphp
+            {{-- Four things can stand here, one after the other: the wait, the output as it comes, the
+                 output of the finished job, its result. Each has a wire:key, so one is never patched
+                 into the next: the live terminal sits in a wrapper the final one does not have, and
+                 patched in place the wrapper became the terminal, the terminal its header — with
+                 the Copy and MD buttons of a finished job left pointing at nothing. --}}
             @if($liveLines !== [])
                 {{-- The job is running and its command has printed something: follow it. --}}
-                <div data-job-live>
+                <div data-job-live wire:key="job-terminal-live">
                     @include('cipi-gui::partials.terminal', ['lines' => $liveLines, 'title' => 'cipi · '.($activeJobType ?? 'output'), 'subtitle' => 'live', 'follow' => true])
                 </div>
             @elseif($activeJobOutput)
-                @include('cipi-gui::partials.terminal', ['lines' => explode("\n", $activeJobOutput), 'title' => 'cipi · '.($activeJobType ?? 'output')])
+                @include('cipi-gui::partials.terminal', ['lines' => explode("\n", $activeJobOutput), 'title' => 'cipi · '.($activeJobType ?? 'output'), 'terminalKey' => 'job-terminal-output'])
             @elseif($activeJobResult && $secrets === [])
                 @include('cipi-gui::partials.terminal', [
                     'lines' => explode("\n", json_encode($activeJobResult, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)),
                     'title' => 'result.json',
+                    'terminalKey' => 'job-terminal-result',
                 ])
             @elseif($jobRunning ?? false)
-                <div class="terminal">
+                <div class="terminal" wire:key="job-terminal-waiting">
                     <div class="terminal-header">
                         <span class="terminal-dot" style="background:#ff5f57;"></span>
                         <span class="terminal-dot" style="background:#febc2e;"></span>
