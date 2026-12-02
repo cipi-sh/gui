@@ -5,7 +5,7 @@
     $terminalCopy = ($stripPrompt ?? false)
         ? implode("\n", array_map(fn ($l) => preg_replace('/^\$ /', '', $l), $terminalLines))
         : $terminalText;
-    // Written here, not with an @if inside the tag: nothing to tell apart from the tag's own attributes.
+    // Written here, not by a Blade condition inside the tag: nothing to tell apart from the tag's own attributes.
     $terminalKeyAttribute = is_string($terminalKey ?? null) && $terminalKey !== '' ? ' wire:key="'.e($terminalKey).'"' : '';
 @endphp
 {{-- What the two buttons copy is an attribute of the terminal (data-copy), read when a button is

@@ -36,8 +36,9 @@ class ServersTest extends TestCase
             ->assertOk()
             ->assertSeeHtml('terminal-line prompt">$ sudo cipi api token create --name=gui --abilities=')
             ->assertDontSeeHtml('prompt">$ cipi api</div>')
-            ->assertSeeHtml("raw: 'sudo cipi api token create --name=gui")
-            ->assertDontSeeHtml("raw: '$ cipi api");
+            // What Copy and MD hand over is the terminal's data-copy (4.14.2), the command without its prompt.
+            ->assertSeeHtml('data-terminal data-copy="sudo cipi api token create --name=gui --abilities=')
+            ->assertDontSeeHtml('data-copy="$ ');
     }
 
     #[Test]
