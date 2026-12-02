@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.14.1] — 2026-12-02
+
+**A new Laravel Rust app starts from PostgreSQL where the server has it.** The driver of an app's database is compiled into its binary — a Cargo feature of `laravel-rust` — and the skeleton Laravel publishes builds PostgreSQL's alone. The form sent the server's default engine, MariaDB on most servers: the first deploy of that skeleton compiled for minutes and then could not open its database.
+
+### Changed
+
+- **Laravel Rust, the database engine**: on a server with PostgreSQL the form starts from it when the type is chosen; the server's default is still one click away, and a choice made is kept. Moving to another type goes back to the server's default. The other types start where they did.
+- **An engine that is not PostgreSQL is said in the form**, not by the first deploy: the feature to add to `laravel-rust` in `Cargo.toml` (`database-mysql`), and the other way — PostgreSQL, chosen below or installed first. The note follows the engine chosen and goes away with *No database*.
+
+### Notes
+
+- With a current Cipi the first deploy of such an app stops before anything is built and says the same; this is the form saying it earlier.
+- `tests/Feature/CreateAppTest.php`: PostgreSQL as the start where the server has it and the request that follows, the engine going back to the default with the type, the note on a server without PostgreSQL.
+
 ## [4.14.0] — 2026-12-01
 
 **WordPress, Symfony and Laravel Rust in the create form.** Three more app types next to Laravel, Node and Custom PHP — the ones a server with the matching Cipi and cipi/api creates with `framework`. On an older server the create job is refused with the server's own words.

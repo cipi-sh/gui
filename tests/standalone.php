@@ -1139,6 +1139,19 @@ namespace {
         'the rail scrolls like the sidebar it is: nothing takes the list\'s scrolling away, and there is no tooltip that would need it to');
     $check(str_contains((string) file_get_contents($root.'/src/Support/Sections.php'), "\$grouped['More'] = \$rest;"), 'a tab in no group is listed under More');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.0]'), 'version 4.14.0+ (changelog 4.14.0)');
+
+    echo "--- 4.14.1: the database engine of a new Laravel Rust app\n";
+    $appsC = (string) file_get_contents($root.'/src/Livewire/Apps.php');
+    $appsV = (string) file_get_contents($root.'/resources/views/livewire/apps.blade.php');
+    $check(str_contains($appsC, "if (\$this->appKind === 'rust' && \$this->hasPostgres()) {\n            return 'pgsql';")
+        && substr_count($appsC, '$this->engine = $this->preferredEngine();') === 5 && ! str_contains($appsC, '$this->engine = $this->defaultEngine();'),
+        'the form starts a Laravel Rust app from PostgreSQL where the server has it — wherever it picks an engine by itself');
+    $check(str_contains($appsC, "(\$this->appKind === 'rust') !== (\$previous === 'rust')"), 'the engine a type starts from is set when the form moves to or from Laravel Rust, and a choice within a type stays');
+    $check(str_contains($appsV, 'data-create-rust-driver') && str_contains($appsV, "@if(\$rustEngine !== '' && \$rustEngine !== 'pgsql')") && str_contains($appsV, '<code>database-mysql</code>')
+        && str_contains($appsV, 'Or choose PostgreSQL as the database engine below') && str_contains($appsV, 'Or install PostgreSQL on this server first'),
+        'an engine that is not PostgreSQL: the feature Cargo.toml needs, said in the form, and the PostgreSQL way');
+    $check(str_contains($appsV, '<select id="app-db-engine" wire:model.live="engine">') && str_contains($appsV, "\$rustEngine = \$noDb ? '' :"), 'the note follows the engine chosen, and goes with No database');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.1', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.1]'), 'version 4.14.1+ (changelog 4.14.1)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }
