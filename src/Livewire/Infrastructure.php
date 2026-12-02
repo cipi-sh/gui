@@ -22,11 +22,12 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
- * The page of one infrastructure connector (Cloudflare, DigitalOcean, AWS…):
- * its accounts as tabs, a tab per list the connector describes, the actions
- * on each row and on the list. What is read from a provider is kept for a
- * couple of minutes; anything done from here clears it. Admins only; the
- * accounts are added in Settings → Connectors. A connector describes, this
+ * The page of one integration (Cloudflare, DigitalOcean, AWS…): its accounts in
+ * a menu, a section per list the connector describes — in the section column,
+ * under the groups a large connector has (4.15.0; two rows of tabs before) —
+ * the actions on each row and on the list. What is read from a provider is
+ * kept for a couple of minutes; anything done from here clears it. Admins
+ * only; the accounts are added on the Integrations page. A connector describes, this
  * page renders and runs — the same split as in Studio.
  *
  * @property-read array{rows: array<mixed>, error: string|null} $listing
@@ -263,15 +264,10 @@ class Infrastructure extends Component
         unset($this->listing);
     }
 
-    public function selectGroup(string $group): void
+    /** The section column (partials/section-nav) picks a list by its key. */
+    public function setTab(string $tab): void
     {
-        foreach ($this->definition()->sections() as $section) {
-            if (! $section->isChild() && $section->group === $group) {
-                $this->select($section->key);
-
-                return;
-            }
-        }
+        $this->select($tab);
     }
 
     public function back(): void
@@ -532,6 +528,16 @@ class Infrastructure extends Component
         $isTab = in_array($section->key, array_map(fn (Section $s) => $s->key, $tabs), true);
         $current = $this->currentAccount();
 
+        // The section column: the lists under the groups of a large connector, or under its name.
+        $grouped = [];
+        foreach ($tabs as $t) {
+            $grouped[$t->group ?? $definition->short()][$t->key] = $t->label;
+        }
+        $accountOptions = $this->accounts()->map(fn (CipiConnectorAccount $a) => [
+            'value' => $a->uuid, 'label' => $a->name, 'hint' => $a->status ?: null,
+            'dot' => $a->isHealthy() ? 'dot-green' : ($a->status ? 'dot-red' : ''),
+        ])->all();
+
         return view('cipi-gui::livewire.infrastructure', [
             'definition' => $definition,
             'groups' => $groups,
@@ -550,6 +556,15 @@ class Infrastructure extends Component
             'formLabel' => $formAction->label ?? '',
             'formConfirm' => $formAction?->confirm,
             'formDanger' => (bool) ($formAction->danger ?? false),
+            'accountOptions' => $accountOptions,
+            'sectionNav' => [
+                'sections' => $grouped,
+                'activeTab' => $isTab ? $section->key : (string) $section->parent,
+                'counts' => [],
+                'backHref' => route('cipi-gui.integrations'),
+                'backLabel' => 'Integrations',
+                'ariaLabel' => $definition->label().' sections',
+            ],
         ])->title($definition->label());
     }
 }

@@ -16,6 +16,14 @@ trait InteractsWithCipiServer
     protected const APP_FRAMEWORKS = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'laravel-rust' => 'Laravel Rust'];
 
     /**
+     * What a person calls the type of an app, in the order a list of them is shown: the framework
+     * where the server names one, else the kind. The filter of the Apps page (4.15.0) is by these:
+     * "Custom" used to be WordPress, Symfony and custom PHP sites together, and "Node" took the
+     * Laravel Rust apps in.
+     */
+    public const APP_TYPES = ['laravel' => 'Laravel', 'laravel-rust' => 'Laravel Rust', 'symfony' => 'Symfony', 'wordpress' => 'WordPress', 'node' => 'Node', 'custom' => 'Custom PHP'];
+
+    /**
      * The server this component talks to. Set by the component itself — the
      * route, the session, a row action that passes its server through
      * useServer() — and locked: the browser cannot point an open page at
@@ -340,9 +348,10 @@ trait InteractsWithCipiServer
     }
 
     /**
-     * What the app is, for everything that differs by type — the commands
-     * worth running, the log that is its own, the deploy options it has:
-     * laravel | wordpress | symfony | laravel-rust | node | custom.
+     * A key of APP_TYPES: laravel-rust, symfony or wordpress for an app made as one, else what
+     * appKind() says. For what is shown and filtered, and for everything that differs by type —
+     * the commands worth running, the log that is its own, the .env and the deploy options it has.
+     * Whether an app is of the Node family or a custom one to the server is still asked of appKind().
      *
      * @param  array<string, mixed>  $app
      */

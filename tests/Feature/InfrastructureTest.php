@@ -17,7 +17,7 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * Connectors (4.8.0): Settings → Connectors keeps the accounts, the sidebar
+ * Connectors (4.8.0): the Integrations page keeps the accounts, the sidebar
  * shows a connector once it has one, its page lists and acts at the
  * provider. Cloudflare is the one driven here; the others share the code
  * (tests/standalone-infrastructure.php runs each one's lists and forms).
@@ -51,12 +51,12 @@ class InfrastructureTest extends TestCase
     }
 
     #[Test]
-    public function settings_lists_every_connector_for_an_admin(): void
+    public function the_integrations_page_lists_every_connector_for_an_admin(): void
     {
         $this->fakeCloudflare();
         $this->actingAs($this->admin());
 
-        $this->get(route('cipi-gui.settings'))->assertOk()
+        $this->get(route('cipi-gui.integrations'))->assertOk()
             ->assertSee('data-connectors', false)
             ->assertSee('Cloudflare')->assertSee('DigitalOcean')->assertSee('Google Cloud')->assertSee('Microsoft Azure')->assertSee('OVHcloud');
     }
@@ -198,12 +198,12 @@ class InfrastructureTest extends TestCase
     }
 
     #[Test]
-    public function settings_groups_the_connectors_by_what_they_do(): void
+    public function the_integrations_page_groups_the_connectors_by_what_they_do(): void
     {
         $this->fakeCloudflare();
         $this->actingAs($this->admin());
 
-        $this->get(route('cipi-gui.settings'))->assertOk()
+        $this->get(route('cipi-gui.integrations'))->assertOk()
             ->assertSeeInOrder(['Clouds and servers', 'Domains and DNS', 'Object storage', 'Email', 'Monitoring and errors', 'Security'])
             ->assertSee('Johnny')->assertSee('Backblaze B2')->assertSee('Postmark')->assertSee('Oh Dear')->assertSee('Aikido')->assertSee('Hackly')->assertSee('Porkbun')
             ->assertSee('R2: buckets');
@@ -247,8 +247,9 @@ class InfrastructureTest extends TestCase
         $this->actingAs($this->member());
 
         $this->get(route('cipi-gui.infrastructure', ['connector' => 'cloudflare']))->assertForbidden();
-        $this->get(route('cipi-gui.settings'))->assertOk()->assertDontSee('data-connectors', false);
-        Livewire::test(Nav::class)->assertDontSee('Infrastructure');
+        $this->get(route('cipi-gui.integrations'))->assertForbidden();
+        $this->get(route('cipi-gui.settings'))->assertOk()->assertDontSee('data-connectors', false)->assertDontSee('data-settings-integrations', false);
+        Livewire::test(Nav::class)->assertDontSee('Infrastructure')->assertDontSee('Integrations');
     }
 
     #[Test]

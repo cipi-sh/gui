@@ -175,7 +175,7 @@
                 </div>
             @else
                 <div class="table-scroll">
-                    <table class="backup-matrix">
+                    <table class="backup-matrix" data-table-scrolls>
                         <thead>
                             <tr>
                                 <th class="backup-matrix-corner">&nbsp;</th>

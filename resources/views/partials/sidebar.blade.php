@@ -1,4 +1,4 @@
-<aside class="cipi-gui-sidebar hidden md:flex" aria-label="Main navigation">
+<aside class="cipi-gui-sidebar hidden lg:flex" aria-label="Main navigation">
   <div class="sidebar-inner">
     <div class="sidebar-brand">
         <a href="{{ route('cipi-gui.dashboard') }}" class="flex items-center gap-3 text-strong">

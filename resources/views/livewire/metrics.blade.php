@@ -133,8 +133,8 @@
                     <div><h2 class="card-title">Apps</h2><p class="card-subtitle">Latest minute · requests and 5xx from each app's access log · the last hour of requests.</p></div>
                 </div>
                 <div class="table-scroll">
-                    <table data-metrics-apps>
-                        <thead><tr><th>App</th><th>Health</th><th class="text-right">CPU</th><th class="text-right">Memory</th><th class="text-right">Req/min</th><th class="text-right">5xx</th><th class="text-right">Uptime 24h</th><th class="text-right">30d</th><th>Last hour</th></tr></thead>
+                    <table class="table-stack stack-all" data-metrics-apps>
+                        <thead><tr><th>App</th><th>Health</th><th class="text-right">CPU</th><th class="text-right">Memory</th><th class="text-right at-md">Req/min</th><th class="text-right at-md">5xx</th><th class="text-right at-lg">Uptime 24h</th><th class="text-right at-xl no-stack">30d</th><th class="at-xl no-stack">Last hour</th></tr></thead>
                         <tbody>
                             @forelse($apps as $a)
                                 @php $v = (array) ($a['values'] ?? []); $u = (array) ($a['uptime'] ?? []); $ok = $v['http_ok'] ?? null; @endphp
@@ -148,13 +148,13 @@
                                             <span class="text-xs tabular-nums ml-1">{{ isset($v['http_code']) ? (int) $v['http_code'] : '—' }} · {{ \CipiGui\Support\Metrics::format($v['http_ms'] ?? null, 'ms') }}</span>
                                         @endif
                                     </td>
-                                    <td class="text-right tabular-nums">{{ \CipiGui\Support\Metrics::format($v['cpu'] ?? null, '%') }}</td>
-                                    <td class="text-right tabular-nums">{{ \CipiGui\Support\Metrics::format($v['mem_mb'] ?? null, 'mb') }}</td>
-                                    <td class="text-right tabular-nums">{{ \CipiGui\Support\Metrics::format($v['req'] ?? null, 'count') }}</td>
-                                    <td class="text-right tabular-nums {{ ($v['http_5xx'] ?? 0) > 0 ? 'text-danger' : '' }}">{{ \CipiGui\Support\Metrics::format($v['http_5xx'] ?? null, 'count') }}</td>
-                                    <td class="text-right"><span class="uptime-pct {{ \CipiGui\Support\Metrics::uptimeClass($u['24h'] ?? null) }}">{{ is_numeric($u['24h'] ?? null) ? \CipiGui\Support\Metrics::format($u['24h'], '%', 2) : '—' }}</span></td>
-                                    <td class="text-right"><span class="uptime-pct {{ \CipiGui\Support\Metrics::uptimeClass($u['30d'] ?? null) }}">{{ is_numeric($u['30d'] ?? null) ? \CipiGui\Support\Metrics::format($u['30d'], '%', 2) : '—' }}</span></td>
-                                    <td>{!! $spark((array) ($a['spark']['req'] ?? []), 'spark') !!}</td>
+                                    <td class="text-right tabular-nums" data-label="CPU">{{ \CipiGui\Support\Metrics::format($v['cpu'] ?? null, '%') }}</td>
+                                    <td class="text-right tabular-nums" data-label="Memory">{{ \CipiGui\Support\Metrics::format($v['mem_mb'] ?? null, 'mb') }}</td>
+                                    <td class="text-right tabular-nums at-md" data-label="Req/min">{{ \CipiGui\Support\Metrics::format($v['req'] ?? null, 'count') }}</td>
+                                    <td class="text-right tabular-nums {{ ($v['http_5xx'] ?? 0) > 0 ? 'text-danger' : '' }} at-md" data-label="5xx">{{ \CipiGui\Support\Metrics::format($v['http_5xx'] ?? null, 'count') }}</td>
+                                    <td class="text-right at-lg" data-label="Uptime 24h"><span class="uptime-pct {{ \CipiGui\Support\Metrics::uptimeClass($u['24h'] ?? null) }}">{{ is_numeric($u['24h'] ?? null) ? \CipiGui\Support\Metrics::format($u['24h'], '%', 2) : '—' }}</span></td>
+                                    <td class="text-right at-xl no-stack"><span class="uptime-pct {{ \CipiGui\Support\Metrics::uptimeClass($u['30d'] ?? null) }}">{{ is_numeric($u['30d'] ?? null) ? \CipiGui\Support\Metrics::format($u['30d'], '%', 2) : '—' }}</span></td>
+                                    <td class="at-xl no-stack">{!! $spark((array) ($a['spark']['req'] ?? []), 'spark') !!}</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="9" class="text-muted">No apps on this server.</td></tr>

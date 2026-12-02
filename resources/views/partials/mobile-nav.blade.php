@@ -1,4 +1,4 @@
-<x-cipi::drawer show="mobileNavOpen" class="md:hidden">
+<x-cipi::drawer show="mobileNavOpen" class="lg:hidden">
     <div class="sidebar-brand">
         @include('cipi-gui::partials.logo')
         <span class="brand-name">cipi</span>

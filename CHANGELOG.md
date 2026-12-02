@@ -1,6 +1,6 @@
 # Changelog
 
-## [4.15.0] — 2026-12-02
+## [4.16.0] — 2026-12-02
 
 **Each type of app has what is its own**: its commands, its log, its `.env`, its deploy options. And the server gets **a domain of its own** — one wildcard record — under which Cipi answers every app's Git webhook, so the `cipi/agent` package is optional, and makes **previews of a branch**.
 
@@ -40,8 +40,49 @@
 - **What needs an up-to-date Cipi says so where it is**: the Domain section, Previews, the webhook block (which keeps *Recreate* and *Rotate secret* meanwhile), and the logs and `.env` of the other types, which the server refuses until then. Nothing else changes on a server that is not updated.
 - **Abilities**: the webhook block needs *Edit* on the app; previews and the server's domain need *Manage* on the server. The panel's token needs no new ability.
 - No migration. Each new list of commands is a setting of its own (`run_wordpress_presets`, `run_symfony_presets`, …), made when the list is first edited.
-- `tests/standalone.php`: 548 checks. The PHPUnit suite was not run for this release (it needs `vendor/`); what it asserts on was read against the change — the hint of an empty PHP-FPM log keeps its words, a Node app keeps its card.
+- `tests/standalone.php`: 565 checks. The PHPUnit suite was not run for this release (it needs `vendor/`); what it asserts on was read against the change — the hint of an empty PHP-FPM log keeps its words, a Node app keeps its card.
 - The demo API (`dev/demo`) answers the new routes: the server's domain, an app's webhook, previews.
+
+## [4.15.0] — 2026-12-02
+
+**The filters of a list are menus.** Apps had a row of pills per filter — *All, server 1, server 2, server 3* and *All, Laravel, Node, Custom* — that grew with the servers and put WordPress and Symfony under *Custom*. **Server** and **Type** are two menus now: any number of servers, with a field to find one, and every type on its own.
+
+**Integrations has a page of its own, under Connections** in the sidebar — it was a card at the bottom of Settings — and the two share a section column, as a server and an app have one.
+
+**A table fits the room it has.** It gives up columns as the window narrows and is a list of blocks on a phone, where it was cut at the edge of the page.
+
+### Added
+
+- **Integrations** (admins): `/integrations`, in the sidebar right under Connections. Every provider the panel can drive, in the six groups they had in Settings — clouds and servers, domains and DNS, object storage, email, monitoring and errors, security — whole, or one group at a time (`?category=dns`). Accounts are added, checked, edited and removed there, as before; an integration with an account still gets its entry in the sidebar, under Infrastructure.
+- **A section column for Connections and Integrations**: *Servers* (with how many) on one side, *All integrations* and each group (with how many are connected) on the other. One click from the servers to the providers and back; on a narrow window it is the *Section* drawer, like everywhere else.
+- **`<x-cipi::filter-menu>`**: a button that says what a list is narrowed to, and the choices under it, each with its count. With more than eight choices it has a field that finds one by its name — or, for a server, its host. Arrow keys move through it, Enter picks, Esc closes.
+
+### Changed
+
+- **Apps → Type has six entries, each its own**: Laravel, Laravel Rust, Symfony, WordPress, Node, Custom PHP. A type with no app is listed, dimmed, with its zero. `?type=` takes the six (`laravel-rust`, `symfony`, `wordpress` are new). **`?type=custom` is now the custom PHP apps alone** — it included WordPress and Symfony — and **`?type=node` no longer includes Laravel Rust**: a link kept from before shows fewer apps. What an app can do is decided as it was (a WordPress is still a custom app to the server, a Laravel Rust app a Node server); only what is shown and filtered changed.
+- **Apps and Databases → Server is a menu**, with each server's host, its dot and how many apps or databases it has. **Databases → Engine** too.
+- **An integration's page** (Cloudflare, AWS, Resend…) has its lists in a section column — *Zones, Workers, Pages, R2 buckets, Tunnels* — where it had one or two rows of tabs, with *Integrations* as the way back. Its accounts are a menu instead of a row of pills. *Accounts* opens the Integrations page on the provider's group.
+- **Settings** no longer lists the integrations: admins have a link to their page next to the one to Team.
+- **A table shows the columns it has room for** — its own room, not the screen's: the same table is narrower next to a section column than on a page without one. It is measured in the browser. With room for everything it keeps everything; without, it gives up its columns one set at a time, in an order each table has — in Apps *Database* and *Branch* first, then *Runtime* and *Last deploy*, then *Server* and *Type*, which move under the app's name — and gets them back as soon as they fit. So a server with a long name, or a branch named after a ticket, costs a column instead of the page; and a table of few, narrow columns keeps them where a wide one could not. One with nothing left to give up scrolls inside its card, as every table did.
+- **Under 34rem of room a table is a list of blocks** — the name, then each value with its label, then the actions — in Databases, Connections, Team, the integrations and their accounts, the firewall, notifications, and most tables of a server's and an app's tabs. Apps keeps its cards on a phone. The backup matrix of a server still scrolls: it is a grid.
+- **App → Deploy**: where the audit has no room for *Origin* and *By* — next to the Deploy card it rarely has — they are under the event (*panel · alice*) instead of off the edge of a table to scroll sideways.
+- Long server names in a row are cut, whole in their title.
+- **A menu stays on the screen**: the actions of a last row open upward, a menu near a side is moved in, and one taller than the room it has scrolls. On a phone the choices of a filter are as wide as the bar the filters are in.
+- **The sidebar is a drawer under 1024px** (it was 768px): a tablet held upright has the whole screen for the page, where a 250px sidebar left it the width of a large phone and every grid of the panel was laid out for more.
+- **Dashboard**: a server card has its four figures in a row where the card itself is wide enough, in two rows where two cards sit side by side.
+
+### Fixed
+
+- **The report**: Apps at about 1050px with several servers — the table ran off the page, *Manage* cut at the edge. The same on Databases, Connections, a server's Zero Trust tab and an app's Cache and Deploy tabs; on a phone, on a server's Backups, Services and Monitor tabs and an app's Cache and Deploy tabs.
+- **App → Deploy**: the steps of the pipeline overlapped at widths between a phone and a desktop.
+- **A long command or path inside a sentence** (`<code>`) pushed its card wider than a phone.
+- **Server → Sync**: the button that starts from another server widened the page when that server had a long name.
+
+### Notes
+
+- No migration, no new setting. The accounts of the integrations are the same rows; `/infrastructure/<provider>` is unchanged.
+- Before a table is measured — the first instant of a page — its width decides (70, 58 and 46rem of room), which needs container queries (every browser since 2023); the measuring does not, so a table fits either way.
+- Checked on the demo at 390, 768, 1024, 1280 and 1440px — every page and tab, 390 and 1280 in the light theme too — and with twelve servers, one of them with a long name: no page wider than the screen, no table that has to scroll. `tests/Feature/Release4150Test.php` and `tests/standalone.php` hold the rest — among it, that every table of the panel fits, stacks, or says it scrolls on purpose.
 
 ## [4.14.3] — 2026-12-02
 

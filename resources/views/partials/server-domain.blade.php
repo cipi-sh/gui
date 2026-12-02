@@ -74,15 +74,15 @@
                 @if($sdPreviews === [])
                     <p class="px-5 pb-5 text-sm text-muted">None yet.</p>
                 @else
-                    <div class="table-wrap">
-                        <table class="table">
+                    <div class="table-scroll">
+                        <table class="table-compact table-stack stack-all" data-server-domain-previews-table>
                             <thead><tr><th>App</th><th>Branch</th><th>Address</th></tr></thead>
                             <tbody>
                                 @foreach($sdPreviews as $preview)
                                     <tr wire:key="sd-preview-{{ $preview['name'] ?? $loop->index }}">
                                         <td><a href="{{ route('cipi-gui.apps.show', ['name' => (string) ($preview['app'] ?? ''), 'server' => $server?->id, 'tab' => 'previews']) }}" class="text-link">{{ $preview['app'] ?? '' }}</a></td>
-                                        <td><span class="font-mono text-sm">{{ $preview['branch'] ?? '' }}</span></td>
-                                        <td><a href="https://{{ $preview['domain'] ?? '' }}" target="_blank" rel="noopener" class="text-sm text-soft inline-flex items-center gap-1 break-all">{{ $preview['domain'] ?? '' }} <x-cipi::icon name="external" class="h-3.5 w-3.5" /></a></td>
+                                        <td data-label="Branch"><span class="font-mono text-sm">{{ $preview['branch'] ?? '' }}</span></td>
+                                        <td data-label="Address"><a href="https://{{ $preview['domain'] ?? '' }}" target="_blank" rel="noopener" class="text-sm text-soft inline-flex items-center gap-1 break-all">{{ $preview['domain'] ?? '' }} <x-cipi::icon name="external" class="h-3.5 w-3.5" /></a></td>
                                     </tr>
                                 @endforeach
                             </tbody>

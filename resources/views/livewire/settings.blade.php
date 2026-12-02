@@ -23,8 +23,11 @@
                             <p class="field-hint">The sidebar list suits a handful of servers; the picker scales to many.</p>
                             @error('serverNav') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
-                        <div class="flex items-center justify-between gap-3">
-                            <a href="{{ route('cipi-gui.team') }}" class="text-link text-sm">Team: users, roles, invites and required 2FA →</a>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <span class="flex flex-col gap-1">
+                                <a href="{{ route('cipi-gui.team') }}" class="text-link text-sm">Team: users, roles, invites and required 2FA →</a>
+                                <a href="{{ route('cipi-gui.integrations') }}" class="text-link text-sm" data-settings-integrations>Integrations: Cloudflare, AWS, DigitalOcean, Resend… have a page of their own →</a>
+                            </span>
                             <button type="submit" class="btn btn-primary">Save panel settings</button>
                         </div>
                     </form>
@@ -48,7 +51,6 @@
                     <p class="field-hint mt-4">Set up on the server that hosts the panel, where its <code>.env</code> is written: <code>sudo cipi gui sso set --issuer=… --client-id=… --client-secret=…</code>, then <code>sudo cipi gui sso status</code>, <code>sudo cipi gui sso only on|off</code>, <code>sudo cipi gui sso disable</code>.</p>
                 </div>
 
-                @livewire('cipi-gui.connector-accounts')
             @endif
 
             <div class="card">

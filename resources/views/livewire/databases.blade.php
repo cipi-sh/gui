@@ -53,7 +53,7 @@
         @endif
 
         @if(! $loading && $engineCards !== [])
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
                 @foreach($engineCards as $card)
                     <div class="card" wire:key="engine-card-{{ $card['engine'] }}">
                         <div class="flex items-center justify-between gap-2">
@@ -76,28 +76,12 @@
             <x-cipi::alert type="info" class="mb-4">This server does not report its engines yet (update Cipi on it): databases are listed without engine information.</x-cipi::alert>
         @endif
 
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div class="flex flex-wrap items-center gap-2">
-                @if($multiServer)
-                    <div class="segmented" role="tablist" aria-label="Filter by server">
-                        <button type="button" role="tab" aria-selected="{{ $scopeId === 0 ? 'true' : 'false' }}" wire:click="setScope(0)" class="segmented-item {{ $scopeId === 0 ? 'active' : '' }}">
-                            All servers<span class="count">{{ count($databases) }}</span>
-                        </button>
-                        @foreach($servers as $s)
-                            <button type="button" role="tab" aria-selected="{{ $scopeId === $s->id ? 'true' : 'false' }}" wire:click="setScope({{ $s->id }})" class="segmented-item {{ $scopeId === $s->id ? 'active' : '' }}" title="{{ $s->host }}">
-                                <span class="dot {{ isset($this->serverErrors[$s->id]) ? 'dot-red' : 'dot-green' }}" style="width:.4rem;height:.4rem;box-shadow:none;margin-right:.4rem;vertical-align:middle"></span>{{ $s->name }}<span class="count">{{ $serverCounts[$s->id] ?? 0 }}</span>
-                            </button>
-                        @endforeach
-                    </div>
-                @endif
-                <div class="segmented" role="tablist" aria-label="Filter by engine">
-                    <button type="button" wire:click="setEngineFilter('all')" class="segmented-item {{ $engineFilter === 'all' ? 'active' : '' }}">All<span class="count">{{ $counts['all'] }}</span></button>
-                    @foreach($engineCards as $card)
-                        <button type="button" wire:click="setEngineFilter('{{ $card['engine'] }}')" class="segmented-item {{ $engineFilter === $card['engine'] ? 'active' : '' }}">{{ $card['label'] }}<span class="count">{{ $counts[$card['engine']] ?? 0 }}</span></button>
-                    @endforeach
-                </div>
-            </div>
-            <div class="search-input w-full sm:w-auto" style="min-width: 14rem;">
+        <div class="filter-bar" data-databases-filters>
+            @if($multiServer)
+                <x-cipi::filter-menu name="Server" :options="$serverOptions" :value="$scopeId" action="setScope" />
+            @endif
+            <x-cipi::filter-menu name="Engine" :options="$engineOptions" :value="$engineFilter" action="setEngineFilter" />
+            <div class="search-input">
                 <x-cipi::icon name="search" />
                 <input type="search" wire:model.live.debounce.250ms="search" placeholder="{{ $multiServer && $scopeId === 0 ? 'Search databases, servers…' : 'Search databases…' }}" aria-label="Search databases">
             </div>
@@ -130,20 +114,31 @@
         @else
             <div class="card card-flush">
                 <div class="table-scroll">
-                    <table>
+                    {{-- User and the labels of the actions leave first, then the app and the last backup, then engine and
+                         server, which go under the name; on a phone a row is a block. --}}
+                    <table class="table-stack" data-databases-table>
                         <thead>
-                            <tr><th>Database</th>@if($multiServer && $scopeId === 0)<th>Server</th>@endif @if($showAppColumn)<th title="The app a database belongs to: created with it, named after it, or linked here">App</th>@endif<th>Engine</th><th>User</th><th class="text-right">Size</th><th>Last backup</th><th class="text-right">Actions</th></tr>
+                            <tr><th>Database</th>@if($multiServer && $scopeId === 0)<th class="at-md">Server</th>@endif @if($showAppColumn)<th class="at-lg" title="The app a database belongs to: created with it, named after it, or linked here">App</th>@endif<th class="at-md">Engine</th><th class="at-xl">User</th><th class="text-right">Size</th><th class="at-lg">Last backup</th><th class="text-right">Actions</th></tr>
                         </thead>
                         <tbody>
                             @foreach($visible as $db)
                                 @php $engine = $db['engine'] ?? ''; $last = $backups[$db['server_id']][$db['name']] ?? null; @endphp
                                 <tr wire:key="db-{{ $db['server_id'] }}-{{ $engine }}-{{ $db['name'] }}">
-                                    <td class="font-mono font-semibold text-strong">{{ $db['name'] }}</td>
+                                    <td>
+                                        <span class="font-mono font-semibold text-strong break-words">{{ $db['name'] }}</span>
+                                        <div class="below-md mt-1" data-db-compact>
+                                            <span class="flex flex-wrap items-center gap-1.5 text-xs text-subtle">
+                                                <span class="badge {{ $engine === 'pgsql' ? 'badge-blue' : 'badge-neutral' }}">{{ $this->engineLabel($engine ?: null, (int) $db['server_id']) }}</span>
+                                                @if($multiServer && $scopeId === 0)<span class="inline-flex items-center gap-1 badge-clip"><x-cipi::icon name="server" class="h-3 w-3" /> <span class="truncate">{{ $db['server_name'] }}</span></span>@endif
+                                                @if($showAppColumn && $db['app'])<span class="inline-flex items-center gap-1"><x-cipi::icon name="apps" class="h-3 w-3" /> {{ $db['app'] }}</span>@endif
+                                            </span>
+                                        </div>
+                                    </td>
                                     @if($multiServer && $scopeId === 0)
-                                        <td class="whitespace-nowrap"><button type="button" wire:click="setScope({{ $db['server_id'] }})" class="badge badge-neutral" title="Only the databases on {{ $db['server_name'] }}"><x-cipi::icon name="server" class="h-3 w-3" /> {{ $db['server_name'] }}</button></td>
+                                        <td class="whitespace-nowrap at-md"><button type="button" wire:click="setScope({{ $db['server_id'] }})" class="badge badge-neutral badge-clip" title="Only the databases on {{ $db['server_name'] }}"><x-cipi::icon name="server" class="h-3 w-3" /> <span class="truncate">{{ $db['server_name'] }}</span></button></td>
                                     @endif
                                     @if($showAppColumn)
-                                        <td class="whitespace-nowrap" data-db-app>
+                                        <td class="whitespace-nowrap at-lg" data-db-app>
                                             @if($db['app'])
                                                 <a href="{{ route('cipi-gui.apps.show', ['name' => $db['app'], 'server' => $db['server_id']]) }}" class="row-link" title="{{ match($db['link']) { 'linked' => 'Linked to this app here or with cipi db link', 'own' => 'Created with the app', default => 'Named after the app ('.$db['app'].'_…)' } }}">{{ $db['app'] }}</a>
                                                 @if($db['link'] === 'linked')<span class="badge badge-mono ml-1">linked</span>@endif
@@ -154,18 +149,18 @@
                                             @endif
                                         </td>
                                     @endif
-                                    <td><span class="badge {{ $engine === 'pgsql' ? 'badge-blue' : 'badge-neutral' }}">{{ $this->engineLabel($engine ?: null, (int) $db['server_id']) }}</span></td>
-                                    <td class="font-mono text-xs text-muted">{{ $db['user'] ?? '—' }}</td>
-                                    <td class="text-right tabular-nums text-soft">{{ $db['size'] ?? '—' }}</td>
-                                    <td class="text-xs text-muted font-mono truncate" style="max-width: 16rem;" title="{{ $last ?? '' }}">{{ $last ? basename($last) : '—' }}</td>
-                                    <td>
+                                    <td class="at-md"><span class="badge {{ $engine === 'pgsql' ? 'badge-blue' : 'badge-neutral' }}">{{ $this->engineLabel($engine ?: null, (int) $db['server_id']) }}</span></td>
+                                    <td class="font-mono text-xs text-muted at-xl">{{ $db['user'] ?? '—' }}</td>
+                                    <td class="text-right tabular-nums text-soft whitespace-nowrap" data-label="Size">{{ $db['size'] ?? '—' }}</td>
+                                    <td class="text-xs text-muted font-mono truncate at-lg" style="max-width: 16rem;" title="{{ $last ?? '' }}">{{ $last ? basename($last) : '—' }}</td>
+                                    <td class="cell-actions">
                                         @if($db['can_manage'])
                                             <div class="btn-actions">
-                                                <button type="button" wire:click="backup(@js($db['name']), @js($engine), {{ $db['server_id'] }})" class="btn btn-ghost btn-sm" title="Dump to /home/cipi/backups"><x-cipi::icon name="download" /> Backup</button>
-                                                <button type="button" wire:click="openRestore(@js($db['name']), @js($engine), {{ $db['server_id'] }})" class="btn btn-ghost btn-sm"><x-cipi::icon name="upload" /> Restore</button>
-                                                <button type="button" wire:click="regeneratePassword(@js($db['name']), @js($engine), {{ $db['server_id'] }})" data-confirm="Generate a new password for {{ $db['name'] }}? Apps using it need the new DB_PASSWORD." class="btn btn-ghost btn-sm"><x-cipi::icon name="key" /> New password</button>
+                                                <button type="button" wire:click="backup(@js($db['name']), @js($engine), {{ $db['server_id'] }})" class="btn btn-ghost btn-sm" title="Back up {{ $db['name'] }}: a dump in /home/cipi/backups" aria-label="Back up {{ $db['name'] }}"><x-cipi::icon name="download" /> <span class="at-xl">Backup</span></button>
+                                                <button type="button" wire:click="openRestore(@js($db['name']), @js($engine), {{ $db['server_id'] }})" class="btn btn-ghost btn-sm" title="Restore {{ $db['name'] }} from a dump" aria-label="Restore {{ $db['name'] }}"><x-cipi::icon name="upload" /> <span class="at-xl">Restore</span></button>
+                                                <button type="button" wire:click="regeneratePassword(@js($db['name']), @js($engine), {{ $db['server_id'] }})" data-confirm="Generate a new password for {{ $db['name'] }}? Apps using it need the new DB_PASSWORD." class="btn btn-ghost btn-sm" title="New password for {{ $db['name'] }}" aria-label="New password for {{ $db['name'] }}"><x-cipi::icon name="key" /> <span class="at-xl">New password</span></button>
                                                 @if($db['linkable'] && $db['link'] !== 'own')
-                                                    <button type="button" wire:click="openLink(@js($db['name']), @js($engine), {{ $db['server_id'] }})" class="btn btn-ghost btn-sm" title="{{ $db['link'] === 'linked' ? 'Linked to '.$db['app'].' — change or remove the link' : 'Show this database as an app\'s' }}"><x-cipi::icon name="link" /> {{ $db['link'] === 'linked' ? 'Linked' : 'Link' }}</button>
+                                                    <button type="button" wire:click="openLink(@js($db['name']), @js($engine), {{ $db['server_id'] }})" class="btn btn-ghost btn-sm" title="{{ $db['link'] === 'linked' ? 'Linked to '.$db['app'].' — change or remove the link' : 'Show this database as an app\'s' }}"><x-cipi::icon name="link" /> <span class="at-xl">{{ $db['link'] === 'linked' ? 'Linked' : 'Link' }}</span></button>
                                                 @endif
                                             </div>
                                         @else

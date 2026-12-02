@@ -1,6 +1,6 @@
 <header class="cipi-gui-header">
     <div class="flex items-center gap-2 min-w-0">
-        <button type="button" class="btn btn-ghost btn-icon md:hidden" x-on:click="mobileNavOpen = true" aria-label="Open menu">
+        <button type="button" class="btn btn-ghost btn-icon lg:hidden" x-on:click="mobileNavOpen = true" aria-label="Open menu">
             <x-cipi::icon name="menu" class="h-5 w-5" />
         </button>
         @unless($fleetView)

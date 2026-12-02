@@ -95,8 +95,8 @@
                         </div>
                     </div>
                     <div class="table-scroll">
-                        <table class="table-compact">
-                            <thead><tr><th>Port</th><th>Action</th><th>From</th><th>IP</th><th class="text-right"></th></tr></thead>
+                        <table class="table-compact table-stack stack-all">
+                            <thead><tr><th>Port</th><th>Action</th><th>From</th><th class="at-md">IP</th><th class="text-right cell-actions"></th></tr></thead>
                             <tbody>
                                 @foreach($allRules as $i => $rule)
                                     @continue(($rule['kind'] ?? '') === 'block')
@@ -105,13 +105,13 @@
                                             {{ F::portLabel($rule) }}
                                             @if(($rule['app'] ?? '') !== '')<span class="block text-2xs text-subtle font-sans">profile {{ $rule['app'] }}</span>@endif
                                         </td>
-                                        <td>
+                                        <td data-label="Action">
                                             <span class="badge {{ ($rule['action'] ?? '') === 'allow' ? 'badge-green' : (($rule['action'] ?? '') === 'limit' ? 'badge-amber' : 'badge-red') }}">{{ ucfirst((string) ($rule['action'] ?? '?')) }}</span>
                                             @if(($rule['direction'] ?? 'in') === 'out')<span class="badge badge-gray ml-1">out</span>@endif
                                         </td>
-                                        <td class="font-mono text-xs">{{ F::fromLabel($rule) }}@if(($rule['interface'] ?? '') !== '')<span class="text-subtle"> on {{ $rule['interface'] }}</span>@endif</td>
-                                        <td class="text-xs text-muted whitespace-nowrap">{{ F::familyLabel($rule['family'] ?? null) }}</td>
-                                        <td class="text-right whitespace-nowrap">
+                                        <td class="font-mono text-xs" data-label="From">{{ F::fromLabel($rule) }}@if(($rule['interface'] ?? '') !== '')<span class="text-subtle"> on {{ $rule['interface'] }}</span>@endif</td>
+                                        <td class="text-xs text-muted whitespace-nowrap at-md" data-label="IP">{{ F::familyLabel($rule['family'] ?? null) }}</td>
+                                        <td class="text-right whitespace-nowrap cell-actions">
                                             @if(($rule['managed_by'] ?? '') === 'http3')
                                                 <span class="badge badge-neutral" title="HTTP/3's port: it closes when HTTP/3 is turned off, on this page">HTTP/3</span>
                                             @elseif(! empty($rule['protected']))
@@ -212,15 +212,15 @@
                         <span class="badge {{ count($bans) ? 'badge-amber' : 'badge-green' }}">{{ count($bans) }}</span>
                     </div>
                     <div class="table-scroll">
-                        <table class="table-compact">
-                            <thead><tr><th>Address</th><th>By</th><th>Reason</th><th class="text-right"></th></tr></thead>
+                        <table class="table-compact table-stack stack-all">
+                            <thead><tr><th>Address</th><th class="at-md">By</th><th class="at-md">Reason</th><th class="text-right cell-actions"></th></tr></thead>
                             <tbody>
                                 @forelse($bans as $ban)
                                     <tr wire:key="fw-ban-{{ $ban['ip'] }}">
                                         <td class="font-mono text-strong">{{ $ban['ip'] }}</td>
-                                        <td class="text-xs">{{ implode(', ', $ban['by']) }}</td>
-                                        <td class="text-xs text-muted">{{ $ban['reason'] ?: '—' }}@if($ban['duration'] !== '')<span class="block text-2xs text-subtle">{{ $ban['duration'] }} left</span>@endif</td>
-                                        <td class="text-right">
+                                        <td class="text-xs at-md" data-label="By">{{ implode(', ', $ban['by']) }}</td>
+                                        <td class="text-xs text-muted at-md" data-label="Reason">{{ $ban['reason'] ?: '—' }}@if($ban['duration'] !== '')<span class="block text-2xs text-subtle">{{ $ban['duration'] }} left</span>@endif</td>
+                                        <td class="text-right cell-actions">
                                             @if($canManage)
                                                 <button type="button" wire:click="unban(@js($ban['ip']))" data-confirm="Unban {{ $ban['ip'] }}?" class="btn btn-ghost btn-sm" wire:loading.attr="disabled" wire:target="unban">Unban</button>
                                             @endif
@@ -430,8 +430,8 @@
                         <p class="text-sm text-muted" data-wildcards-none>None held: every name under a wildcard answers where the wildcard does.</p>
                     @else
                         <div class="table-scroll">
-                            <table>
-                                <thead><tr><th>Name</th><th>Under</th><th>Refused on</th><th></th></tr></thead>
+                            <table class="table-stack stack-all">
+                                <thead><tr><th>Name</th><th>Under</th><th class="at-md">Refused on</th><th class="cell-actions"></th></tr></thead>
                                 <tbody>
                                     @foreach($held as $name)
                                         @php
@@ -441,15 +441,15 @@
                                         @endphp
                                         <tr wire:key="held-{{ $name['name'] }}">
                                             <td class="font-mono text-xs text-strong">{{ $name['name'] }}@if(! empty($name['app']))<span class="block text-2xs text-subtle font-sans">app {{ $name['app'] }}</span>@endif</td>
-                                            <td class="font-mono text-xs">{{ $name['wildcard'] ?? '—' }}@if(! empty($name['wildcard_app']))<span class="block text-2xs text-subtle font-sans">app {{ $name['wildcard_app'] }}</span>@endif</td>
-                                            <td>
+                                            <td class="font-mono text-xs" data-label="Under">{{ $name['wildcard'] ?? '—' }}@if(! empty($name['wildcard_app']))<span class="block text-2xs text-subtle font-sans">app {{ $name['wildcard_app'] }}</span>@endif</td>
+                                            <td class="at-md" data-label="Refused on">
                                                 @if($oneFamily)
                                                     <span class="badge badge-amber" title="Its vhost listens on one address family only there: a vhost edited by hand">{{ implode(', ', $families) }}</span>
                                                 @else
                                                     @foreach($on as $where)<span class="badge badge-amber">{{ $where }}</span> @endforeach
                                                 @endif
                                             </td>
-                                            <td class="text-right">
+                                            <td class="text-right cell-actions">
                                                 @if(! empty($name['https']) && ! empty($name['app']))
                                                     <a href="{{ route('cipi-gui.apps.show', ['name' => $name['app'], 'server' => $serverId]) }}" class="btn btn-ghost btn-sm">Install its certificate</a>
                                                 @endif

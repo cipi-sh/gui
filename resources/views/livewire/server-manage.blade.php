@@ -166,7 +166,7 @@
                         <button type="button" wire:click="setTab('services')" class="btn btn-ghost btn-sm">All services →</button>
                     </div>
                     <div class="table-scroll">
-                        <table class="table-compact">
+                        <table class="table-compact table-fit">
                             <tbody>
                                 @foreach(array_slice($services ?: array_map(fn ($n, $s) => ['name' => $n, 'status' => $s, 'since' => null], array_keys($status['services'] ?? []), $status['services'] ?? []), 0, 9) as $svc)
                                     <tr>
@@ -225,8 +225,8 @@
                     </div>
                 </div>
                 <div class="table-scroll">
-                    <table>
-                        <thead><tr><th>App</th><th class="text-right">Files</th><th class="text-right">Database</th><th class="text-right">Total</th><th>Disk</th><th>Limit</th></tr></thead>
+                    <table class="table-stack stack-all">
+                        <thead><tr><th>App</th><th class="text-right at-md">Files</th><th class="text-right at-md">Database</th><th class="text-right">Total</th><th class="at-lg">Disk</th><th class="at-lg">Limit</th></tr></thead>
                         <tbody>
                             @forelse($diskApps as $row)
                                 @php
@@ -236,14 +236,14 @@
                                 @endphp
                                 <tr wire:key="disk-app-{{ $row['app'] }}">
                                     <td><a href="{{ route('cipi-gui.apps.show', ['name' => $row['app'], 'server' => $server->id]) }}" class="row-link font-mono">{{ $row['app'] }}</a></td>
-                                    <td class="text-right tabular-nums">{{ $this->diskSize($row['files_kb'] ?? null, $row['files_gb'] ?? 0) }}</td>
-                                    <td class="text-right tabular-nums">{{ $this->diskSize($row['database_kb'] ?? null, $row['database_gb'] ?? 0) }}</td>
-                                    <td class="text-right tabular-nums text-strong">{{ $this->diskSize($row['total_kb'] ?? null, $row['total_gb'] ?? 0) }}</td>
-                                    <td style="min-width: 8rem">
+                                    <td class="text-right tabular-nums at-md" data-label="Files">{{ $this->diskSize($row['files_kb'] ?? null, $row['files_gb'] ?? 0) }}</td>
+                                    <td class="text-right tabular-nums at-md" data-label="Database">{{ $this->diskSize($row['database_kb'] ?? null, $row['database_gb'] ?? 0) }}</td>
+                                    <td class="text-right tabular-nums text-strong" data-label="Total">{{ $this->diskSize($row['total_kb'] ?? null, $row['total_gb'] ?? 0) }}</td>
+                                    <td class="at-lg" style="min-width: 8rem" data-label="Disk">
                                         <div class="metric-row"><span class="text-xs tabular-nums">{{ number_format($share, 1) }}%</span></div>
                                         <div class="progress-bar"><div class="progress-fill" style="width: {{ min(100, $share) }}%"></div></div>
                                     </td>
-                                    <td>
+                                    <td class="at-lg" data-label="Limit">
                                         @if($limit === null)
                                             <span class="text-muted">—</span>
                                         @elseif(! empty($row['over_limit']))
@@ -286,12 +286,13 @@
                             </div>
                             @if(isset($engine['on_disk_mb']))<span class="badge badge-neutral tabular-nums">{{ $this->diskMb($engine['on_disk_mb']) }} on disk</span>@endif
                         </div>
-                        <table class="table-compact">
+                        <div class="table-scroll">
+                        <table class="table-compact table-fit">
                             <thead><tr><th>{{ $isSearch ? 'Index' : 'Database' }}</th>@if($isValkey)<th class="text-right">Keys</th>@elseif($isSearch)<th class="text-right">Documents</th>@endif<th class="text-right">Size</th></tr></thead>
                             <tbody>
                                 @forelse($items as $db)
                                     <tr>
-                                        <td class="font-mono text-strong">{{ $db['name'] ?? '—' }}</td>
+                                        <td class="font-mono text-strong break-all">{{ $db['name'] ?? '—' }}</td>
                                         @if($isValkey)<td class="text-right tabular-nums">{{ isset($db['keys']) ? number_format((int) $db['keys']) : '—' }}</td>@elseif($isSearch)<td class="text-right tabular-nums">{{ isset($db['documents']) ? number_format((int) $db['documents']) : '—' }}</td>@endif
                                         <td class="text-right tabular-nums">{{ $this->diskMb($db['size_mb'] ?? null) }}</td>
                                     </tr>
@@ -303,6 +304,7 @@
                                 @endif
                             </tbody>
                         </table>
+                        </div>
                     </div>
                 @empty
                     @unless($diskDbsError)<div class="card text-muted">No database engine found.</div>@endunless
@@ -314,21 +316,23 @@
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <div class="card card-flush lg:col-span-2">
                     <div class="card-header p-5 mb-0"><div><h2 class="card-title">Installed PHP versions</h2><p class="card-subtitle">Each app picks its own version; switching is per app from its configuration.</p></div></div>
-                    <table>
-                        <thead><tr><th>Version</th><th>FPM</th><th>Apps</th><th></th></tr></thead>
+                    <div class="table-scroll">
+                    <table class="table-stack">
+                        <thead><tr><th>Version</th><th>FPM</th><th>Apps</th><th class="cell-actions"></th></tr></thead>
                         <tbody>
                             @forelse($phpData['versions'] as $row)
                                 <tr>
                                     <td class="font-semibold text-strong">PHP {{ $row['version'] }}@if(in_array((string) $row['version'], $legacyPhp, true)) <span class="badge badge-gray" title="Installed by an older Cipi. Apps on it keep running; no app can be created on it or moved to it." data-php-legacy="{{ $row['version'] }}">legacy</span>@endif</td>
-                                    <td><span class="badge {{ ($row['status'] ?? '') === 'running' ? 'badge-green' : 'badge-amber' }}">{{ $row['status'] ?? 'unknown' }}</span></td>
-                                    <td class="tabular-nums">{{ $row['apps'] ?? 0 }}</td>
-                                    <td class="text-right">@if(!empty($row['default']) || ($phpData['default'] ?? null) === $row['version'])<span class="badge badge-accent">CLI default</span>@endif</td>
+                                    <td data-label="FPM"><span class="badge {{ ($row['status'] ?? '') === 'running' ? 'badge-green' : 'badge-amber' }}">{{ $row['status'] ?? 'unknown' }}</span></td>
+                                    <td class="tabular-nums" data-label="Apps">{{ $row['apps'] ?? 0 }}</td>
+                                    <td class="text-right cell-actions">@if(!empty($row['default']) || ($phpData['default'] ?? null) === $row['version'])<span class="badge badge-accent">CLI default</span>@endif</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="4" class="text-muted">No PHP versions detected.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
+                    </div>
                     @if($legacyPhp !== [])
                         <p class="field-hint p-5 pt-3">PHP {{ implode(', ', $legacyPhp) }}: legacy, installed by an older Cipi. The apps on {{ count($legacyPhp) === 1 ? 'it' : 'them' }} keep running and can be moved to a current version from their configuration; no app can be created on or moved to a legacy version, and a server with Deployer 8 refuses to deploy one that is. Remove a version no app uses on the host: <code>sudo cipi php remove &lt;version&gt;</code>.</p>
                     @endif
@@ -373,15 +377,15 @@
                     @endif
                 </div>
                 <div class="table-scroll">
-                    <table>
-                        <thead><tr><th>Major</th><th>Version</th><th>Apps</th><th></th>@if($canManage)<th class="text-right">Actions</th>@endif</tr></thead>
+                    <table class="table-stack stack-all">
+                        <thead><tr><th>Major</th><th>Version</th><th class="at-md">Apps</th><th></th>@if($canManage)<th class="text-right">Actions</th>@endif</tr></thead>
                         <tbody>
                             @forelse($nodeRuntimes as $runtime)
                                 @php $major = (string) $runtime['major']; $isSystem = $major === 'system'; $inUse = count((array) ($runtime['apps'] ?? [])) > 0; @endphp
                                 <tr wire:key="node-{{ $major }}">
                                     <td class="font-semibold text-strong">{{ $isSystem ? 'System Node' : 'Node '.$major }}@if($isSystem)<span class="block text-2xs text-subtle font-normal">the NodeSource package</span>@endif</td>
-                                    <td class="font-mono text-xs">{{ $runtime['version'] ?? '—' }}</td>
-                                    <td>
+                                    <td class="font-mono text-xs" data-label="Version">{{ $runtime['version'] ?? '—' }}</td>
+                                    <td class="at-md" data-label="Apps">
                                         <div class="flex flex-wrap gap-1">
                                             @forelse((array) ($runtime['apps'] ?? []) as $nodeApp)
                                                 <a href="{{ route('cipi-gui.apps.show', ['name' => $nodeApp, 'server' => $server->id]) }}" class="badge badge-neutral">{{ $nodeApp }}</a>
@@ -392,7 +396,7 @@
                                     </td>
                                     <td class="text-right">@if(!empty($runtime['default']))<span class="badge badge-accent">Server default</span>@endif</td>
                                     @if($canManage)
-                                        <td>
+                                        <td class="cell-actions">
                                             <div class="btn-actions">
                                                 @if(empty($runtime['default']))
                                                     <button type="button" wire:click="setNodeDefault(@js($major))" data-confirm="Make {{ $isSystem ? 'the system Node' : 'Node '.$major }} the server default? Laravel asset builds and cipi app run use it from their next run; Node apps keep their own version." data-confirm-label="Set as default" class="btn btn-ghost btn-sm">Set as default</button>
@@ -477,8 +481,8 @@
                     </div>
                     @if(count($rustApps) > 0)
                         <div class="table-scroll">
-                            <table>
-                                <thead><tr><th>App</th><th>Toolchain</th><th>Beside the app</th>@if($canManage)<th class="text-right">Actions</th>@endif</tr></thead>
+                            <table class="table-stack stack-all">
+                                <thead><tr><th>App</th><th>Toolchain</th><th class="at-md">Beside the app</th>@if($canManage)<th class="text-right">Actions</th>@endif</tr></thead>
                                 <tbody>
                                     @foreach($rustApps as $rustApp)
                                         @php
@@ -486,8 +490,8 @@
                                         @endphp
                                         <tr wire:key="rust-{{ $rustApp['app'] }}">
                                             <td><a href="{{ route('cipi-gui.apps.show', ['name' => $rustApp['app'], 'server' => $server->id]) }}" class="font-semibold text-strong">{{ $rustApp['app'] }}</a></td>
-                                            <td class="font-mono text-xs">{{ $rustApp['toolchain'] ?? 'stable' }}</td>
-                                            <td>
+                                            <td class="font-mono text-xs" data-label="Toolchain">{{ $rustApp['toolchain'] ?? 'stable' }}</td>
+                                            <td class="at-md" data-label="Beside the app">
                                                 <div class="flex flex-wrap gap-1">
                                                     @forelse($rustOn as $rustPart)
                                                         <span class="badge badge-neutral">{{ $rustPart }}</span>
@@ -497,7 +501,7 @@
                                                 </div>
                                             </td>
                                             @if($canManage)
-                                                <td>
+                                                <td class="cell-actions">
                                                     <div class="btn-actions">
                                                         <button type="button" wire:click="cleanRust(@js($rustApp['app']))" data-confirm="Remove the build cache of {{ $rustApp['app'] }}? Its next deploy compiles every crate again: several minutes." data-confirm-label="Remove cache" class="btn btn-ghost btn-sm">Clean build cache</button>
                                                     </div>
@@ -552,22 +556,24 @@
 
         @elseif($activeTab === 'services')
             <div class="card card-flush">
-                <table>
-                    <thead><tr><th>Service</th><th>State</th><th>Since</th><th></th></tr></thead>
+                <div class="table-scroll">
+                <table class="table-stack stack-all">
+                    <thead><tr><th>Service</th><th>State</th><th class="at-md">Since</th><th class="cell-actions"></th></tr></thead>
                     <tbody>
                         @forelse($services as $svc)
                             @php $state = $svc['status'] ?? 'unknown'; @endphp
                             <tr>
                                 <td class="font-mono text-strong">{{ $svc['name'] }}</td>
                                 <td><span class="badge {{ $state === 'running' ? 'badge-green' : ($state === 'not_installed' ? 'badge-gray' : 'badge-red') }}">{{ str_replace('_', ' ', $state) }}</span></td>
-                                <td class="text-xs text-muted">{{ $svc['since'] ?? '—' }}</td>
-                                <td class="text-right">@if($canManage)<button type="button" wire:click="restartService(@js($svc['name']))" data-confirm="Restart {{ $svc['name'] }}?" class="btn btn-secondary btn-sm" @disabled($state === 'not_installed')><x-cipi::icon name="refresh" /> Restart</button>@endif</td>
+                                <td class="text-xs text-muted at-md" data-label="Since">{{ $svc['since'] ?? '—' }}</td>
+                                <td class="text-right cell-actions">@if($canManage)<button type="button" wire:click="restartService(@js($svc['name']))" data-confirm="Restart {{ $svc['name'] }}?" class="btn btn-secondary btn-sm" @disabled($state === 'not_installed')><x-cipi::icon name="refresh" /> Restart</button>@endif</td>
                             </tr>
                         @empty
                             <tr><td colspan="4" class="text-muted">No services returned.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
+                </div>
             </div>
 
             {{-- Valkey per app (Cipi 5.17.0): who shares the server's instance, who has its own. --}}
@@ -604,17 +610,17 @@
                         <p class="text-muted px-5 pb-5">No Laravel app on this server.</p>
                     @else
                         <div class="table-scroll">
-                            <table>
-                                <thead><tr><th>App</th><th>Uses</th><th>Instance</th><th>Memory</th><th>Keys</th><th></th></tr></thead>
+                            <table class="table-stack stack-all">
+                                <thead><tr><th>App</th><th class="at-lg">Uses</th><th class="at-md">Instance</th><th>Memory</th><th class="at-md">Keys</th><th class="cell-actions"></th></tr></thead>
                                 <tbody>
                                     @foreach($vkApps as $vk)
                                         @php $uses = (string) ($vk['uses'] ?? 'none'); $vkApp = (string) ($vk['app'] ?? ''); @endphp
                                         <tr wire:key="valkey-{{ $vkApp }}">
                                             <td><a href="{{ route('cipi-gui.apps.show', ['name' => $vkApp, 'server' => $server->id]) }}" class="row-link">{{ $vkApp }}</a></td>
-                                            <td>
+                                            <td class="at-lg" data-label="Uses">
                                                 <span class="badge {{ ['own' => 'badge-green', 'shared' => 'badge-amber', 'external' => 'badge-blue'][$uses] ?? 'badge-gray' }}">{{ ['own' => 'Its own', 'shared' => 'Shared', 'external' => 'Elsewhere', 'none' => 'None'][$uses] ?? $uses }}</span>
                                             </td>
-                                            <td class="font-mono text-xs">
+                                            <td class="font-mono text-xs at-md" data-label="Instance">
                                                 @if($uses === 'own' && !empty($vk['port']))
                                                     127.0.0.1:{{ (int) $vk['port'] }} @if(($vk['instance'] ?? null) !== 'running')<span class="badge badge-red">{{ $vk['instance'] ?? 'stopped' }}</span>@endif
                                                 @elseif($uses === 'shared')
@@ -625,9 +631,9 @@
                                                     <span class="text-subtle">—</span>
                                                 @endif
                                             </td>
-                                            <td class="text-xs text-muted tabular-nums">{{ $vk['memory'] ?? '—' }}</td>
-                                            <td class="text-xs text-muted tabular-nums">{{ isset($vk['keys']) ? number_format((int) $vk['keys']) : '—' }}</td>
-                                            <td class="text-right">
+                                            <td class="text-xs text-muted tabular-nums" data-label="Memory">{{ $vk['memory'] ?? '—' }}</td>
+                                            <td class="text-xs text-muted tabular-nums at-md" data-label="Keys">{{ isset($vk['keys']) ? number_format((int) $vk['keys']) : '—' }}</td>
+                                            <td class="text-right cell-actions">
                                                 @if($canManage)
                                                     <div class="btn-actions">
                                                         @if($uses === 'shared')
@@ -661,14 +667,15 @@
         @elseif($activeTab === 'health')
             <div class="card card-flush">
                 <div class="card-header p-5 mb-0"><div><h2 class="card-title">HTTP healthchecks</h2><p class="card-subtitle">Every 5 minutes, and right after each app's deploys (the deploy's verdict reports it); three failures in a row notify <code>health_fail</code>. Configure them per app.</p></div></div>
-                <table>
-                    <thead><tr><th>App</th><th>URL</th><th>Expect</th><th>State</th></tr></thead>
+                <div class="table-scroll">
+                <table class="table-stack stack-all">
+                    <thead><tr><th>App</th><th class="at-md">URL</th><th class="at-lg">Expect</th><th>State</th></tr></thead>
                     <tbody>
                         @forelse($healthChecks as $h)
                             <tr>
                                 <td><a href="{{ route('cipi-gui.apps.show', ['name' => $h['app'], 'server' => $server->id]) }}" class="row-link">{{ $h['app'] }}</a></td>
-                                <td class="font-mono text-xs break-all">{{ $h['url'] ?? '' }}</td>
-                                <td class="tabular-nums">{{ $h['expect'] ?? 200 }}</td>
+                                <td class="font-mono text-xs break-all at-md" data-label="URL">{{ $h['url'] ?? '' }}</td>
+                                <td class="tabular-nums at-lg" data-label="Expect">{{ $h['expect'] ?? 200 }}</td>
                                 <td>
                                     @php $hs = $h['state'] ?? null; @endphp
                                     <span class="badge {{ $hs === 'ok' ? 'badge-green' : ($hs === 'fail' ? 'badge-red' : 'badge-gray') }}">{{ $hs ? strtoupper($hs) : 'Pending' }}</span>
@@ -680,6 +687,7 @@
                         @endforelse
                     </tbody>
                 </table>
+                </div>
             </div>
 
         @elseif($activeTab === 'metrics')
@@ -693,24 +701,26 @@
                         <p class="card-subtitle">Runs every 5 minutes, alerts on state changes{{ isset($monitor['reminder_minutes']) ? ' and reminds every '.$monitor['reminder_minutes'].' min while failing' : '' }}. Tune with <code>sudo cipi monitor set</code>.</p>
                     </div>
                 </div>
-                <table>
-                    <thead><tr><th>Check</th><th>State</th><th>Thresholds</th><th>Last alert</th></tr></thead>
+                <div class="table-scroll">
+                <table class="table-stack stack-all">
+                    <thead><tr><th>Check</th><th>State</th><th class="at-md">Thresholds</th><th class="at-lg">Last alert</th></tr></thead>
                     <tbody>
                         @forelse((array) ($monitor['checks'] ?? []) as $check)
                             @php $config = is_array($check['config'] ?? null) ? $check['config'] : []; @endphp
                             <tr class="{{ ($config['enabled'] ?? true) ? '' : 'opacity-60' }}">
                                 <td class="font-mono text-strong">{{ $check['check'] ?? '—' }}</td>
                                 <td><span class="badge {{ $this->monitorStateClass($check['state'] ?? null) }}">{{ $check['state'] ?? 'pending' }}</span>@if(! ($config['enabled'] ?? true))<span class="badge badge-gray ml-1">disabled</span>@endif</td>
-                                <td class="text-xs text-muted font-mono">
+                                <td class="text-xs text-muted font-mono at-md" data-label="Thresholds">
                                     {{ collect($config)->except('enabled')->map(fn ($v, $k) => $k.'='.(is_bool($v) ? ($v ? 'on' : 'off') : $v))->implode(' · ') ?: '—' }}
                                 </td>
-                                <td class="text-xs text-muted">{{ !empty($check['last_alert']) ? \Illuminate\Support\Carbon::createFromTimestamp((int) $check['last_alert'])->diffForHumans() : '—' }}</td>
+                                <td class="text-xs text-muted at-lg" data-label="Last alert">{{ !empty($check['last_alert']) ? \Illuminate\Support\Carbon::createFromTimestamp((int) $check['last_alert'])->diffForHumans() : '—' }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="4" class="text-muted">No checks returned.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
+                </div>
             </div>
 
         @elseif($activeTab === 'smtp' && ! $notificationsLegacy)
@@ -798,15 +808,16 @@
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <div class="card card-flush lg:col-span-2">
                     <div class="card-header p-5 mb-0"><div><h2 class="card-title">Authorized keys — cipi user</h2><p class="card-subtitle">App users have their own SSH access (<code>sudo cipi ssh apps</code>).</p></div></div>
-                    <table>
-                        <thead><tr><th>#</th><th>Key</th><th>Fingerprint</th><th></th></tr></thead>
+                    <div class="table-scroll">
+                    <table class="table-stack stack-all">
+                        <thead><tr><th class="no-stack at-sm">#</th><th>Key</th><th class="at-md">Fingerprint</th><th class="cell-actions"></th></tr></thead>
                         <tbody>
                             @forelse($sshKeys as $key)
                                 <tr>
-                                    <td class="font-mono text-xs text-subtle">{{ $key['id'] }}</td>
+                                    <td class="font-mono text-xs text-subtle no-stack at-sm">{{ $key['id'] }}</td>
                                     <td><p class="font-medium text-strong">{{ $key['comment'] ?: '—' }}</p><p class="text-2xs text-subtle font-mono">{{ $key['type'] }}</p></td>
-                                    <td class="font-mono text-2xs text-muted break-all">{{ $key['fingerprint'] }}</td>
-                                    <td class="text-right">
+                                    <td class="font-mono text-2xs text-muted break-all at-md" data-label="Fingerprint">{{ $key['fingerprint'] }}</td>
+                                    <td class="text-right cell-actions">
                                         @if(!empty($key['current_session']))
                                             <span class="badge badge-accent" title="Used by the current SSH session — cannot be removed from here">In use</span>
                                         @elseif($canManage)
@@ -819,6 +830,7 @@
                             @endforelse
                         </tbody>
                     </table>
+                    </div>
                 </div>
                 <div class="card">
                     <div class="card-header"><h2 class="card-title">Add a key</h2></div>
@@ -1158,43 +1170,43 @@
                         <div class="card card-flush">
                             <div class="card-header p-5 mb-0"><div><h2 class="card-title">Hostnames</h2><p class="card-subtitle">What the tunnel serves and who may open it.</p></div></div>
                             <div class="table-scroll">
-                                <table class="table-compact" data-zt-hostnames>
-                                    <thead><tr><th>App</th><th>Domains</th><th>Access</th><th>Service tokens</th><th>After deploy</th></tr></thead>
+                                <table class="table-compact table-stack stack-all" data-zt-hostnames>
+                                    <thead><tr><th>App</th><th>Domains</th><th>Access</th><th class="at-lg">Service tokens</th><th class="at-xl">After deploy</th></tr></thead>
                                     <tbody>
                                         @foreach((array) ($ztd['hostnames'] ?? []) as $h)
                                             <tr wire:key="zth-{{ $h['app'] ?? $loop->index }}">
                                                 <td class="text-strong">{{ $h['app'] ?? '' }}@if(! empty($h['preview']))<span class="badge badge-blue ml-1">preview of {{ $h['preview']['parent'] ?? '' }}</span>@endif</td>
-                                                <td class="font-mono text-xs">{{ $ztList($h['domains'] ?? []) ?? '—' }}</td>
-                                                <td class="text-xs">{{ $ztAccess($h['access'] ?? null) ?? 'public' }}</td>
-                                                <td class="text-xs">{{ $ztList($h['service_tokens'] ?? []) ?? '—' }}</td>
-                                                <td class="text-xs">{{ ! empty($h['purge_on_deploy']) ? 'purges Cloudflare\'s cache' : '—' }}</td>
+                                                <td class="font-mono text-xs" data-label="Domains">{{ $ztList($h['domains'] ?? []) ?? '—' }}</td>
+                                                <td class="text-xs" data-label="Access">{{ $ztAccess($h['access'] ?? null) ?? 'public' }}</td>
+                                                <td class="text-xs at-lg" data-label="Service tokens">{{ $ztList($h['service_tokens'] ?? []) ?? '—' }}</td>
+                                                <td class="text-xs at-xl" data-label="After deploy">{{ ! empty($h['purge_on_deploy']) ? 'purges Cloudflare\'s cache' : '—' }}</td>
                                             </tr>
                                         @endforeach
                                         @foreach(['gui' => 'Panel', 'api' => 'API'] as $k => $label)
                                             @if(is_array($ztd[$k] ?? null) && ! empty($ztd[$k]['on_tunnel']))
                                                 <tr wire:key="zth-{{ $k }}">
                                                     <td class="text-strong">{{ $label }}</td>
-                                                    <td class="font-mono text-xs">{{ $ztd[$k]['domain'] ?? '' }}</td>
-                                                    <td class="text-xs">{{ $ztAccess($ztd[$k]['access'] ?? null) ?? 'public' }}</td>
-                                                    <td class="text-xs">{{ $ztList($ztd[$k]['service_tokens'] ?? []) ?? '—' }}</td>
-                                                    <td></td>
+                                                    <td class="font-mono text-xs" data-label="Domains">{{ $ztd[$k]['domain'] ?? '' }}</td>
+                                                    <td class="text-xs" data-label="Access">{{ $ztAccess($ztd[$k]['access'] ?? null) ?? 'public' }}</td>
+                                                    <td class="text-xs at-lg" data-label="Service tokens">{{ $ztList($ztd[$k]['service_tokens'] ?? []) ?? '—' }}</td>
+                                                    <td class="at-xl" data-label="After deploy"></td>
                                                 </tr>
                                             @endif
                                         @endforeach
                                         @foreach((array) ($ztd['tcp'] ?? []) as $t)
                                             <tr wire:key="ztt-{{ $t['hostname'] ?? $loop->index }}">
                                                 <td class="text-strong">{{ $t['service'] ?? 'tcp' }} <span class="text-muted">· 127.0.0.1:{{ $t['port'] ?? '' }}</span></td>
-                                                <td class="font-mono text-xs">{{ $t['hostname'] ?? '' }}</td>
-                                                <td class="text-xs">{{ $ztList($t['allow'] ?? []) ?? 'anyone signed in' }}</td>
-                                                <td></td><td></td>
+                                                <td class="font-mono text-xs" data-label="Domains">{{ $t['hostname'] ?? '' }}</td>
+                                                <td class="text-xs" data-label="Access">{{ $ztList($t['allow'] ?? []) ?? 'anyone signed in' }}</td>
+                                                <td class="at-lg" data-label="Service tokens"></td><td class="at-xl" data-label="After deploy"></td>
                                             </tr>
                                         @endforeach
                                         @if(is_array($ztd['ssh'] ?? null))
                                             <tr wire:key="zth-ssh">
                                                 <td class="text-strong">SSH</td>
-                                                <td class="font-mono text-xs">{{ $ztd['ssh']['hostname'] ?? '' }}</td>
-                                                <td class="text-xs">{{ $ztAccess($ztd['ssh']['access'] ?? null) ?? '—' }}@if(! empty($ztd['ssh']['certificates']['enabled']))<span class="block">short-lived certificates: {{ collect((array) ($ztd['ssh']['certificates']['users'] ?? []))->map(fn ($p, $u) => $u.' ← '.implode(', ', (array) $p))->implode('; ') }}</span>@endif</td>
-                                                <td></td><td></td>
+                                                <td class="font-mono text-xs" data-label="Domains">{{ $ztd['ssh']['hostname'] ?? '' }}</td>
+                                                <td class="text-xs" data-label="Access">{{ $ztAccess($ztd['ssh']['access'] ?? null) ?? '—' }}@if(! empty($ztd['ssh']['certificates']['enabled']))<span class="block">short-lived certificates: {{ collect((array) ($ztd['ssh']['certificates']['users'] ?? []))->map(fn ($p, $u) => $u.' ← '.implode(', ', (array) $p))->implode('; ') }}</span>@endif</td>
+                                                <td class="at-lg" data-label="Service tokens"></td><td class="at-xl" data-label="After deploy"></td>
                                             </tr>
                                         @endif
                                     </tbody>
