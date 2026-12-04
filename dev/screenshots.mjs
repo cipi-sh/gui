@@ -134,6 +134,17 @@ try {
   if (want('app-deploy', 'app-deploy-light')) { await goto('/apps/shop?server=1&tab=deploy'); await ready(); await shoot('app-deploy'); await theme('light'); await shoot('app-deploy-light'); await theme('dark'); }
   if (want('app-routing')) { await goto('/apps/shop?server=1&tab=routing'); await ready(); await shoot('app-routing'); }
   if (want('app-domains')) { await goto('/apps/shop?server=1&tab=domains'); await ready(); await shoot('app-domains'); }
+  // The SSL card with a certificate of the operator's own: installed on the demo, shot, removed again.
+  if (want('app-ssl-custom', 'app-ssl-custom-light')) {
+    await goto('/apps/shop?server=1&tab=domains'); await ready();
+    const pem = (label, body) => `-----BEGIN ${label}-----\n${body}\n-----END ${label}-----\n`;
+    await call('openCustomCertForm');
+    await set('customCertPem', pem('CERTIFICATE', 'MIIBdemo') + pem('CERTIFICATE', 'MIIBdemoCA'));
+    await call('installCustomCert', pem('PRIVATE KEY', 'MIIEdemo'));
+    await shootElement('app-ssl-custom', '[data-ssl-card]');
+    await theme('light'); await shootElement('app-ssl-custom-light', '[data-ssl-card]'); await theme('dark');
+    await call('removeCustomCert');
+  }
   if (want('app-env')) {
     await goto('/apps/shop?server=1&tab=env'); await ready();
     const index = await evaluate(`${wire()}.get('envRows').findIndex((r) => r.key === 'LOG_LEVEL')`);

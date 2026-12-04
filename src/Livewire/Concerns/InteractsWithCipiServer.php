@@ -13,7 +13,7 @@ use Livewire\Attributes\Locked;
 trait InteractsWithCipiServer
 {
     /** App types a framework names (API 1.52+ / Cipi 5.23.0+): what `framework` says → its name. */
-    protected const APP_FRAMEWORKS = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'laravel-rust' => 'Laravel Rust'];
+    protected const APP_FRAMEWORKS = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'laravel-rust' => 'Laravel Rust', 'laravel-go' => 'Laravel Go'];
 
     /**
      * What a person calls the type of an app, in the order a list of them is shown: the framework
@@ -21,7 +21,7 @@ trait InteractsWithCipiServer
      * "Custom" used to be WordPress, Symfony and custom PHP sites together, and "Node" took the
      * Laravel Rust apps in.
      */
-    public const APP_TYPES = ['laravel' => 'Laravel', 'laravel-rust' => 'Laravel Rust', 'symfony' => 'Symfony', 'wordpress' => 'WordPress', 'node' => 'Node', 'custom' => 'Custom PHP'];
+    public const APP_TYPES = ['laravel' => 'Laravel', 'laravel-rust' => 'Laravel Rust', 'laravel-go' => 'Laravel Go', 'symfony' => 'Symfony', 'wordpress' => 'WordPress', 'node' => 'Node', 'custom' => 'Custom PHP'];
 
     /**
      * The server this component talks to. Set by the component itself — the
@@ -407,6 +407,9 @@ trait InteractsWithCipiServer
     {
         if ($this->appFramework($app) === 'laravel-rust') {
             return 'Rust · blue/green';
+        }
+        if ($this->appFramework($app) === 'laravel-go') {
+            return 'Go · blue/green';
         }
 
         if ($this->isNodeApp($app)) {

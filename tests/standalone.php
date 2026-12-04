@@ -1073,7 +1073,7 @@ namespace {
     $appsC = (string) file_get_contents($root.'/src/Livewire/Apps.php');
     $appsV = (string) file_get_contents($root.'/resources/views/livewire/apps.blade.php');
     $traitC = (string) file_get_contents($root.'/src/Livewire/Concerns/InteractsWithCipiServer.php');
-    $check(str_contains($appsC, "public const FRAMEWORK_KINDS = ['wordpress' => 'wordpress', 'symfony' => 'symfony', 'rust' => 'laravel-rust'];") && str_contains($appsC, "in_array(\$kind, ['laravel', 'wordpress', 'symfony', 'rust', 'node', 'custom'], true)")
+    $check(str_contains($appsC, "public const FRAMEWORK_KINDS = ['wordpress' => 'wordpress', 'symfony' => 'symfony', 'rust' => 'laravel-rust', 'go' => 'laravel-go'];") && str_contains($appsC, "in_array(\$kind, ['laravel', 'wordpress', 'symfony', 'rust', 'go', 'node', 'custom'], true)")
         && str_contains($appsC, 'if (isset(self::FRAMEWORK_KINDS[$this->appKind])) {'), 'the create form knows six kinds; three are a framework of their own and take their own path');
     $check(str_contains($appsC, "'framework' => \$framework, 'repository' => \$this->repository") && str_contains($appsC, "'repository' => ['required', 'string', 'max:512'],")
         && str_contains($appsC, "'repository.required' => 'A Git repository is required: each deploy is a release of it. A site uploaded over SFTP is a Custom PHP app.'"), 'the three are sent with framework and a repository, which is required and says where SFTP-only goes');
@@ -1082,7 +1082,7 @@ namespace {
     $check(str_contains($appsV, "'wordpress' => ['WordPress',") && str_contains($appsV, "'symfony' => ['Symfony',") && str_contains($appsV, "'rust' => ['Laravel Rust',") && str_contains($appsV, 'data-create-repo-required')
         && str_contains($appsV, 'data-create-bedrock') && str_contains($appsV, 'data-create-no-db') && str_contains($appsV, 'data-create-rust-beta') && str_contains($appsV, 'wire:model="rustQueue"') && str_contains($appsV, 'wire:model="rustScheduler"'), 'the view: the three types, the repository note, Bedrock, No database, the beta note, the two switches');
     $check(str_contains($appsV, "'custom' => ['Custom PHP', 'Any PHP or static site — Git or SFTP only, your docroot']"), 'Custom PHP is what is left for SFTP-only sites, and no longer names WordPress');
-    $check(str_contains($traitC, "protected const APP_FRAMEWORKS = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'laravel-rust' => 'Laravel Rust'];") && str_contains($traitC, 'return self::APP_FRAMEWORKS[$framework];')
+    $check(str_contains($traitC, "protected const APP_FRAMEWORKS = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'laravel-rust' => 'Laravel Rust', 'laravel-go' => 'Laravel Go'];") && str_contains($traitC, 'return self::APP_FRAMEWORKS[$framework];')
         && (bool) preg_match('/protected function appKind\(array \$app\): string\s*\{\s*return match \(true\) \{\s*\$this->isNodeApp\(\$app\) => \'node\',\s*\$this->isCustomApp\(\$app\) => \'custom\',\s*default => \'laravel\',/', $traitC), 'the label is the framework; appKind() still answers node, custom or laravel, so every tab is where it was');
     $check(! preg_match('/\b(Cipi|API) [0-9]+\.[0-9]+/', $appsV), 'no Cipi or API version in the create form');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.14.0', '>=') && (bool) preg_match("/API = '1\.(5[2-9]|[6-9][0-9])'/", $theme) && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.14.0]'), 'version 4.14.0 or later, for API 1.52 or later; 4.14.0 is in the changelog');
@@ -1090,8 +1090,8 @@ namespace {
     echo "--- Symfony's environment and workers, Inertia SSR, the Rust toolchain, names under a wildcard\n";
     $appsC2 = (string) file_get_contents($root.'/src/Livewire/Apps.php');
     $appsV2 = (string) file_get_contents($root.'/resources/views/livewire/apps.blade.php');
-    $check(str_contains($appsC2, '$wantsEngine = $engines !== [] && ! $isWordPress && ! $this->noDb;') && str_contains($appsC2, "in_array(\$this->appKind, ['wordpress', 'symfony', 'rust'], true)")
-        && str_contains($appsV2, "@if(in_array(\$appKind, ['wordpress', 'symfony', 'rust'], true))"), 'a Symfony app has its database unless told not to: the engine is chosen, No database is offered');
+    $check(str_contains($appsC2, '$wantsEngine = $engines !== [] && ! $isWordPress && ! $this->noDb;') && str_contains($appsC2, "in_array(\$this->appKind, ['wordpress', 'symfony', 'rust', 'go'], true)")
+        && str_contains($appsV2, "@if(in_array(\$appKind, ['wordpress', 'symfony', 'rust', 'go'], true))"), 'a Symfony app has its database unless told not to: the engine is chosen, No database is offered');
     $check(str_contains($appsC2, "\$payload['worker'] = true;") && str_contains($appsC2, "\$payload['ssr'] = true;") && str_contains($appsC2, 'public bool $symfonyWorker = false;') && str_contains($appsC2, 'public bool $rustSsr = false;')
         && str_contains($appsC2, '$this->symfonyWorker = false;') && str_contains($appsC2, '$this->rustSsr = false;'), 'worker, scheduler and ssr are off unless ticked, sent only for their type, and do not follow to another type');
     $check(str_contains($appsV2, 'data-create-symfony-workers') && str_contains($appsV2, 'wire:model="symfonyWorker"') && str_contains($appsV2, 'wire:model="symfonyScheduler"') && str_contains($appsV2, 'data-create-rust-ssr')
@@ -1115,7 +1115,7 @@ namespace {
 
     $syncT = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesSync.php');
     require_once $root.'/src/Support/Sync.php';
-    $check(str_contains($syncT, "'kind' => \$this->appFramework(\$app) === 'laravel-rust' ? 'rust' : \$this->appKind(\$app),")
+    $check(str_contains($syncT, "'kind' => match (\$this->appFramework(\$app)) { 'laravel-rust' => 'rust', 'laravel-go' => 'go', default => \$this->appKind(\$app) },")
         && \CipiGui\Support\Sync::movable([['app' => 'fast', 'kind' => 'rust'], ['app' => 'web', 'kind' => 'node'], ['app' => 'blog', 'kind' => 'custom'], ['app' => 'shop', 'kind' => 'laravel']]) === ['fast', 'blog', 'shop'],
         'a transfer moves a Laravel Rust app with the others; a plain Node app is still left out');
 
@@ -1145,11 +1145,11 @@ namespace {
     echo "--- 4.14.1: the database engine of a new Laravel Rust app\n";
     $appsC = (string) file_get_contents($root.'/src/Livewire/Apps.php');
     $appsV = (string) file_get_contents($root.'/resources/views/livewire/apps.blade.php');
-    $check(str_contains($appsC, "if (\$this->appKind === 'rust' && \$this->hasPostgres()) {\n            return 'pgsql';")
+    $check(str_contains($appsC, "if (in_array(\$this->appKind, self::COMPILED_KINDS, true) && \$this->hasPostgres()) {\n            return 'pgsql';")
         && substr_count($appsC, '$this->engine = $this->preferredEngine();') === 5 && ! str_contains($appsC, '$this->engine = $this->defaultEngine();'),
         'the form starts a Laravel Rust app from PostgreSQL where the server has it — wherever it picks an engine by itself');
-    $check(str_contains($appsC, "(\$this->appKind === 'rust') !== (\$previous === 'rust')"), 'the engine a type starts from is set when the form moves to or from Laravel Rust, and a choice within a type stays');
-    $check(str_contains($appsV, '<x-cipi::alert type="info" data-create-rust-driver>') && str_contains($appsV, "@if(\$rustEngine !== '' && \$rustEngine !== 'pgsql')") && str_contains($appsV, 'the deploy adds <code>database-mysql</code> to the build itself: nothing to change in the repository')
+    $check(str_contains($appsC, "in_array(\$this->appKind, self::COMPILED_KINDS, true) !== in_array(\$previous, self::COMPILED_KINDS, true)"), 'the engine a type starts from is set when the form moves to or from Laravel Rust, and a choice within a type stays');
+    $check(str_contains($appsV, '<x-cipi::alert type="info" data-create-rust-driver>') && str_contains($appsV, "@elseif(\$rustEngine !== '' && \$rustEngine !== 'pgsql')") && str_contains($appsV, 'the deploy adds <code>database-mysql</code> to the build itself: nothing to change in the repository')
         && ! str_contains($appsV, 'which stops without it') && ! str_contains($appsV, 'must enable the one of the engine below'),
         'an engine that is not PostgreSQL: the form says the deploy adds its driver to the build — a note, no longer a warning about a deploy that stops');
     $check(str_contains($appsV, '<select id="app-db-engine" wire:model.live="engine">') && str_contains($appsV, "\$rustEngine = \$noDb ? '' :"), 'the note follows the engine chosen, and goes with No database');
@@ -1256,7 +1256,7 @@ namespace {
     $check(substr_count($appsV, '<x-cipi::filter-menu') === 2 && str_contains($appsV, 'name="Type" :options="$typeOptions"') && substr_count($dbV, '<x-cipi::filter-menu') === 2 && ! str_contains($appsV, 'segmented') && ! str_contains($dbV, 'segmented'),
         'Apps and Databases: Server and Type (Engine) are two menus, no row of pills');
     $concern = $read('src/Livewire/Concerns/InteractsWithCipiServer.php');
-    $check(str_contains($concern, "public const APP_TYPES = ['laravel' => 'Laravel', 'laravel-rust' => 'Laravel Rust', 'symfony' => 'Symfony', 'wordpress' => 'WordPress', 'node' => 'Node', 'custom' => 'Custom PHP'];")
+    $check(str_contains($concern, "public const APP_TYPES = ['laravel' => 'Laravel', 'laravel-rust' => 'Laravel Rust', 'laravel-go' => 'Laravel Go', 'symfony' => 'Symfony', 'wordpress' => 'WordPress', 'node' => 'Node', 'custom' => 'Custom PHP'];")
         && str_contains($concern, 'return $this->appFramework($app) ?? $this->appKind($app);') && str_contains($read('src/Livewire/Apps.php'), '$this->kindFilter = isset(self::APP_TYPES[$kind]) ? $kind : \'all\';'),
         'six types, each its own: what an app was made as, else what the server runs it as — and appKind() is still what decides what it can do');
 
@@ -1318,7 +1318,7 @@ namespace {
     $presetV = (string) file_get_contents($root.'/resources/views/partials/preset-list.blade.php');
     // Commands: a list for each type of app.
     Panel::$store = [];
-    $check(array_keys(Presets::RUN_KINDS) === ['laravel', 'wordpress', 'symfony', 'laravel-rust', 'node', 'custom'] && Presets::runKind('laravel') === 'run' && Presets::runKind('wordpress') === 'run-wordpress'
+    $check(array_keys(Presets::RUN_KINDS) === ['laravel', 'wordpress', 'symfony', 'laravel-rust', 'laravel-go', 'node', 'custom'] && Presets::runKind('laravel') === 'run' && Presets::runKind('wordpress') === 'run-wordpress'
         && Presets::runKind('symfony') === 'run-symfony' && Presets::runKind('laravel-rust') === 'run-laravel-rust' && Presets::runKind('unknown') === 'run', 'each type of app has its list of commands; Laravel keeps the one the panel always had');
     $check(str_starts_with(Presets::get('run-wordpress')[0], 'wp ') && count(array_filter(Presets::get('run-wordpress'), fn ($c) => str_starts_with($c, 'wp '))) >= 6
         && str_starts_with(Presets::get('run-symfony')[0], 'php bin/console ') && in_array('npm ci', Presets::get('run-node'), true) && in_array('git status', Presets::get('run-custom'), true),
@@ -1353,8 +1353,8 @@ namespace {
         && str_contains($ad, "if (! \$this->appHasEnvFile(\$this->app ?? [])) {\n            \$this->envUnsupported = true;"), 'Environment: for every app with a .env — WordPress, Symfony, Node and Laravel Rust as well as Laravel');
     $check(str_contains($adv, 'data-env-type="{{ $appType }}"') && str_contains($adv, "@case('wordpress') read by <code>wp-config.php</code> at every request") && str_contains($adv, "@case('symfony') changes apply on the next deploy or <code>cache:clear</code>."),
         '…and it says when a change applies, for each type');
-    $check(str_contains($ad, "if (in_array(\$type, ['symfony', 'laravel-rust'], true)) {\n            \$payload['migrate'] = \$this->dcMigrate;") && str_contains($ad, "if (in_array(\$type, ['wordpress', 'symfony'], true)) {\n            \$payload['node_build'] = \$this->dcNodeBuild;")
-        && str_contains($adv, 'data-dc-migrate') && str_contains($adv, 'data-dc-node-build') && str_contains($adv, "\$dcHasMigrate = in_array(\$appType, ['symfony', 'laravel-rust'], true);"),
+    $check(str_contains($ad, "if (in_array(\$type, ['symfony', 'laravel-rust', 'laravel-go'], true)) {\n            \$payload['migrate'] = \$this->dcMigrate;") && str_contains($ad, "if (in_array(\$type, ['wordpress', 'symfony'], true)) {\n            \$payload['node_build'] = \$this->dcNodeBuild;")
+        && str_contains($adv, 'data-dc-migrate') && str_contains($adv, 'data-dc-node-build') && str_contains($adv, "\$dcHasMigrate = in_array(\$appType, ['symfony', 'laravel-rust', 'laravel-go'], true);"),
         'deploy options per type: migrations for Symfony and Laravel Rust, the asset build for WordPress and Symfony — nothing the recipe does not take');
     // The webhook.
     $wh = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesWebhook.php');
@@ -1459,6 +1459,69 @@ namespace {
         && str_contains($read('resources/views/livewire/integrations.blade.php'), '<a href="{{ route(\'cipi-gui.servers\') }}">Connections</a>') && str_contains($read('routes/web.php'), "->name('cipi-gui.integrations');"),
         'Integrations keeps its page and its place in the section column of Connections, and says where it is');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.17.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.17.0]'), 'version 4.17.0+ (changelog 4.17.0)');
+    echo "--- 4.18.0: a certificate of your own for an app, next to the Let's Encrypt one\n";
+    require $root.'/src/Livewire/Concerns/ManagesCustomCertificate.php';
+    $certHost = new class { use \CipiGui\Livewire\Concerns\ManagesCustomCertificate; };
+    $CH = $certHost::class;
+    $pemCert = "-----BEGIN CERTIFICATE-----\r\nMIIBleaf\r\n-----END CERTIFICATE-----\r\n";
+    $pemChain = "-----BEGIN CERTIFICATE-----\nMIIBintermediate\n-----END CERTIFICATE-----\n";
+    $pemKey = "-----BEGIN PRIVATE KEY-----\nMIIEsecret\n-----END PRIVATE KEY-----\n";
+    $pemRsa = "-----BEGIN RSA PRIVATE KEY-----\nMIIEold\n-----END RSA PRIVATE KEY-----\n";
+    $check($CH::customCertTextError($pemCert, $pemKey) === null && $CH::customCertTextError($pemCert.$pemChain, $pemRsa) === null && $CH::customCertTextError($pemCert, $pemKey, $pemChain) === null && $CH::customCertTextError($pemCert, $pemKey, "  \n") === null,
+        'a certificate and its key, a full chain, an RSA key in the old format, the chain apart, an empty chain: nothing to say');
+    $field = fn (?array $e): ?string => $e[0] ?? null;
+    $check($field($CH::customCertTextError('', $pemKey)) === 'customCertPem' && $field($CH::customCertTextError('MIIBnotpem', $pemKey)) === 'customCertPem' && $field($CH::customCertTextError($pemKey, $pemKey)) === 'customCertPem'
+        && str_contains($CH::customCertTextError('MIIBnotpem', $pemKey)[1], '.p12'), 'what is not a PEM certificate is told under the certificate, with what to do with a .p12');
+    $check($field($CH::customCertTextError($pemCert.$pemKey, $pemKey)) === 'customCertPem' && str_contains($CH::customCertTextError($pemCert.$pemKey, $pemKey)[1], 'its own field'), 'a key pasted with the certificate is told there');
+    $check($field($CH::customCertTextError($pemCert, '')) === 'customCertKey' && $field($CH::customCertTextError($pemCert, 'secret')) === 'customCertKey' && $field($CH::customCertTextError($pemCert, $pemCert)) === 'customCertKey'
+        && str_contains($CH::customCertTextError($pemCert, $pemKey.$pemRsa)[1], 'more than one key'), 'no key, what is not a key, a certificate in its place, two keys: told under the key');
+    $check(str_contains($CH::customCertTextError($pemCert, "-----BEGIN ENCRYPTED PRIVATE KEY-----\nx\n-----END ENCRYPTED PRIVATE KEY-----\n")[1], 'passphrase')
+        && str_contains($CH::customCertTextError($pemCert, "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,00\n\nx\n-----END RSA PRIVATE KEY-----\n")[1], 'openssl pkey'), 'a key with a passphrase is refused in both formats, with the command that removes it');
+    $check($field($CH::customCertTextError($pemCert, $pemKey, $pemKey)) === 'customCertChain' && $field($CH::customCertTextError($pemCert, $pemKey, 'hello')) === 'customCertChain', 'the chain takes certificates only');
+    $check(str_contains($CH::customCertTextError($pemCert.str_repeat('A', $CH::CUSTOM_CERT_MAX_BYTES), $pemKey)[1], 'More than 256 KB'), 'more than the server reads is refused before it is sent');
+    $said = implode(' ', array_map(fn ($e) => $e[1] ?? '', [$CH::customCertTextError($pemCert, $pemKey.$pemRsa), $CH::customCertTextError($pemCert.$pemKey, $pemKey), $CH::customCertTextError($pemCert, $pemKey, $pemKey)]));
+    $check(! str_contains($said, 'MIIEsecret') && ! str_contains($said, 'MIIEold'), 'a reason never quotes the key');
+    $check($CH::customCertExpiry(['days_left' => 200, 'expires_at' => '2027-06-22T12:00:00Z']) === ['text' => 'Expires in 200 days (22 Jun 2027)', 'variant' => 'green']
+        && $CH::customCertExpiry(['days_left' => 30, 'expires_at' => '2027-01-03T12:00:00Z'])['variant'] === 'amber' && $CH::customCertExpiry(['days_left' => 1, 'not_after' => 'Dec  5 12:00:00 2026 GMT'])['text'] === 'Expires in 1 day (Dec  5 12:00:00 2026 GMT)',
+        'the expiry in words: green while there is time, amber in the last 30 days, the date the server gave');
+    $check($CH::customCertExpiry(['days_left' => 0])['variant'] === 'red' && $CH::customCertExpiry(['days_left' => -3]) === ['text' => 'Expired 3 days ago', 'variant' => 'red'] && $CH::customCertExpiry([]) === ['text' => 'Expiry unknown', 'variant' => 'neutral']
+        && $CH::customCertExpiry(['days_left' => -1, 'expires_at' => '2026-12-03T00:00:00Z'])['text'] === 'Expired 1 day ago (3 Dec 2026)', 'an expired certificate is red, and a server that does not say when is not guessed');
+    $concern = $read('src/Livewire/Concerns/ManagesCustomCertificate.php');
+    $detailView = $read('resources/views/livewire/app-detail.blade.php');
+    $check(! preg_match('/public\s+(\??string|array)\s+\$customCertKey\b/', $concern) && str_contains($concern, 'public function installCustomCert(string $privateKey = \'\'): void')
+        && ! str_contains($detailView, 'wire:model="customCertKey"') && str_contains($detailView, '<textarea id="custom-cert-key" x-ref="key"') && str_contains($detailView, '$wire.installCustomCert($refs.key.value).finally(() => { if ($refs.key) { $refs.key.value = \'\' } })'),
+        'the private key is the argument of the one call that installs it — never a property the page keeps — and its field is emptied when the call answers');
+    $check(substr_count($concern, "if (! \$this->allowed('edit')) {") >= 5 && str_contains($concern, '#[Locked]' . "\n" . '    public ?array $customCert = null;') && str_contains($concern, '$e->getStatusCode() === 422')
+        && str_contains($concern, '$this->customCertError = self::versionless(self::plainCliText($e->getMessage()));'), 'every action asks for the edit ability; what the server said is locked; its refusal is shown in its words, in the form');
+    $gclient = $read('src/Services/CipiApiClient.php');
+    $check(str_contains($gclient, 'return $this->post("/apps/{$app}/ssl", $replaceCustom ? [\'replace_custom\' => true] : []);') && str_contains($gclient, '$this->get("/apps/{$app}/ssl/custom")')
+        && str_contains($gclient, '$this->put("/apps/{$app}/ssl/custom", $payload)') && str_contains($gclient, '$this->delete("/apps/{$app}/ssl/custom")'), 'the API client: the certificate read, installed and removed; replace_custom only when asked');
+    $appDetail = $read('src/Livewire/AppDetail.php');
+    $check(str_contains($appDetail, 'use ManagesCustomCertificate;') && substr_count($appDetail, "'domains' => [\$this->loadWwwStatus(), \$this->loadCustomCert()],") === 2 && str_contains($appDetail, 'if ($this->customCertServed()) {')
+        && str_contains($concern, 'fn (CipiApiClient $api) => $api->installSsl($this->appName, true)'), 'Domains & SSL loads it with the tab and again after a job; "Issue / renew" leaves an app served with its own certificate alone, "Replace" says so to the server');
+    $check(str_contains($detailView, 'data-ssl-card="{{ $this->customCertServed() ? \'custom\' : \'letsencrypt\' }}"') && str_contains($detailView, 'wire:click="replaceCustomCertWithLetsEncrypt" data-confirm=') && str_contains($detailView, 'wire:click="removeCustomCert" data-confirm=')
+        && str_contains($detailView, 'data-custom-cert-unavailable') && str_contains($detailView, 'data-custom-cert-expiry='), 'the card: what is served, the expiry, the next one, Remove and Replace behind a confirmation, and a server that cannot say');
+    $between = substr($detailView, (int) strpos($detailView, 'data-custom-cert='), 9000);
+    $check(! preg_match('/Cipi \d+\.\d+|cipi\/api \d|API \d+\.\d+/', $between) && ! preg_match('/\d+\.\d+\.\d+/', $concern), 'no version of Cipi or of its API in what the card says');
+    $demo = $read('dev/demo/api/index.php');
+    $check(str_contains($demo, "case \$sub === '/ssl/custom' && \$method === 'PUT':") && str_contains($demo, "case \$sub === '/ssl/custom' && \$method === 'DELETE':") && str_contains($demo, 'function customCertView(') && ! str_contains($demo, "\$a['custom_cert']['key']")
+        && ! preg_match('/custom_cert\'\]\s*=\s*\[[^\]]*private_key/s', $demo), 'the demo API answers the three routes and the 409, and keeps no key');
+    echo "--- 4.18.0: Laravel Go apps\n";
+    $appsC18 = $read('src/Livewire/Apps.php'); $appsV18 = $read('resources/views/livewire/apps.blade.php'); $smC18 = $read('src/Livewire/ServerManage.php'); $smV18 = $read('resources/views/livewire/server-manage.blade.php');
+    $check(str_contains($appsC18, "public const COMPILED_KINDS = ['rust', 'go'];") && str_contains($appsC18, "\$payload['go_main'] = \$this->goMain;") && str_contains($appsC18, "'not_regex:/\\.\\./'")
+        && str_contains($appsC18, "if (\$this->appKind !== 'go') {\n            \$this->goMain = '';"), 'the create form: Laravel Go is a compiled kind like Laravel Rust; its main package is checked, sent only when it is not the root, and does not follow to another type');
+    $check(str_contains($appsV18, "'go' => ['Laravel Go', 'Beta — go build on deploy, blue/green, database, worker, scheduler'],") && str_contains($appsV18, 'data-create-go-beta') && str_contains($appsV18, 'data-create-go-driver') && str_contains($appsV18, 'data-create-go-main')
+        && str_contains($appsV18, 'wire:model="goMain"') && str_contains($appsV18, 'data-create-rust-beta') && str_contains($appsV18, 'data-create-rust-driver'), 'the view: Laravel Go in the type picker with its own notes and the main package; Laravel Rust keeps its own');
+    $check(\CipiGui\Support\Presets::runKind('laravel-go') === 'run-laravel-go' && \CipiGui\Support\Presets::DEFAULTS['run-laravel-go'] === \CipiGui\Support\Presets::DEFAULTS['run-laravel-rust'] && \CipiGui\Support\Presets::LABELS['run-laravel-go'] === 'Laravel Go', 'a Laravel Go app has its list of commands');
+    $lv18 = $read('src/Livewire/LogViewer.php');
+    $check(str_contains($lv18, "'laravel-go' => ['all', 'go', 'nginx', 'worker', 'deploy'],") && str_contains($lv18, "'laravel-rust' => 'rust', 'laravel-go' => 'go'];"), 'its own log is go, first among its logs');
+    $check(str_contains($smC18, "\$this->goStatus = array_key_exists('installed', \$go) ? \$go : null;") && str_contains($smC18, "\$labels = ['install' => 'Install Go', 'update' => 'Update Go'];") && str_contains($smC18, "\$known = array_column((array) (\$this->goStatus['apps'] ?? []), 'app');")
+        && substr_count($smC18, 'public function goAction(string $action): void') === 1 && ! str_contains($smC18, "'remove' => 'Remove Go'"), 'Server → Node: Go is read (an answer that says nothing is no card), installed and updated as jobs, a cache removed for an app the page lists — and never removed from here');
+    $check(str_contains($smV18, 'data-go-toolchain') && str_contains($smV18, 'data-go-built="{{ $goBuilt ?? \'none\' }}"') && str_contains($smV18, 'wire:click="cleanGo(@js($goApp[\'app\']))" data-confirm=') && str_contains($smV18, "wire:click=\"goAction('update')\" data-confirm=")
+        && ! preg_match('/Cipi \d+\.\d+|cipi\/api \d/', substr($smV18, (int) strpos($smV18, 'data-go-toolchain'), 6000)), 'the Go card: the Go each app runs on, Update and Clean behind a confirmation, and no version of Cipi in what it says');
+    $gcl18 = $read('src/Services/CipiApiClient.php');
+    $check(str_contains($gcl18, "\$this->get('/go')['data']") && str_contains($gcl18, "return \$this->post('/go/'.rawurlencode(\$action));") && str_contains($gcl18, 'return $this->post("/apps/{$app}/go/clean");'), 'the API client: GET /go, POST /go/{install|update}, POST /apps/{app}/go/clean');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm18) ? $vm18[1] : '0'), '4.18.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.18.0]'), 'version 4.18.0+ (changelog 4.18.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

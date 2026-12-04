@@ -104,7 +104,7 @@ class Release4150Test extends TestCase
 
         // One app of each: a WordPress or a Symfony is no longer counted with the custom ones, a Laravel Rust with the Node ones.
         $counts = collect($page->viewData('typeOptions'))->pluck('count', 'value')->all();
-        $this->assertSame(['all' => 6, 'laravel' => 1, 'laravel-rust' => 1, 'symfony' => 1, 'wordpress' => 1, 'node' => 1, 'custom' => 1], $counts);
+        $this->assertSame(['all' => 6, 'laravel' => 1, 'laravel-rust' => 1, 'laravel-go' => 0, 'symfony' => 1, 'wordpress' => 1, 'node' => 1, 'custom' => 1], $counts);
 
         $servers = collect($page->viewData('serverOptions'));
         $this->assertSame([0, $this->production->id, $this->staging->id], $servers->pluck('value')->all());

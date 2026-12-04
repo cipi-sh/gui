@@ -25,16 +25,17 @@ class LogViewer extends Component
         'wordpress' => ['all', 'wordpress', 'nginx', 'php', 'deploy'],
         'node' => ['all', 'node', 'nginx', 'deploy'],
         'laravel-rust' => ['all', 'rust', 'nginx', 'worker', 'deploy'],
+        'laravel-go' => ['all', 'go', 'nginx', 'worker', 'deploy'],
         'custom' => ['all', 'nginx', 'php', 'deploy'],
     ];
 
     /** The log that is the app's own, by type of app: the framework's, or the process's. */
-    private const OWN_LOG = ['laravel' => 'laravel', 'symfony' => 'symfony', 'wordpress' => 'wordpress', 'node' => 'node', 'laravel-rust' => 'rust'];
+    private const OWN_LOG = ['laravel' => 'laravel', 'symfony' => 'symfony', 'wordpress' => 'wordpress', 'node' => 'node', 'laravel-rust' => 'rust', 'laravel-go' => 'go'];
 
     /** What a person reads on each tab. */
     public const LOG_LABELS = [
         'all' => 'All', 'app' => 'App', 'nginx' => 'Nginx', 'php' => 'PHP-FPM', 'worker' => 'Workers', 'deploy' => 'Deploy',
-        'laravel' => 'Laravel', 'symfony' => 'Symfony', 'wordpress' => 'WordPress', 'node' => 'Node', 'rust' => 'Rust',
+        'laravel' => 'Laravel', 'symfony' => 'Symfony', 'wordpress' => 'WordPress', 'node' => 'Node', 'rust' => 'Rust', 'go' => 'Go',
     ];
 
     private const LARAVEL_LOG_PATH = '/shared/storage/logs/';
@@ -196,6 +197,7 @@ class LogViewer extends Component
             'wordpress' => 'No WordPress log for this app yet: WordPress writes one only when it is asked to. In the app\'s .env set WP_DEBUG=true and WP_DEBUG_LOG=/home/'.$this->appName.'/logs/wordpress.log (Environment); errors are under PHP-FPM meanwhile.',
             'node' => 'No Node log for this app yet: it is what the app\'s process prints, written from its first start.',
             'rust' => 'No log for this app yet: it is what the app\'s process prints and what it writes under storage/logs, from its first start.',
+            'go' => 'No log for this app yet: it is what the app\'s process prints and what it writes under storage/logs, from its first start.',
             'worker' => 'No worker log for this app: it has no worker, or none has written yet.',
             'deploy' => 'No deploy log for this app yet: it is written at the first deploy.',
             'nginx' => 'No Nginx log for this app yet.',

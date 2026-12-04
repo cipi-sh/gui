@@ -516,6 +516,85 @@
                 </div>
             @endif
 
+            {{-- Go: what Laravel Go apps are compiled with. Shown once the server reports it. --}}
+            @if($goStatus !== null)
+                @php
+                    $goInstalled = ! empty($goStatus['installed']);
+                    $goApps = array_values(array_filter((array) ($goStatus['apps'] ?? []), fn ($a) => is_array($a) && ! empty($a['app'])));
+                @endphp
+                <div class="card card-flush mt-4" data-go-toolchain>
+                    <div class="card-header p-5 mb-0">
+                        <div>
+                            <h2 class="card-title">Go</h2>
+                            <p class="card-subtitle">What Laravel Go apps are compiled with: one stable Go for the server. A <code>go.mod</code> that asks for a newer one is followed by Go itself, for that app alone. An update restarts nothing: each app is rebuilt by its next deploy.</p>
+                        </div>
+                        @if($canManage)
+                            <div class="flex items-center gap-2">
+                                @if($goInstalled)
+                                    <button type="button" wire:click="goAction('update')" data-confirm="Update Go to the latest stable? Apps keep running the binary they have until their next deploy." data-confirm-label="Update" class="btn btn-secondary btn-sm"><x-cipi::icon name="bolt" /> Update</button>
+                                @else
+                                    <button type="button" wire:click="goAction('install')" class="btn btn-primary btn-sm"><x-cipi::icon name="download" /> Install Go</button>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+                    <div class="px-5 pb-4 text-sm">
+                        @if($goInstalled)
+                            <span class="font-semibold text-strong">Go {{ $goStatus['version'] ?? '—' }}</span>
+                            <span class="text-muted">· stable</span>
+                            @if(empty($goStatus['meets_minimum']) && ! empty($goStatus['min_version']))
+                                <span class="badge badge-amber ml-2">Laravel Go needs {{ $goStatus['min_version'] }} or later</span>
+                            @endif
+                        @else
+                            <span class="text-muted">Not installed. It comes with the first Laravel Go app.</span>
+                        @endif
+                    </div>
+                    @if(count($goApps) > 0)
+                        <div class="table-scroll">
+                            <table class="table-stack stack-all">
+                                <thead><tr><th>App</th><th>Runs on</th><th class="at-md">Beside the app</th>@if($canManage)<th class="text-right">Actions</th>@endif</tr></thead>
+                                <tbody>
+                                    @foreach($goApps as $goApp)
+                                        @php
+                                            $goOn = array_keys(array_filter(['Queue worker' => ! empty($goApp['queue']), 'Scheduler' => ! empty($goApp['scheduler']), 'Inertia SSR' => ! empty($goApp['ssr']), 'Reverb' => ! empty($goApp['reverb'])]));
+                                            $goBuilt = is_string($goApp['built_with'] ?? null) && $goApp['built_with'] !== '' ? $goApp['built_with'] : null;
+                                            $goOwn = $goBuilt !== null && $goBuilt !== ($goStatus['version'] ?? null);
+                                        @endphp
+                                        <tr wire:key="go-{{ $goApp['app'] }}">
+                                            <td><a href="{{ route('cipi-gui.apps.show', ['name' => $goApp['app'], 'server' => $server->id]) }}" class="font-semibold text-strong">{{ $goApp['app'] }}</a></td>
+                                            <td class="font-mono text-xs" data-label="Runs on" data-go-built="{{ $goBuilt ?? 'none' }}">
+                                                @if($goBuilt !== null)
+                                                    Go {{ $goBuilt }}
+                                                    @if($goOwn)<span class="badge badge-neutral ml-1" title="The Go its go.mod asks for, or the server's has changed since its last deploy">its own</span>@endif
+                                                @else
+                                                    <span class="text-subtle">not deployed yet</span>
+                                                @endif
+                                            </td>
+                                            <td class="at-md" data-label="Beside the app">
+                                                <div class="flex flex-wrap gap-1">
+                                                    @forelse($goOn as $goPart)
+                                                        <span class="badge badge-neutral">{{ $goPart }}</span>
+                                                    @empty
+                                                        <span class="text-subtle text-xs">—</span>
+                                                    @endforelse
+                                                </div>
+                                            </td>
+                                            @if($canManage)
+                                                <td class="cell-actions">
+                                                    <div class="btn-actions">
+                                                        <button type="button" wire:click="cleanGo(@js($goApp['app']))" data-confirm="Remove the build caches of {{ $goApp['app'] }}? Its next deploy downloads every module and compiles from the start." data-confirm-label="Remove caches" class="btn btn-ghost btn-sm">Clean build caches</button>
+                                                    </div>
+                                                </td>
+                                            @endif
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </div>
+            @endif
+
         @elseif($activeTab === 'backups')
             @include('cipi-gui::partials.server-backups')
 

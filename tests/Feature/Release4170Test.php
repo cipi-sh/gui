@@ -104,7 +104,7 @@ class Release4170Test extends TestCase
         $this->assertSame(2, $page->viewData('visiblePreviews'));
 
         $types = collect($page->viewData('typeOptions'))->pluck('count', 'value')->all();
-        $this->assertSame(['all' => 4, 'laravel' => 2, 'laravel-rust' => 0, 'symfony' => 0, 'wordpress' => 2, 'node' => 0, 'custom' => 0], $types);
+        $this->assertSame(['all' => 4, 'laravel' => 2, 'laravel-rust' => 0, 'laravel-go' => 0, 'symfony' => 0, 'wordpress' => 2, 'node' => 0, 'custom' => 0], $types);
         $this->assertSame([4, 2, 2], collect($page->viewData('serverOptions'))->pluck('count')->all());
 
         // One server: its apps, and the previews under them.
