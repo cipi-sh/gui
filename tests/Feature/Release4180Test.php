@@ -177,7 +177,7 @@ class Release4180Test extends TestCase
 
         $page = $this->domainsTab()
             ->assertSeeHtml('data-ssl-card="custom"')
-            ->assertSee('Replace with Let\'s Encrypt');
+            ->assertSee('Replace with Let\'s Encrypt', false);   // the view's own text: not escaped
 
         // "Issue / renew" is not on the page; called anyway, it sends nothing.
         $page->call('installSsl');
