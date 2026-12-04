@@ -108,11 +108,14 @@ class Apps extends Component
     /** Custom and Node apps: the name of a new database to create with the app (empty: none). */
     public string $dbName = '';
 
-    /** laravel | wordpress | symfony | rust | node | custom — what the create form is making. */
+    /** laravel | wordpress | symfony | rust | go | node | custom — what the create form is making. */
     public string $appKind = 'laravel';
 
     /** The create form's kinds that are an app type named by `framework` (API 1.52+ / Cipi 5.23.0+). */
-    public const FRAMEWORK_KINDS = ['wordpress' => 'wordpress', 'symfony' => 'symfony', 'rust' => 'laravel-rust'];
+    public const FRAMEWORK_KINDS = ['wordpress' => 'wordpress', 'symfony' => 'symfony', 'rust' => 'laravel-rust', 'go' => 'laravel-go'];
+
+    /** The kinds that are a binary built at every deploy: Laravel Rust and Laravel Go take the same things. */
+    public const COMPILED_KINDS = ['rust', 'go'];
 
     /** WordPress: a Bedrock project (served from web/, WordPress in web/wp). */
     public bool $bedrock = false;
@@ -125,8 +128,11 @@ class Apps extends Component
 
     public bool $rustScheduler = true;
 
-    /** Laravel Rust: Inertia server-side rendering, a Node process beside the app (one app per server). */
+    /** Laravel Rust, Laravel Go: Inertia server-side rendering, a Node process beside the app (Rust: one app per server). */
     public bool $rustSsr = false;
+
+    /** Laravel Go: the main package when it is not the repository's root (./cmd/server). */
+    public string $goMain = '';
 
     /** Symfony: a Messenger worker on the async transport, made with the app. */
     public bool $symfonyWorker = false;
@@ -391,7 +397,7 @@ class Apps extends Component
             'user', 'domain', 'repository', 'branch', 'env', 'docroot', 'engine', 'dbName',
             'nodeMode', 'nodeFramework', 'nodeVersion', 'nodeBuild', 'nodeStart',
             'nodeOutput', 'nodeHealthPath', 'octane', 'assetBuild',
-            'bedrock', 'noDb', 'rustQueue', 'rustScheduler', 'rustSsr', 'symfonyWorker', 'symfonyScheduler', 'publicRepo',
+            'bedrock', 'noDb', 'rustQueue', 'rustScheduler', 'rustSsr', 'goMain', 'symfonyWorker', 'symfonyScheduler', 'publicRepo',
         ]);
         $this->appKind = 'laravel';
         $this->createDraft = false;
@@ -448,12 +454,12 @@ class Apps extends Component
     public function setAppKind(string $kind): void
     {
         $previous = $this->appKind;
-        $this->appKind = in_array($kind, ['laravel', 'wordpress', 'symfony', 'rust', 'node', 'custom'], true) ? $kind : 'laravel';
+        $this->appKind = in_array($kind, ['laravel', 'wordpress', 'symfony', 'rust', 'go', 'node', 'custom'], true) ? $kind : 'laravel';
         $this->resetErrorBag();
 
         // The engine a type starts from is its own: PostgreSQL for a Laravel Rust app where the server
         // has it (preferredEngine), the server's default for the others. A choice made within a type stays.
-        if ($this->availableEngines !== [] && ($this->appKind === 'rust') !== ($previous === 'rust')) {
+        if ($this->availableEngines !== [] && in_array($this->appKind, self::COMPILED_KINDS, true) !== in_array($previous, self::COMPILED_KINDS, true)) {
             $this->engine = $this->preferredEngine();
         }
 
@@ -461,13 +467,13 @@ class Apps extends Component
             $this->octane = false;
         }
         // A Laravel, a Symfony and a Laravel Rust app are created with a database: an engine is chosen from the start.
-        if (in_array($this->appKind, ['laravel', 'symfony', 'rust'], true) && $this->engine === '' && $this->availableEngines !== []) {
+        if (in_array($this->appKind, ['laravel', 'symfony', 'rust', 'go'], true) && $this->engine === '' && $this->availableEngines !== []) {
             $this->engine = $this->preferredEngine();
         }
         if ($this->appKind !== 'wordpress') {
             $this->bedrock = false;
         }
-        if (! in_array($this->appKind, ['wordpress', 'symfony', 'rust'], true)) {
+        if (! in_array($this->appKind, ['wordpress', 'symfony', 'rust', 'go'], true)) {
             $this->noDb = false;
         }
         // What one type asks for does not follow to another.
@@ -475,12 +481,15 @@ class Apps extends Component
             $this->symfonyWorker = false;
             $this->symfonyScheduler = false;
         }
-        if ($this->appKind !== 'rust') {
+        if (! in_array($this->appKind, self::COMPILED_KINDS, true)) {
             $this->rustSsr = false;
+        }
+        if ($this->appKind !== 'go') {
+            $this->goMain = '';
         }
 
         // A Laravel Rust app builds its frontend with one of the server's Node versions.
-        if (in_array($this->appKind, ['node', 'rust'], true) && $this->nodeRuntimes === [] && ! $this->nodeUnsupported) {
+        if (in_array($this->appKind, ['node', 'rust', 'go'], true) && $this->nodeRuntimes === [] && ! $this->nodeUnsupported) {
             $this->loadNodeRuntimes();
         }
     }
@@ -590,7 +599,7 @@ class Apps extends Component
      */
     protected function preferredEngine(): string
     {
-        if ($this->appKind === 'rust' && $this->hasPostgres()) {
+        if (in_array($this->appKind, self::COMPILED_KINDS, true) && $this->hasPostgres()) {
             return 'pgsql';
         }
 
@@ -648,7 +657,8 @@ class Apps extends Component
     protected function createFrameworkApp(): void
     {
         $framework = self::FRAMEWORK_KINDS[$this->appKind];
-        $isRust = $this->appKind === 'rust';
+        $isRust = in_array($this->appKind, self::COMPILED_KINDS, true);   // Laravel Rust or Laravel Go
+        $this->goMain = $this->appKind === 'go' ? trim($this->goMain) : '';
         $isWordPress = $this->appKind === 'wordpress';
         $reserved = implode(',', (array) config('cipi-gui.reserved_usernames', []));
         $engines = array_column($this->availableEngines, 'engine');
@@ -673,6 +683,9 @@ class Apps extends Component
                 'nodeBuild' => ['nullable', 'string', 'max:256'],
                 'nodeHealthPath' => ['nullable', 'string', 'max:128', 'regex:/^\//'],
             ];
+            if ($this->goMain !== '' && $this->goMain !== '.') {
+                $rules['goMain'] = ['string', 'max:130', 'regex:/^\.\/[A-Za-z0-9_][A-Za-z0-9_.\/-]{0,127}$/', 'not_regex:/\.\./'];
+            }
         } else {
             $rules['php'] = ['required', 'regex:/^\d+\.\d+$/'];
             $rules['assetBuild'] = ['nullable', 'string', BuildCommand::rule()];
@@ -703,6 +716,8 @@ class Apps extends Component
             'env.regex' => AppEnv::message(),
             'env.max' => AppEnv::message(),
             'nodeHealthPath.regex' => 'The health path starts with /.',
+            'goMain.regex' => 'The main package is a directory of the repository, such as ./cmd/server.',
+            'goMain.not_regex' => 'The main package is a directory of the repository, such as ./cmd/server.',
         ]);
 
         $payload = [
@@ -724,6 +739,9 @@ class Apps extends Component
             }
             if ($this->rustSsr) {
                 $payload['ssr'] = true;
+            }
+            if ($this->goMain !== '' && $this->goMain !== '.') {
+                $payload['go_main'] = $this->goMain;
             }
         } else {
             $payload['php'] = $this->php;
@@ -754,7 +772,7 @@ class Apps extends Component
             $payload['engine'] = $this->engine;
         }
 
-        $label = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'rust' => 'Laravel Rust'][$this->appKind];
+        $label = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'rust' => 'Laravel Rust', 'go' => 'Laravel Go'][$this->appKind];
         if ($this->startJob("Create {$label} app {$this->user}".$this->jobServerSuffix(), fn (CipiApiClient $api) => $api->createApp($payload))) {
             $this->showCreateModal = false;
             $this->createDraft = true;
@@ -837,6 +855,8 @@ class Apps extends Component
             'env.regex' => AppEnv::message(),
             'env.max' => AppEnv::message(),
             'nodeHealthPath.regex' => 'The health path starts with /.',
+            'goMain.regex' => 'The main package is a directory of the repository, such as ./cmd/server.',
+            'goMain.not_regex' => 'The main package is a directory of the repository, such as ./cmd/server.',
         ]);
 
         // `env` is validated and dropped by servers before API 1.36 (production there).

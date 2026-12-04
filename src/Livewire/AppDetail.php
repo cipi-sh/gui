@@ -1933,7 +1933,7 @@ class AppDetail extends Component
                 'extra_artisan' => array_values(array_filter(array_map('trim', explode("\n", $this->dcExtraArtisan)))),
             ];
         }
-        if (in_array($type, ['symfony', 'laravel-rust'], true)) {
+        if (in_array($type, ['symfony', 'laravel-rust', 'laravel-go'], true)) {
             $payload['migrate'] = $this->dcMigrate;
         }
         if (in_array($type, ['wordpress', 'symfony'], true)) {

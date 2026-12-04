@@ -146,6 +146,14 @@ class ServerManage extends Component
     #[Locked]
     public ?array $rustStatus = null;
 
+    /**
+     * The Go of Laravel Go apps (Node tab): the server's stable Go, the apps
+     * and the Go each runs on. Null on a server that does not report it.
+     *
+     * @var array<string, mixed>|null
+     */
+    public ?array $goStatus = null;
+
     /** Node major to install (Node tab; API 1.39+ / Cipi ≥ 5.9.0). */
     public string $nodeInstallMajor = '';
 
@@ -316,6 +324,14 @@ class ServerManage extends Component
                     $this->rustStatus = $this->client()->rustStatus();
                 } catch (CipiApiException) {
                     $this->rustStatus = null;
+                }
+                // The same for Go: no card on a server that does not know the route.
+                try {
+                    $go = $this->client()->goStatus();
+                    // An answer that says nothing is not a server without Go: it is one that does not report it.
+                    $this->goStatus = array_key_exists('installed', $go) ? $go : null;
+                } catch (CipiApiException) {
+                    $this->goStatus = null;
                 }
             },
             'backups' => fn () => $this->loadBackups(),
@@ -637,6 +653,30 @@ class ServerManage extends Component
         }
 
         $this->startJob('Remove the build cache of '.$app, fn (CipiApiClient $api) => $api->rustClean($app));
+    }
+
+    // ── The Go of Laravel Go apps ─────────────────────────────────────
+
+    /** install, update: each a job on the server. */
+    public function goAction(string $action): void
+    {
+        $labels = ['install' => 'Install Go', 'update' => 'Update Go'];
+        if (! isset($labels[$action]) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+            return;
+        }
+
+        $this->startJob($labels[$action], fn (CipiApiClient $api) => $api->goJob($action));
+    }
+
+    /** The caches of one Laravel Go app — an app the page lists, never a name the request made up. */
+    public function cleanGo(string $app): void
+    {
+        $known = array_column((array) ($this->goStatus['apps'] ?? []), 'app');
+        if (! preg_match('/^[a-z][a-z0-9]{2,31}$/', $app) || ! in_array($app, $known, true) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+            return;
+        }
+
+        $this->startJob('Remove the build caches of '.$app, fn (CipiApiClient $api) => $api->goClean($app));
     }
 
     // ── Optional packages (API 1.44+ / Cipi ≥ 5.14.0) ─────────────────

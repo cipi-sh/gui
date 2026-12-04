@@ -806,6 +806,33 @@ class CipiApiClient
         return $this->post("/apps/{$app}/rust/clean");
     }
 
+    // ── The Go of Laravel Go apps ─────────────────────────────────────
+
+    /**
+     * The server's stable Go and each Laravel Go app with its options and the
+     * Go its binary was built with (`cipi go status --json`).
+     *
+     * @return array<string, mixed>
+     */
+    public function goStatus(): array
+    {
+        $data = $this->get('/go')['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** Async job: `install` or `update` (go-install, go-update). */
+    public function goJob(string $action): array
+    {
+        return $this->post('/go/'.rawurlencode($action));
+    }
+
+    /** Async job (`go-clean`): a Laravel Go app's module cache and build cache removed. */
+    public function goClean(string $app): array
+    {
+        return $this->post("/apps/{$app}/go/clean");
+    }
+
     // ── Names under another app's wildcard (API 1.52+ / Cipi ≥ 5.23.0) ──
 
     /**

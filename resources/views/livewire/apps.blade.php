@@ -347,6 +347,7 @@
                                 'wordpress' => ['WordPress', 'From Git, zero-downtime releases — classic or Bedrock, uploads kept'],
                                 'symfony' => ['Symfony', 'From Git, zero-downtime releases — Composer, cache, Doctrine migrations'],
                                 'rust' => ['Laravel Rust', 'Beta — compiled on deploy, blue/green, database, worker, scheduler'],
+                                'go' => ['Laravel Go', 'Beta — go build on deploy, blue/green, database, worker, scheduler'],
                                 'node' => ['Node', 'Next, Nuxt, SvelteKit, Astro, Remix or Vite — SPA, static or SSR'],
                                 'custom' => ['Custom PHP', 'Any PHP or static site — Git or SFTP only, your docroot'],
                             ] as $kind => [$label, $hint])
@@ -383,7 +384,7 @@
                             @if($publicRepo)
                                 <p class="field-hint" data-create-public-repo-note>Its <code>https://</code> address is enough: Cipi reads it without a deploy key. Only its owner can add a webhook to it, so pushes cannot deploy this app — you deploy it from the panel or the server when you want the latest commit.</p>
                             @endif
-                            @if(in_array($appKind, ['wordpress', 'symfony', 'rust'], true))
+                            @if(in_array($appKind, ['wordpress', 'symfony', 'rust', 'go'], true))
                                 <p class="field-hint" data-create-repo-required>Required: every deploy is a release of this repository. A site uploaded over SFTP, with no repository, is a <strong>Custom PHP</strong> app.</p>
                             @endif
                             @if($appKind === 'custom')
@@ -471,13 +472,21 @@
                             @endif
                         </div>
                         <p class="field-hint">Empty fields use the framework defaults shown as placeholders.</p>
-                    @elseif($appKind === 'rust')
+                    @elseif(in_array($appKind, ['rust', 'go'], true))
+                        @if($appKind === 'go')
+                        <x-cipi::alert type="info" data-create-go-beta>Laravel for Go is in beta and this app type is experimental. The first deploy downloads every module and compiles the app: allow a minute or two. The database driver is Go code of the app: Laravel's skeleton lists PostgreSQL's (<code>postgres.Driver</code>) only, and a deploy adds the one of another engine to the build.</x-cipi::alert>
+                        @else
                         <x-cipi::alert type="info" data-create-rust-beta>Laravel for Rust is in beta and this app type is experimental. The first deploy installs nothing more but compiles every crate: allow several minutes. The database driver is compiled into the app: Laravel's skeleton enables PostgreSQL's (<code>database-postgres</code>) only, and a deploy adds the one of another engine to the build.</x-cipi::alert>
+                        @endif
                         @php
                             // The engine the app's database will be on: the one chosen, or the server's only one.
                             $rustEngine = $noDb ? '' : ($engine !== '' ? $engine : (string) ($availableEngines[0]['engine'] ?? ''));
                         @endphp
-                        @if($rustEngine !== '' && $rustEngine !== 'pgsql')
+                        @if($rustEngine !== '' && $rustEngine !== 'pgsql' && $appKind === 'go')
+                            <x-cipi::alert type="info" data-create-go-driver>
+                                The database of this app will be {{ $this->engineLabel($rustEngine) }}. Laravel's skeleton lists the PostgreSQL driver only, so the deploy adds <code>mysql.Driver</code> to the build itself: nothing to change in the repository. Listed in <code>bootstrap/app.go</code>, the driver is in your own builds too.
+                            </x-cipi::alert>
+                        @elseif($rustEngine !== '' && $rustEngine !== 'pgsql')
                             <x-cipi::alert type="info" data-create-rust-driver>
                                 The database of this app will be {{ $this->engineLabel($rustEngine) }}. Laravel's skeleton builds the PostgreSQL driver only, so the deploy adds <code>database-mysql</code> to the build itself: nothing to change in the repository. Named among the features of <code>laravel-rust</code> in its <code>Cargo.toml</code>, the driver is in your own builds too.
                             </x-cipi::alert>
@@ -504,6 +513,14 @@
                                 @error('nodeHealthPath') <p class="field-error">{{ $message }}</p> @enderror
                             </div>
                         </div>
+                        @if($appKind === 'go')
+                            <div data-create-go-main>
+                                <label for="go-main">Main package <span class="text-subtle font-normal">(optional)</span></label>
+                                <input id="go-main" type="text" wire:model="goMain" class="font-mono" placeholder="./cmd/server" autocomplete="off" maxlength="130">
+                                <p class="field-hint">Only when the program is not in the root of the repository.</p>
+                                @error('goMain') <p class="field-error">{{ $message }}</p> @enderror
+                            </div>
+                        @endif
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <label class="check-card">
                                 <input type="checkbox" wire:model="rustQueue">
@@ -523,7 +540,7 @@
                                 <input type="checkbox" wire:model="rustSsr">
                                 <span>
                                     <span class="check-card-title">Inertia server-side rendering</span>
-                                    <span class="check-card-text">A Node process beside the app renders the first page: <code>npm run build:ssr</code> on deploy, <code>INERTIA_SSR=true</code> in the <code>.env</code>. One app per server can have it: the job refuses a second.</span>
+                                    <span class="check-card-text">A Node process beside the app renders the first page: <code>npm run build:ssr</code> on deploy, <code>INERTIA_SSR=true</code> in the <code>.env</code>. @if($appKind === 'go') Each app has an SSR server of its own, on its own port. @else One app per server can have it: the job refuses a second. @endif</span>
                                 </span>
                             </label>
                         </div>
@@ -625,7 +642,7 @@
                     @if($appKind !== 'laravel')
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-create-db>
                             <div>
-                                @if(in_array($appKind, ['wordpress', 'symfony', 'rust'], true))
+                                @if(in_array($appKind, ['wordpress', 'symfony', 'rust', 'go'], true))
                                     <label for="app-db">Database</label>
                                     <input id="app-db" type="text" wire:model="dbName" class="font-mono" placeholder="named like the app" autocomplete="off" maxlength="64" @disabled($noDb)>
                                     <label class="inline-flex items-center gap-2 mt-2 text-sm font-normal" data-create-no-db>
@@ -637,7 +654,7 @@
                                 @endif
                                 @error('dbName') <p class="field-error">{{ $message }}</p> @enderror
                             </div>
-                            @if(count($availableEngines) > 1 && $appKind !== 'wordpress' && ! (in_array($appKind, ['rust', 'symfony'], true) && $noDb))
+                            @if(count($availableEngines) > 1 && $appKind !== 'wordpress' && ! (in_array($appKind, ['rust', 'go', 'symfony'], true) && $noDb))
                                 <div>
                                     <label for="app-db-engine">Database engine</label>
                                     <select id="app-db-engine" wire:model.live="engine">
@@ -651,7 +668,7 @@
                             <p class="field-hint sm:col-span-2">
                                 Created with the app and shown as its own: a user of the same name and a generated password, which the result of the job shows once.
                                 @if($appKind === 'wordpress') On MySQL/MariaDB, and already written to the app's <code>.env</code> with its salts. @endif
-                                @if($appKind === 'rust') Already written to the app's <code>.env</code> as <code>DATABASE_URL</code>. @endif
+                                @if(in_array($appKind, ['rust', 'go'], true)) Already written to the app's <code>.env</code> as <code>DATABASE_URL</code>. @endif
                                 @if($appKind === 'symfony') Already written to the app's <code>.env.local</code> as <code>DATABASE_URL</code>, with Messenger on it and a Valkey instance of the app's own as <code>REDIS_URL</code>. @endif
                                 @if($appKind === 'custom') WordPress and the like ask for exactly these: database name, user, password, host <code>127.0.0.1</code>. @endif
                                 A server that does not know the option creates the app without it: the database is then one click away in <strong>Databases</strong>.
@@ -662,7 +679,7 @@
                 <div class="modal-footer">
                     <button type="button" wire:click="closeCreate" class="btn btn-secondary">Cancel</button>
                     <button type="submit" class="btn btn-primary" wire:loading.attr="disabled" wire:target="createApp">
-                        <x-cipi::icon name="plus" /> Create {{ ['custom' => 'custom app', 'wordpress' => 'WordPress app', 'symfony' => 'Symfony app', 'rust' => 'Laravel Rust app'][$appKind] ?? ucfirst($appKind).' app' }}
+                        <x-cipi::icon name="plus" /> Create {{ ['custom' => 'custom app', 'wordpress' => 'WordPress app', 'symfony' => 'Symfony app', 'rust' => 'Laravel Rust app', 'go' => 'Laravel Go app'][$appKind] ?? ucfirst($appKind).' app' }}
                     </button>
                 </div>
             </form>

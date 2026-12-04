@@ -29,6 +29,7 @@ final class Presets
         'wordpress' => 'run-wordpress',
         'symfony' => 'run-symfony',
         'laravel-rust' => 'run-laravel-rust',
+        'laravel-go' => 'run-laravel-go',
         'node' => 'run-node',
         'custom' => 'run-custom',
     ];
@@ -40,6 +41,7 @@ final class Presets
         'run-wordpress' => 'WordPress',
         'run-symfony' => 'Symfony',
         'run-laravel-rust' => 'Laravel Rust',
+        'run-laravel-go' => 'Laravel Go',
         'run-node' => 'Node',
         'run-custom' => 'custom',
     ];
@@ -70,6 +72,7 @@ final class Presets
             'composer install --no-dev --no-interaction', 'npm ci', 'npm run build', 'du -sh .',
         ],
         'run-laravel-rust' => ['npm ci', 'npm run build', 'ls -al bin', 'du -sh .'],
+        'run-laravel-go' => ['npm ci', 'npm run build', 'ls -al bin', 'du -sh .'],
         'run-node' => ['npm ci', 'npm run build', 'npm ls --depth=0', 'node --version', 'du -sh .'],
         'run-custom' => ['ls -al', 'du -sh .', 'git status', 'composer install --no-dev --no-interaction', 'php -v'],
     ];
@@ -81,6 +84,7 @@ final class Presets
         'run-wordpress' => 'wp plugin update --all',
         'run-symfony' => 'php bin/console debug:container',
         'run-laravel-rust' => 'npm run build',
+        'run-laravel-go' => 'npm run build',
         'run-node' => 'npm outdated',
         'run-custom' => 'composer show --outdated',
     ];

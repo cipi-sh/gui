@@ -1627,7 +1627,7 @@
                                  what each recipe adds: migrations (Symfony's Doctrine, Laravel Rust), the asset build
                                  (WordPress, Symfony). A Node and a Laravel Rust app build with the command on the Node tab. --}}
                             @php
-                                $dcHasMigrate = in_array($appType, ['symfony', 'laravel-rust'], true);
+                                $dcHasMigrate = in_array($appType, ['symfony', 'laravel-rust', 'laravel-go'], true);
                                 $dcHasBuild = in_array($appType, ['wordpress', 'symfony'], true);
                             @endphp
                             <form wire:submit="saveDeployConfig" class="space-y-4" data-deploy-pipeline-form="{{ $appType }}">
@@ -1672,7 +1672,8 @@
                                         <p class="field-hint">{{ $appType === 'wordpress' ? 'The build of the theme or the plugins, run in every release.' : 'Encore or Vite, run in every release.' }}</p>
                                     </div>
                                 @else
-                                    <p class="field-hint">The build command{{ $appType === 'laravel-rust' ? '' : ', the start command and the output folder' }} of {{ $appType === 'laravel-rust' ? 'a Laravel Rust' : 'a Node' }} app {{ $appType === 'laravel-rust' ? 'is' : 'are' }} on its <strong>Node</strong> tab.</p>
+                                    @php $dcCompiled = ['laravel-rust' => 'a Laravel Rust', 'laravel-go' => 'a Laravel Go'][$appType] ?? null; @endphp
+                                    <p class="field-hint">The build command{{ $dcCompiled !== null ? '' : ', the start command and the output folder' }} of {{ $dcCompiled ?? 'a Node' }} app {{ $dcCompiled !== null ? 'is' : 'are' }} on its <strong>Node</strong> tab.</p>
                                 @endif
                                 <div class="flex justify-end"><button type="submit" class="btn btn-primary">Save pipeline</button></div>
                             </form>
@@ -2057,6 +2058,7 @@
                                 @case('symfony') changes apply on the next deploy or <code>cache:clear</code>. @break
                                 @case('node') read when the app is built and when its process starts: deploy, or restart it, to apply a change. @break
                                 @case('laravel-rust') read when the app starts: deploy, or restart it, to apply a change. @break
+                                @case('laravel-go') read when the app starts: deploy, or restart it, to apply a change. @break
                                 @default changes apply on the next deploy or <code>config:cache</code>.
                             @endswitch
                         </p>
@@ -2258,6 +2260,7 @@
                                 @case('symfony') the console (<code>php bin/console</code>), composer, npm, file tools. @break
                                 @case('node') npm, node, file tools. @break
                                 @case('laravel-rust') npm for the frontend, file tools. @break
+                                @case('laravel-go') npm for the frontend, file tools. @break
                                 @case('custom') composer, git, php, file tools. @break
                                 @default composer, npm, file tools.
                             @endswitch
