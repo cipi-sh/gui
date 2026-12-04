@@ -959,7 +959,47 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
 
         // SSL
         case $sub === '/ssl' && $method === 'POST':
-            return $job('ssl-install');
+            // An app served with a certificate of its own keeps it unless that is what is asked.
+            if (isset($a['custom_cert']) && ($body['replace_custom'] ?? false) !== true) {
+                throw new DemoHttpError(409, "App '{$name}' is served with a certificate of your own. Send replace_custom: true to put Let's Encrypt's in its place, or remove yours first (DELETE /api/apps/{$name}/ssl/custom).");
+            }
+
+            return $job('ssl-install', ($body['replace_custom'] ?? false) === true ? ['replace_custom' => true] : []);
+        // A certificate of the operator's own: `cipi ssl custom` — read, installed and removed at once, the key kept nowhere
+        case $sub === '/ssl/custom' && $method === 'GET':
+            return [200, ['data' => customCertView($name, $a['custom_cert'] ?? null)]];
+        case $sub === '/ssl/custom' && $method === 'PUT':
+            $certificate = (string) ($body['certificate'] ?? '');
+            $key = (string) ($body['private_key'] ?? '');
+            if (! str_contains($certificate, '-----BEGIN CERTIFICATE-----')) {
+                throw new DemoHttpError(422, "'certificate' is not a PEM certificate (\"-----BEGIN CERTIFICATE-----\"). A .der, .p12 or .pfx is converted with openssl first");
+            }
+            if (! str_contains($key, 'PRIVATE KEY-----')) {
+                throw new DemoHttpError(422, "'private_key' is not a PEM private key (\"-----BEGIN PRIVATE KEY-----\")");
+            }
+            $chain = substr_count($certificate.(string) ($body['chain'] ?? ''), '-----BEGIN CERTIFICATE-----');
+            $a['custom_cert'] = [
+                'names' => array_values(array_merge([$info['domain']], $info['aliases'] ?? [])),
+                'issuer' => 'CN=Demo Certificate Authority,O=Demo',
+                'from' => time(),
+                'until' => time() + 90 * 86400,
+                'chain' => $chain,
+                'fingerprint' => strtoupper(implode(':', str_split(hash('sha256', $certificate), 2))),
+            ];
+            $info['force_https'] = true;
+
+            return [200, [
+                'data' => customCertView($name, $a['custom_cert']),
+                'notes' => $chain < 2 ? ['The certificate came without its chain: some clients will not trust it'] : [],
+                'message' => 'Certificate installed. Nothing renews it: install the next one the same way before it expires.',
+            ]];
+        case $sub === '/ssl/custom' && $method === 'DELETE':
+            if (! isset($a['custom_cert'])) {
+                throw new DemoHttpError(404, "App '{$name}' has no certificate of its own");
+            }
+            unset($a['custom_cert']);
+
+            return [200, ['data' => customCertView($name, null), 'notes' => [], 'message' => 'Certificate removed']];
         case $sub === '/ssl/force' && $method === 'POST':
             return $job('ssl-force');
 
@@ -2193,6 +2233,9 @@ function runJob(array &$s, string $type, array $p): array
         case 'ssl-install':
             $hosts = array_merge([$domain], $a['info']['aliases']);
             $s['apps'][$app]['info']['force_https'] = true;
+            if ($p['replace_custom'] ?? false) {
+                unset($s['apps'][$app]['custom_cert']);   // Let's Encrypt's is issued: the one of the operator's own goes
+            }
 
             return [true, "→ Requesting Let's Encrypt certificate...\nSaving debug log to /var/log/letsencrypt/letsencrypt.log\nRequesting a certificate for ".implode(' and ', $hosts)."\n\nSuccessfully received certificate.\nCertificate is saved at: /etc/letsencrypt/live/{$domain}/fullchain.pem\nThis certificate expires on ".gmdate('Y-m-d', time() + 90 * 86400).".\n  ✓ HTTP → HTTPS redirect enabled\n\n✓ SSL installed for {$domain}", ['domain' => $domain, 'installed' => true, 'force_https' => true]];
 
@@ -2798,6 +2841,26 @@ function redirectsView(string $name, array $info): array
  * `env` (API 1.36+) is the app's environment label: the server reads cipi-<env>.yml
  * first and falls back to cipi.yml.
  */
+/**
+ * `cipi ssl custom <app> --json`, as the API answers it: what the certificate
+ * is, never the certificate or its key.
+ *
+ * @param  array{names: list<string>, issuer: string, from: int, until: int, chain: int, fingerprint: string}|null  $cert
+ */
+function customCertView(string $name, ?array $cert): array
+{
+    if ($cert === null) {
+        return ['app' => $name, 'installed' => false, 'active' => false, 'names' => [], 'subject' => null, 'issuer' => null, 'self_signed' => false,
+            'not_before' => null, 'not_after' => null, 'expires_at' => null, 'days_left' => null, 'chain_length' => 0, 'fingerprint_sha256' => null];
+    }
+
+    return [
+        'app' => $name, 'installed' => true, 'active' => true, 'names' => $cert['names'], 'subject' => 'CN='.($cert['names'][0] ?? $name), 'issuer' => $cert['issuer'], 'self_signed' => false,
+        'not_before' => gmdate('M j H:i:s Y', $cert['from']).' GMT', 'not_after' => gmdate('M j H:i:s Y', $cert['until']).' GMT', 'expires_at' => gmdate('Y-m-d\TH:i:s\Z', $cert['until']),
+        'days_left' => intdiv($cert['until'] - time(), 86400), 'chain_length' => $cert['chain'], 'fingerprint_sha256' => $cert['fingerprint'],
+    ];
+}
+
 function ymlView(string $name, ?array $yml, string $env = 'production'): array
 {
     $file = $yml['file'] ?? null;

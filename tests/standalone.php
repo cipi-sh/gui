@@ -1459,6 +1459,54 @@ namespace {
         && str_contains($read('resources/views/livewire/integrations.blade.php'), '<a href="{{ route(\'cipi-gui.servers\') }}">Connections</a>') && str_contains($read('routes/web.php'), "->name('cipi-gui.integrations');"),
         'Integrations keeps its page and its place in the section column of Connections, and says where it is');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.17.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.17.0]'), 'version 4.17.0+ (changelog 4.17.0)');
+    echo "--- 4.18.0: a certificate of your own for an app, next to the Let's Encrypt one\n";
+    require $root.'/src/Livewire/Concerns/ManagesCustomCertificate.php';
+    $certHost = new class { use \CipiGui\Livewire\Concerns\ManagesCustomCertificate; };
+    $CH = $certHost::class;
+    $pemCert = "-----BEGIN CERTIFICATE-----\r\nMIIBleaf\r\n-----END CERTIFICATE-----\r\n";
+    $pemChain = "-----BEGIN CERTIFICATE-----\nMIIBintermediate\n-----END CERTIFICATE-----\n";
+    $pemKey = "-----BEGIN PRIVATE KEY-----\nMIIEsecret\n-----END PRIVATE KEY-----\n";
+    $pemRsa = "-----BEGIN RSA PRIVATE KEY-----\nMIIEold\n-----END RSA PRIVATE KEY-----\n";
+    $check($CH::customCertTextError($pemCert, $pemKey) === null && $CH::customCertTextError($pemCert.$pemChain, $pemRsa) === null && $CH::customCertTextError($pemCert, $pemKey, $pemChain) === null && $CH::customCertTextError($pemCert, $pemKey, "  \n") === null,
+        'a certificate and its key, a full chain, an RSA key in the old format, the chain apart, an empty chain: nothing to say');
+    $field = fn (?array $e): ?string => $e[0] ?? null;
+    $check($field($CH::customCertTextError('', $pemKey)) === 'customCertPem' && $field($CH::customCertTextError('MIIBnotpem', $pemKey)) === 'customCertPem' && $field($CH::customCertTextError($pemKey, $pemKey)) === 'customCertPem'
+        && str_contains($CH::customCertTextError('MIIBnotpem', $pemKey)[1], '.p12'), 'what is not a PEM certificate is told under the certificate, with what to do with a .p12');
+    $check($field($CH::customCertTextError($pemCert.$pemKey, $pemKey)) === 'customCertPem' && str_contains($CH::customCertTextError($pemCert.$pemKey, $pemKey)[1], 'its own field'), 'a key pasted with the certificate is told there');
+    $check($field($CH::customCertTextError($pemCert, '')) === 'customCertKey' && $field($CH::customCertTextError($pemCert, 'secret')) === 'customCertKey' && $field($CH::customCertTextError($pemCert, $pemCert)) === 'customCertKey'
+        && str_contains($CH::customCertTextError($pemCert, $pemKey.$pemRsa)[1], 'more than one key'), 'no key, what is not a key, a certificate in its place, two keys: told under the key');
+    $check(str_contains($CH::customCertTextError($pemCert, "-----BEGIN ENCRYPTED PRIVATE KEY-----\nx\n-----END ENCRYPTED PRIVATE KEY-----\n")[1], 'passphrase')
+        && str_contains($CH::customCertTextError($pemCert, "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,00\n\nx\n-----END RSA PRIVATE KEY-----\n")[1], 'openssl pkey'), 'a key with a passphrase is refused in both formats, with the command that removes it');
+    $check($field($CH::customCertTextError($pemCert, $pemKey, $pemKey)) === 'customCertChain' && $field($CH::customCertTextError($pemCert, $pemKey, 'hello')) === 'customCertChain', 'the chain takes certificates only');
+    $check(str_contains($CH::customCertTextError($pemCert.str_repeat('A', $CH::CUSTOM_CERT_MAX_BYTES), $pemKey)[1], 'More than 256 KB'), 'more than the server reads is refused before it is sent');
+    $said = implode(' ', array_map(fn ($e) => $e[1] ?? '', [$CH::customCertTextError($pemCert, $pemKey.$pemRsa), $CH::customCertTextError($pemCert.$pemKey, $pemKey), $CH::customCertTextError($pemCert, $pemKey, $pemKey)]));
+    $check(! str_contains($said, 'MIIEsecret') && ! str_contains($said, 'MIIEold'), 'a reason never quotes the key');
+    $check($CH::customCertExpiry(['days_left' => 200, 'expires_at' => '2027-06-22T12:00:00Z']) === ['text' => 'Expires in 200 days (22 Jun 2027)', 'variant' => 'green']
+        && $CH::customCertExpiry(['days_left' => 30, 'expires_at' => '2027-01-03T12:00:00Z'])['variant'] === 'amber' && $CH::customCertExpiry(['days_left' => 1, 'not_after' => 'Dec  5 12:00:00 2026 GMT'])['text'] === 'Expires in 1 day (Dec  5 12:00:00 2026 GMT)',
+        'the expiry in words: green while there is time, amber in the last 30 days, the date the server gave');
+    $check($CH::customCertExpiry(['days_left' => 0])['variant'] === 'red' && $CH::customCertExpiry(['days_left' => -3]) === ['text' => 'Expired 3 days ago', 'variant' => 'red'] && $CH::customCertExpiry([]) === ['text' => 'Expiry unknown', 'variant' => 'neutral']
+        && $CH::customCertExpiry(['days_left' => -1, 'expires_at' => '2026-12-03T00:00:00Z'])['text'] === 'Expired 1 day ago (3 Dec 2026)', 'an expired certificate is red, and a server that does not say when is not guessed');
+    $concern = $read('src/Livewire/Concerns/ManagesCustomCertificate.php');
+    $detailView = $read('resources/views/livewire/app-detail.blade.php');
+    $check(! preg_match('/public\s+(\??string|array)\s+\$customCertKey\b/', $concern) && str_contains($concern, 'public function installCustomCert(string $privateKey = \'\'): void')
+        && ! str_contains($detailView, 'wire:model="customCertKey"') && str_contains($detailView, '<textarea id="custom-cert-key" x-ref="key"') && str_contains($detailView, '$wire.installCustomCert($refs.key.value).finally(() => { if ($refs.key) { $refs.key.value = \'\' } })'),
+        'the private key is the argument of the one call that installs it — never a property the page keeps — and its field is emptied when the call answers');
+    $check(substr_count($concern, "if (! \$this->allowed('edit')) {") >= 5 && str_contains($concern, '#[Locked]' . "\n" . '    public ?array $customCert = null;') && str_contains($concern, '$e->getStatusCode() === 422')
+        && str_contains($concern, '$this->customCertError = self::versionless(self::plainCliText($e->getMessage()));'), 'every action asks for the edit ability; what the server said is locked; its refusal is shown in its words, in the form');
+    $gclient = $read('src/Services/CipiApiClient.php');
+    $check(str_contains($gclient, 'return $this->post("/apps/{$app}/ssl", $replaceCustom ? [\'replace_custom\' => true] : []);') && str_contains($gclient, '$this->get("/apps/{$app}/ssl/custom")')
+        && str_contains($gclient, '$this->put("/apps/{$app}/ssl/custom", $payload)') && str_contains($gclient, '$this->delete("/apps/{$app}/ssl/custom")'), 'the API client: the certificate read, installed and removed; replace_custom only when asked');
+    $appDetail = $read('src/Livewire/AppDetail.php');
+    $check(str_contains($appDetail, 'use ManagesCustomCertificate;') && substr_count($appDetail, "'domains' => [\$this->loadWwwStatus(), \$this->loadCustomCert()],") === 2 && str_contains($appDetail, 'if ($this->customCertServed()) {')
+        && str_contains($concern, 'fn (CipiApiClient $api) => $api->installSsl($this->appName, true)'), 'Domains & SSL loads it with the tab and again after a job; "Issue / renew" leaves an app served with its own certificate alone, "Replace" says so to the server');
+    $check(str_contains($detailView, 'data-ssl-card="{{ $this->customCertServed() ? \'custom\' : \'letsencrypt\' }}"') && str_contains($detailView, 'wire:click="replaceCustomCertWithLetsEncrypt" data-confirm=') && str_contains($detailView, 'wire:click="removeCustomCert" data-confirm=')
+        && str_contains($detailView, 'data-custom-cert-unavailable') && str_contains($detailView, 'data-custom-cert-expiry='), 'the card: what is served, the expiry, the next one, Remove and Replace behind a confirmation, and a server that cannot say');
+    $between = substr($detailView, (int) strpos($detailView, 'data-custom-cert='), 9000);
+    $check(! preg_match('/Cipi \d+\.\d+|cipi\/api \d|API \d+\.\d+/', $between) && ! preg_match('/\d+\.\d+\.\d+/', $concern), 'no version of Cipi or of its API in what the card says');
+    $demo = $read('dev/demo/api/index.php');
+    $check(str_contains($demo, "case \$sub === '/ssl/custom' && \$method === 'PUT':") && str_contains($demo, "case \$sub === '/ssl/custom' && \$method === 'DELETE':") && str_contains($demo, 'function customCertView(') && ! str_contains($demo, "\$a['custom_cert']['key']")
+        && ! preg_match('/custom_cert\'\]\s*=\s*\[[^\]]*private_key/s', $demo), 'the demo API answers the three routes and the 409, and keeps no key');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm18) ? $vm18[1] : '0'), '4.18.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.18.0]'), 'version 4.18.0+ (changelog 4.18.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

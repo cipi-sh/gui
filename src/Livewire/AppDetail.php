@@ -5,6 +5,7 @@ namespace CipiGui\Livewire;
 use CipiGui\Livewire\Concerns\InteractsWithCipiServer;
 use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
 use CipiGui\Livewire\Concerns\ManagesPreviews;
+use CipiGui\Livewire\Concerns\ManagesCustomCertificate;
 use CipiGui\Livewire\Concerns\ManagesWebhook;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
@@ -36,6 +37,7 @@ class AppDetail extends Component
         jobLiveLines as protected jobOutputLines;
     }
     use ManagesPreviews;
+    use ManagesCustomCertificate;
     use ManagesWebhook;
 
     /** The lists the panel ships with; what the tabs show is Presets::get(), which an admin can edit. */
@@ -667,7 +669,7 @@ class AppDetail extends Component
     protected function loadTab(string $tab): void
     {
         match ($tab) {
-            'domains' => $this->loadWwwStatus(),
+            'domains' => [$this->loadWwwStatus(), $this->loadCustomCert()],
             'routing' => [$this->loadRouting(), $this->loadNginx()],
             'cache' => [$this->loadPageCache(), $this->loadCacheExtras()],
             'octane' => $this->loadOctane(),
@@ -1043,6 +1045,13 @@ class AppDetail extends Component
     public function installSsl(): void
     {
         if (! $this->allowed('edit')) {
+            return;
+        }
+
+        // An app served with a certificate of its own keeps it unless that is what is asked.
+        if ($this->customCertServed()) {
+            $this->dispatch('notify', type: 'info', message: 'This app is served with a certificate of your own. Use "Replace with Let\'s Encrypt" to issue one in its place.');
+
             return;
         }
 
@@ -3276,7 +3285,7 @@ class AppDetail extends Component
         $this->loadApp();
 
         match ($this->activeTab) {
-            'domains' => $this->loadWwwStatus(),
+            'domains' => [$this->loadWwwStatus(), $this->loadCustomCert()],
             'routing' => $this->loadRouting(),
             'cache' => [$this->loadPageCache(), $this->loadCacheExtras()],   // a deploy empties it; a Valkey job changes it
             'octane' => $this->loadOctane(),

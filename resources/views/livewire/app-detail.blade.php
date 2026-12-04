@@ -478,11 +478,15 @@
                     </form>
                 </div>
 
-                <div class="card">
+                <div class="card" data-ssl-card="{{ $this->customCertServed() ? 'custom' : 'letsencrypt' }}">
                     <div class="card-header">
                         <div>
                             <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="shield" /> SSL certificate</h2>
-                            <p class="card-subtitle">Let's Encrypt for the primary domain and every alias, renewed automatically.</p>
+                            @if($this->customCertServed())
+                                <p class="card-subtitle">Served with a certificate of your own. Nothing renews it: install the next one before it expires.</p>
+                            @else
+                                <p class="card-subtitle">Let's Encrypt for the primary domain and every alias, renewed automatically.</p>
+                            @endif
                         </div>
                         @if($app['force_https'] ?? false)
                             <span class="badge badge-green"><x-cipi::icon name="lock" class="h-3 w-3" /> HTTPS forced</span>
@@ -491,10 +495,83 @@
                         @endif
                     </div>
                     <div class="btn-group">
-                        <button type="button" wire:click="installSsl" class="btn btn-primary"><x-cipi::icon name="shield" /> Issue / renew certificate</button>
+                        @if($this->customCertServed())
+                            <button type="button" wire:click="replaceCustomCertWithLetsEncrypt" data-confirm="Issue a Let's Encrypt certificate for {{ $app['domain'] }}? Yours keeps serving until it is issued, and is then removed." data-confirm-label="Replace" class="btn btn-secondary"><x-cipi::icon name="shield" /> Replace with Let's Encrypt</button>
+                        @else
+                            <button type="button" wire:click="installSsl" class="btn btn-primary"><x-cipi::icon name="shield" /> Issue / renew certificate</button>
+                        @endif
                         <button type="button" wire:click="forceSsl" class="btn btn-secondary">Re-apply HTTPS redirect</button>
                     </div>
                     <p class="field-hint mt-3">Wildcard (<code>*.domain</code>) certificates need DNS-01 with a Cloudflare token — run <code>sudo cipi ssl install {{ $app['app'] }} --dns=cloudflare --wildcard</code> on the host.</p>
+
+                    @if($can['edit'] ?? false)
+                        {{-- A certificate of the operator's own, next to the Let's Encrypt one: what it is, the next one, back to Let's Encrypt. --}}
+                        @php
+                            $ownCert = $customCert ?? [];
+                            $ownInstalled = (bool) ($ownCert['installed'] ?? false);
+                            $ownExpiry = $ownInstalled ? $this->customCertExpiry($ownCert) : null;
+                        @endphp
+                        <div class="mt-5 pt-4 border-t" data-custom-cert="{{ ! $customCertLoaded ? 'loading' : ($customCertUnavailable ? 'unavailable' : ($ownInstalled ? ($this->customCertServed() ? 'served' : 'installed') : 'none')) }}">
+                            <p class="font-medium text-strong mb-1 flex items-center gap-1.5"><x-cipi::icon name="key" class="h-4 w-4 text-muted" /> Certificate of your own</p>
+                            @if(! $customCertLoaded)
+                                <div class="skeleton h-16 w-full"></div>
+                            @elseif($customCertUnavailable)
+                                <p class="text-xs text-muted" data-custom-cert-unavailable>{{ $customCertUnavailable }}</p>
+                            @else
+                                @if($ownInstalled)
+                                    <dl class="kv text-xs mt-2">
+                                        <dt>Names</dt><dd>{{ implode(', ', (array) ($ownCert['names'] ?? [])) ?: '—' }}</dd>
+                                        <dt>Issued by</dt><dd>{{ $ownCert['issuer'] ?? '—' }}@if($ownCert['self_signed'] ?? false) <span class="badge badge-amber ml-1">Self-signed</span>@endif</dd>
+                                        <dt>Expiry</dt><dd><span class="badge badge-{{ $ownExpiry['variant'] }}" data-custom-cert-expiry="{{ $ownExpiry['variant'] }}">{{ $ownExpiry['text'] }}</span></dd>
+                                        <dt>Chain</dt><dd>{{ (int) ($ownCert['chain_length'] ?? 0) }} {{ (int) ($ownCert['chain_length'] ?? 0) === 1 ? 'certificate' : 'certificates' }}@if((int) ($ownCert['chain_length'] ?? 0) <= 1 && ! ($ownCert['self_signed'] ?? false)) — without its chain: some clients will not trust it @endif</dd>
+                                    </dl>
+                                    @unless($this->customCertServed())
+                                        <x-cipi::alert type="warn" class="mt-3"><span class="text-xs">This certificate is on the server and the app is not served with it. Install it again, or remove it.</span></x-cipi::alert>
+                                    @endunless
+                                @else
+                                    <p class="text-xs text-muted">One bought from a certificate authority, issued by your company's, or made by hand: it is served instead of the Let's Encrypt one, which stays on the server and keeps renewing.</p>
+                                @endif
+                                @foreach($customCertNotes as $note)
+                                    <x-cipi::alert type="warn" class="mt-3" data-custom-cert-note><span class="text-xs">{{ $note }}</span></x-cipi::alert>
+                                @endforeach
+
+                                @if($customCertForm)
+                                    {{-- The key is the argument of the call, never a property of the page; its field is emptied when the call answers. --}}
+                                    <form x-data x-on:submit.prevent="$wire.installCustomCert($refs.key.value).finally(() => { if ($refs.key) { $refs.key.value = '' } })" class="mt-4" data-custom-cert-form>
+                                        <label for="custom-cert-pem">Certificate</label>
+                                        <textarea id="custom-cert-pem" wire:model="customCertPem" rows="6" class="font-mono text-xs" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+                                        @error('customCertPem') <p class="field-error">{{ $message }}</p> @enderror
+                                        <p class="field-hint">In PEM, with its chain after it — the <code>fullchain.pem</code> a certificate authority gives.</p>
+
+                                        <label for="custom-cert-key" class="mt-3">Private key</label>
+                                        <textarea id="custom-cert-key" x-ref="key" rows="6" class="font-mono text-xs" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+                                        @error('customCertKey') <p class="field-error">{{ $message }}</p> @enderror
+                                        <p class="field-hint">In PEM, without a passphrase. It is sent to the server once and is not kept by the panel: if the certificate is refused, paste the key again.</p>
+
+                                        <label for="custom-cert-chain" class="mt-3">Chain <span class="text-muted font-normal">(optional)</span></label>
+                                        <textarea id="custom-cert-chain" wire:model="customCertChain" rows="3" class="font-mono text-xs" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+                                        @error('customCertChain') <p class="field-error">{{ $message }}</p> @enderror
+                                        <p class="field-hint">The authority's intermediate certificates, when they are not after the certificate above.</p>
+
+                                        @if($customCertError)
+                                            <x-cipi::alert type="error" class="mt-3" data-custom-cert-error><span class="text-xs">{{ $customCertError }}</span></x-cipi::alert>
+                                        @endif
+                                        <div class="btn-group mt-3">
+                                            <button type="submit" class="btn btn-primary btn-sm" wire:loading.attr="disabled" wire:target="installCustomCert">Install certificate</button>
+                                            <button type="button" wire:click="closeCustomCertForm" class="btn btn-ghost btn-sm">Cancel</button>
+                                        </div>
+                                    </form>
+                                @else
+                                    <div class="btn-group mt-3">
+                                        <button type="button" wire:click="openCustomCertForm" class="btn btn-secondary btn-sm"><x-cipi::icon name="key" /> {{ $ownInstalled ? 'Install the next one' : 'Install a certificate' }}</button>
+                                        @if($ownInstalled)
+                                            <button type="button" wire:click="removeCustomCert" data-confirm="Remove the certificate of your own from {{ $app['app'] }}? The app goes back to its Let's Encrypt certificate — or to http:// when it has none." data-confirm-label="Remove" class="btn btn-ghost btn-sm danger">Remove</button>
+                                        @endif
+                                    </div>
+                                @endif
+                            @endif
+                        </div>
+                    @endif
                 </div>
 
                 <div class="card lg:col-span-2">

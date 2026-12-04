@@ -1362,9 +1362,69 @@ class CipiApiClient
 
     // ── SSL ───────────────────────────────────────────────────────────
 
-    public function installSsl(string $app): array
+    /**
+     * Issue or renew the Let's Encrypt certificate. `$replaceCustom`: the app
+     * is served with a certificate of the operator's own, and Let's Encrypt's
+     * takes its place once issued — without it the server refuses (409).
+     */
+    public function installSsl(string $app, bool $replaceCustom = false): array
     {
-        return $this->post("/apps/{$app}/ssl");
+        return $this->post("/apps/{$app}/ssl", $replaceCustom ? ['replace_custom' => true] : []);
+    }
+
+    /**
+     * The certificate of its own an app has: `installed`, `active` (the app is
+     * served with it), `names`, `issuer`, `not_after`, `expires_at`,
+     * `days_left`, `chain_length`… Never the certificate, never the key.
+     *
+     * @return array<string, mixed>
+     */
+    public function showCustomCertificate(string $app): array
+    {
+        $data = $this->get("/apps/{$app}/ssl/custom")['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * Install a certificate of the operator's own, or the next one over it.
+     * One synchronous request: the server hands the key to Cipi on standard
+     * input and keeps it nowhere else. A 422 is the server's refusal, in its
+     * words; `notes` is what it warned about and did anyway.
+     *
+     * @return array{data: array<string, mixed>, notes: list<string>}
+     */
+    public function installCustomCertificate(string $app, string $certificate, string $privateKey, ?string $chain = null): array
+    {
+        $payload = ['certificate' => $certificate, 'private_key' => $privateKey];
+        if ($chain !== null && trim($chain) !== '') {
+            $payload['chain'] = $chain;
+        }
+
+        return $this->customCertificateAnswer($this->put("/apps/{$app}/ssl/custom", $payload));
+    }
+
+    /**
+     * Remove it: the app goes back to its Let's Encrypt certificate, or to
+     * http:// when it has none — `notes` says which.
+     *
+     * @return array{data: array<string, mixed>, notes: list<string>}
+     */
+    public function removeCustomCertificate(string $app): array
+    {
+        return $this->customCertificateAnswer($this->delete("/apps/{$app}/ssl/custom"));
+    }
+
+    /**
+     * @param  array<string, mixed>  $response
+     * @return array{data: array<string, mixed>, notes: list<string>}
+     */
+    protected function customCertificateAnswer(array $response): array
+    {
+        return [
+            'data' => is_array($response['data'] ?? null) ? $response['data'] : [],
+            'notes' => array_values(array_filter((array) ($response['notes'] ?? []), 'is_string')),
+        ];
     }
 
     public function forceSsl(string $app): array

@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.18.0] — 2026-12-04
+
+**An app can be served with a certificate of your own** — one bought from a certificate authority, issued by your company's, or made by hand — instead of the Let's Encrypt one the server issues and renews. It is installed, replaced and removed from **Domains & SSL**.
+
+### Added
+
+- **Domains & SSL: Certificate of your own**, in the SSL card, for whoever may edit the app.
+  - **Install a certificate** opens three fields: the certificate in PEM with its chain after it (a `fullchain.pem`), its private key, and the chain when it is a file of its own.
+  - Once installed, the card says what is served: the names the certificate is valid for, who issued it (and whether it is self-signed), **when it expires** — green, amber in the last 30 days, red once expired — and how long its chain is. What the server only warned about is under it: an alias the certificate does not cover, an expiry that is near, a certificate without its chain.
+  - **Install the next one** puts a new certificate over the one installed, the same way. Nothing renews a certificate of your own, and the card says so.
+  - **Remove** goes back to the Let's Encrypt certificate — which stays on the server and keeps renewing all along — or to `http://` for an app that has none.
+  - **Replace with Let's Encrypt** takes the place of *Issue / renew certificate* while the app is served with its own: Let's Encrypt's is issued first, and yours is removed once it is. *Issue / renew* never replaces a certificate of your own by itself.
+- **The private key is not kept by the panel.** It is the argument of the one request that installs the certificate — never a property of the page, so it is in nothing the browser holds between requests — and the field it was typed in is emptied when that request answers, whatever the answer. The server hands it to Cipi on standard input and keeps it nowhere else. A certificate the server refuses stays in the form with the server's reason; only the key is pasted again.
+- What can be told from the text is said under its field before anything is sent: what is not a PEM certificate (with what to do with a `.p12`), a key pasted with the certificate, a key with a passphrase, a key in the chain. The server checks the rest — the key is the certificate's, the dates, the app's domain — and its refusal is shown in its words.
+
+### Notes
+
+- A server that does not know these routes shows the SSL card as it was, with one line under it that says what it needs. Nothing else on the page changes.
+- The token of the server needs the `ssl-manage` ability it already needs for the Let's Encrypt certificate.
+- The certificates of the panel's own address and of a server's API are commands of the server (`sudo cipi gui ssl`, `sudo cipi api ssl`): a page cannot replace the certificate it is served over.
+- The demo API answers the three routes (and refuses the Let's Encrypt install over a certificate of your own unless asked), keeping no key.
+- No migration, no new setting.
+- `tests/standalone.php` (597 checks): the checks of the text, the expiry in words, that the key is never a property of the page. `tests/Feature/Release4180Test.php`: the card for an app with and without a certificate of its own, an install, a refusal, text that never leaves the panel, Replace and Remove, a server that does not know the routes.
+
 ## [4.17.0] — 2026-12-02
 
 **In the list of apps, the previews of a branch are under the app they are of.** A preview is an app on the server, and the list showed it as one more app, wherever its name put it. Now it is a row of its app — called by its branch, on a line that comes down from the app — and it is apps that the list counts.
