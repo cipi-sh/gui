@@ -2857,7 +2857,7 @@ function customCertView(string $name, ?array $cert): array
     return [
         'app' => $name, 'installed' => true, 'active' => true, 'names' => $cert['names'], 'subject' => 'CN='.($cert['names'][0] ?? $name), 'issuer' => $cert['issuer'], 'self_signed' => false,
         'not_before' => gmdate('M j H:i:s Y', $cert['from']).' GMT', 'not_after' => gmdate('M j H:i:s Y', $cert['until']).' GMT', 'expires_at' => gmdate('Y-m-d\TH:i:s\Z', $cert['until']),
-        'days_left' => intdiv($cert['until'] - time(), 86400), 'chain_length' => $cert['chain'], 'fingerprint_sha256' => $cert['fingerprint'],
+        'days_left' => (int) ceil(($cert['until'] - time()) / 86400), 'chain_length' => $cert['chain'], 'fingerprint_sha256' => $cert['fingerprint'],
     ];
 }
 

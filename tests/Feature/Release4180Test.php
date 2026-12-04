@@ -48,9 +48,9 @@ class Release4180Test extends TestCase
             }
 
             return match (true) {
-                $path === '/api/apps/shop/ssl/custom' && $method === 'GET' => Http::response(['data' => $this->view()]),
-                $path === '/api/apps/shop/ssl/custom' && $method === 'PUT' => $this->install($request->data()),
-                $path === '/api/apps/shop/ssl/custom' && $method === 'DELETE' => $this->remove(),
+                $path === '/api/apps/shop/ssl/custom' && $method === 'GET' => Http::response(['data' => $this->certView()]),
+                $path === '/api/apps/shop/ssl/custom' && $method === 'PUT' => $this->fakeInstall($request->data()),
+                $path === '/api/apps/shop/ssl/custom' && $method === 'DELETE' => $this->fakeRemove(),
                 $path === '/api/apps/shop/ssl' && $method === 'POST' => Http::response(['job_id' => 'job-ssl', 'status' => 'pending'], 202),
                 default => Http::response(['data' => []]),
             };
@@ -62,14 +62,14 @@ class Release4180Test extends TestCase
     }
 
     /** @return array<string, mixed> what GET /api/apps/shop/ssl/custom answers */
-    private function view(): array
+    private function certView(): array
     {
         return $this->cert ?? ['app' => 'shop', 'installed' => false, 'active' => false, 'names' => [], 'subject' => null, 'issuer' => null, 'self_signed' => false,
             'not_before' => null, 'not_after' => null, 'expires_at' => null, 'days_left' => null, 'chain_length' => 0, 'fingerprint_sha256' => null];
     }
 
     /** @param  array<string, mixed>  $body */
-    private function install(array $body): \GuzzleHttp\Promise\PromiseInterface
+    private function fakeInstall(array $body): \GuzzleHttp\Promise\PromiseInterface
     {
         if (($body['private_key'] ?? '') === self::WRONG_KEY) {
             return Http::response(['error' => 'The private key is not the key of this certificate'], 422);
@@ -81,17 +81,17 @@ class Release4180Test extends TestCase
         return Http::response(['data' => $this->cert, 'notes' => ['Not covered by this certificate: www.shop.example.com'], 'message' => 'Certificate installed']);
     }
 
-    private function remove(): \GuzzleHttp\Promise\PromiseInterface
+    private function fakeRemove(): \GuzzleHttp\Promise\PromiseInterface
     {
         if ($this->cert === null) {
             return Http::response(['error' => "App 'shop' has no certificate of its own"], 404);
         }
         $this->cert = null;
 
-        return Http::response(['data' => $this->view(), 'notes' => [], 'message' => 'Certificate removed']);
+        return Http::response(['data' => $this->certView(), 'notes' => [], 'message' => 'Certificate removed']);
     }
 
-    private function page(): \Livewire\Features\SupportTesting\Testable
+    private function domainsTab(): \Livewire\Features\SupportTesting\Testable
     {
         return Livewire::withQueryParams(['tab' => 'domains'])->test(AppDetail::class, ['name' => 'shop']);
     }
@@ -113,7 +113,7 @@ class Release4180Test extends TestCase
     #[Test]
     public function an_app_served_with_lets_encrypt_can_be_given_a_certificate_of_its_own(): void
     {
-        $page = $this->page()
+        $page = $this->domainsTab()
             ->assertSet('customCertLoaded', true)
             ->assertSeeHtml('data-ssl-card="letsencrypt"')
             ->assertSeeHtml('data-custom-cert="none"')
@@ -145,7 +145,7 @@ class Release4180Test extends TestCase
     #[Test]
     public function what_the_server_refuses_is_said_in_the_form_and_the_key_is_not_kept(): void
     {
-        $this->page()
+        $this->domainsTab()
             ->call('openCustomCertForm')
             ->set('customCertPem', self::CERT)
             ->call('installCustomCert', self::WRONG_KEY)
@@ -160,7 +160,7 @@ class Release4180Test extends TestCase
     #[Test]
     public function what_is_not_a_certificate_and_its_key_never_leaves_the_panel(): void
     {
-        $page = $this->page()->call('openCustomCertForm');
+        $page = $this->domainsTab()->call('openCustomCertForm');
 
         $page->set('customCertPem', self::CERT)->call('installCustomCert', 'not a key')->assertHasErrors(['customCertKey']);
         $page->set('customCertPem', 'not a certificate')->call('installCustomCert', self::KEY)->assertHasErrors(['customCertPem']);
@@ -173,9 +173,9 @@ class Release4180Test extends TestCase
     #[Test]
     public function an_app_served_with_its_own_certificate_goes_back_to_lets_encrypt_only_when_asked(): void
     {
-        $this->install(['private_key' => self::KEY]);
+        $this->fakeInstall(['private_key' => self::KEY]);
 
-        $page = $this->page()
+        $page = $this->domainsTab()
             ->assertSeeHtml('data-ssl-card="custom"')
             ->assertSee('Replace with Let\'s Encrypt');
 
@@ -190,9 +190,9 @@ class Release4180Test extends TestCase
     #[Test]
     public function the_certificate_is_removed_and_the_card_says_lets_encrypt_again(): void
     {
-        $this->install(['private_key' => self::KEY]);
+        $this->fakeInstall(['private_key' => self::KEY]);
 
-        $this->page()
+        $this->domainsTab()
             ->assertSeeHtml('data-custom-cert="served"')
             ->call('removeCustomCert')
             ->assertSeeHtml('data-custom-cert="none"')
@@ -207,7 +207,7 @@ class Release4180Test extends TestCase
     {
         $this->knowsCustom = false;
 
-        $this->page()
+        $this->domainsTab()
             ->assertSeeHtml('data-custom-cert="unavailable"')
             ->assertSeeHtml('data-custom-cert-unavailable')
             ->assertSee('needs an up-to-date Cipi on this server')
