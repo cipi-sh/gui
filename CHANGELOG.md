@@ -1,5 +1,22 @@
 # Changelog
 
+## [4.18.1] — 2026-12-05
+
+**The sign-in is no longer free to try again and again.** A wrong password, a wrong authenticator code or a made-up invite link now makes the next try wait — and a code that was used once is not good a second time. (Issue #34.)
+
+### Added
+
+- **Failed sign-ins are counted.** After 5 wrong passwords for an email from an address the next try waits, even with the right password; 30 failures from one address — whatever the emails — stop that address the same way. The page says how long to wait. A good sign-in starts the count again.
+- **Failed 2FA codes are counted per account.** After 5 wrong codes the sixth is not tried, whatever it is. A right code starts the count again. (The passkey routes had limits of their own since 4.8.0 and keep them.)
+- **The invite link and its form are limited per address**: 20 requests a minute. The token is 48 random characters; this is a second wall.
+- **An authenticator code is good once.** The time step of the last code taken is kept, and the same code — or an older one — is refused, so six digits seen over a shoulder or read from a log open nothing a second time. The code that confirms a new secret counts as taken. Needs the migration of this release (a column on `users`, `two_factor_last_step`); until it runs the old check stays.
+- **Settings of the limits**, in `config/cipi-gui.php` under `throttle` and in the `.env`: `CIPI_GUI_THROTTLE_LOGIN` (5), `CIPI_GUI_THROTTLE_LOGIN_IP` (30), `CIPI_GUI_THROTTLE_2FA` (5), `CIPI_GUI_THROTTLE_LOCKOUT` (300 s — how long a failure counts, and so the longest a lockout lasts), `CIPI_GUI_THROTTLE_INVITE` (20).
+
+### Notes
+
+- Run `php artisan migrate` after updating (`sudo cipi gui update` does it).
+- The counters live in the application cache: with the `file`, `redis` or `database` driver they hold across requests, as on a panel installed by Cipi.
+- A password in front of the whole panel (basic auth) is a matter of the web server's configuration, which Cipi writes: it is not part of the panel.
 ## [4.18.0] — 2026-12-04
 
 **Laravel Go apps.** The create form makes one — compiled with `go build` at every deploy and switched blue/green, like a Laravel Rust app — and the Node tab of a server shows its Go and the Go each app runs on.

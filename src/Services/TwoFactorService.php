@@ -10,13 +10,18 @@ use CipiGui\Support\Panel;
 use CipiGui\Support\Theme;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Schema;
 use PragmaRX\Google2FA\Google2FA;
 
 class TwoFactorService
 {
     /** Set at the SSO callback: the identity provider ran its own MFA (SsoController). */
     public const SSO_SESSION = 'cipi_gui_sso';
+
+    /** Column of the users table: the time step of the last code taken (4.18.1). */
+    public const LAST_STEP = 'two_factor_last_step';
 
     /** The secret being enrolled on the setup page, until the first code confirms it. */
     public const SETUP_SECRET = 'cipi_gui_2fa_setup_secret';
@@ -96,23 +101,65 @@ class TwoFactorService
             return false;
         }
 
-        return (bool) $this->google2fa->verifyKey($secret, $code);
+        return $this->acceptCode($user, $secret, $code);
+    }
+
+    /**
+     * A code is good once (4.18.1): the time step it belongs to is kept, and a
+     * code of that step or an older one is refused — the same six digits,
+     * seen over a shoulder or taken from a log, open nothing a second time.
+     * An account whose users table has no column for it (the migration did not
+     * run) keeps the old check.
+     */
+    protected function acceptCode(Authenticatable $user, string $secret, string $code): bool
+    {
+        if (! self::tracksUse($user)) {
+            return (bool) $this->google2fa->verifyKey($secret, $code);
+        }
+
+        // Read from the table, not from the model in hand: a request that came a moment earlier moved it.
+        $last = (int) $user->newQuery()->whereKey($user->getKey())->value(self::LAST_STEP);
+        $step = $this->google2fa->verifyKeyNewer($secret, $code, $last);
+
+        if ($step === false || $step === null) {
+            return false;
+        }
+
+        $step = is_int($step) ? $step : $this->google2fa->getTimestamp();
+
+        // Only one of two requests with the same code may move the step forward.
+        return $user->newQuery()
+            ->whereKey($user->getKey())
+            ->where(fn ($q) => $q->whereNull(self::LAST_STEP)->orWhere(self::LAST_STEP, '<', $step))
+            ->update([self::LAST_STEP => $step]) === 1;
+    }
+
+    protected static function tracksUse(Authenticatable $user): bool
+    {
+        return $user instanceof Model && Schema::hasColumn($user->getTable(), self::LAST_STEP);
     }
 
     /** Also moves 2FA to a new device: the secret is replaced once a code of the new one checks out. */
     public function enable(Authenticatable $user, string $secret, string $code): bool
     {
-        $secretToVerify = $secret;
+        $step = $this->google2fa->verifyKeyNewer($secret, $code, 0);
 
-        if (! $this->google2fa->verifyKey($secretToVerify, $code)) {
+        if ($step === false || $step === null) {
             return false;
         }
 
-        $user->forceFill([
+        $attributes = [
             'two_factor_secret' => Crypt::encryptString($secret),
             'two_factor_enabled' => true,
             'two_factor_confirmed_at' => now(),
-        ])->save();
+        ];
+
+        // The code that confirmed the secret is spent: it cannot be the one that signs in.
+        if (self::tracksUse($user)) {
+            $attributes[self::LAST_STEP] = is_int($step) ? $step : $this->google2fa->getTimestamp();
+        }
+
+        $user->forceFill($attributes)->save();
 
         return true;
     }
@@ -123,6 +170,7 @@ class TwoFactorService
             'two_factor_secret' => null,
             'two_factor_enabled' => false,
             'two_factor_confirmed_at' => null,
+            ...(self::tracksUse($user) ? [self::LAST_STEP => null] : []),
         ])->save();
     }
 }

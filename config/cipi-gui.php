@@ -36,6 +36,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Sign-in throttling (4.18.1)
+    |--------------------------------------------------------------------------
+    |
+    | Failed password sign-ins (per email and address, and per address alone)
+    | and failed 2FA codes (per account) are counted; past the limit the next
+    | try waits. A failure counts for lockout_seconds, which is also the longest
+    | a lockout lasts. Passkeys have routes throttled of their own.
+    |
+    */
+    'throttle' => [
+        'login_attempts' => (int) env('CIPI_GUI_THROTTLE_LOGIN', 5),
+        'login_ip_attempts' => (int) env('CIPI_GUI_THROTTLE_LOGIN_IP', 30),
+        'two_factor_attempts' => (int) env('CIPI_GUI_THROTTLE_2FA', 5),
+        'lockout_seconds' => (int) env('CIPI_GUI_THROTTLE_LOCKOUT', 300),
+        // Invite links: requests per minute and address (the sign-up form and its page).
+        'invite_per_minute' => (int) env('CIPI_GUI_THROTTLE_INVITE', 20),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | PHP version examples (hint text in create/edit app forms)
     |--------------------------------------------------------------------------
     |

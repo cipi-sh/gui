@@ -15,7 +15,9 @@ use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
@@ -36,6 +38,9 @@ class CipiGuiServiceProvider extends ServiceProvider
 
             return route('cipi-gui.login');
         });
+
+        // The invite page and its form (4.18.1), per address.
+        RateLimiter::for('cipi-gui-invite', fn ($request) => Limit::perMinute(max(1, (int) config('cipi-gui.throttle.invite_per_minute', 20)))->by($request->ip()));
 
         $this->purgePublishedViews();
         $this->clearViewCacheIfThemeUpdated();

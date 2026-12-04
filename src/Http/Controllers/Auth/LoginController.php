@@ -2,6 +2,7 @@
 
 namespace CipiGui\Http\Controllers\Auth;
 
+use CipiGui\Services\AuthThrottle;
 use CipiGui\Services\OidcClient;
 use CipiGui\Services\Passkeys;
 use CipiGui\Services\TwoFactorService;
@@ -38,12 +39,17 @@ class LoginController
             'password' => ['required', 'string'],
         ]);
 
+        AuthThrottle::ensureLoginAllowed($request);
+
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+            AuthThrottle::loginFailed($request);
+
             throw ValidationException::withMessages([
                 'email' => __('These credentials do not match our records.'),
             ]);
         }
 
+        AuthThrottle::loginSucceeded($request);
         $request->session()->regenerate();
         $request->session()->forget(['cipi_gui_2fa_verified', TwoFactorService::SSO_SESSION]);
 
