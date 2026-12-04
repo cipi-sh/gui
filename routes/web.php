@@ -38,8 +38,9 @@ Route::redirect('/favicon.ico', '/favicon.svg', 301);
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('cipi-gui.login');
     Route::post('/login', [LoginController::class, 'login'])->name('cipi-gui.login.submit');
-    Route::get('/invite/{token}', [InviteController::class, 'show'])->name('cipi-gui.invite');
-    Route::post('/invite/{token}', [InviteController::class, 'accept'])->name('cipi-gui.invite.accept');
+    // The invite token is 48 random characters; the limit is a second wall, not the first.
+    Route::get('/invite/{token}', [InviteController::class, 'show'])->middleware('throttle:cipi-gui-invite')->name('cipi-gui.invite');
+    Route::post('/invite/{token}', [InviteController::class, 'accept'])->middleware('throttle:cipi-gui-invite')->name('cipi-gui.invite.accept');
     // Single sign-on (OIDC); both 404 unless cipi-gui.sso is configured.
     Route::get('/auth/sso', [SsoController::class, 'redirect'])->name('cipi-gui.sso.redirect');
     Route::get('/auth/sso/callback', [SsoController::class, 'callback'])->name('cipi-gui.sso.callback');

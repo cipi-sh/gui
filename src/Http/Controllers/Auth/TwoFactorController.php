@@ -2,6 +2,7 @@
 
 namespace CipiGui\Http\Controllers\Auth;
 
+use CipiGui\Services\AuthThrottle;
 use CipiGui\Services\OidcClient;
 use CipiGui\Services\Passkeys;
 use CipiGui\Services\TwoFactorService;
@@ -37,12 +38,17 @@ class TwoFactorController
 
         $user = Auth::user();
 
+        AuthThrottle::ensureTwoFactorAllowed($request, $user);
+
         if (! $twoFactor->verify($user, $request->input('code'))) {
+            AuthThrottle::twoFactorFailed($user);
+
             throw ValidationException::withMessages([
                 'code' => __('Invalid authentication code.'),
             ]);
         }
 
+        AuthThrottle::twoFactorSucceeded($user);
         $request->session()->put('cipi_gui_2fa_verified', true);
 
         return redirect()->intended(route('cipi-gui.dashboard'));

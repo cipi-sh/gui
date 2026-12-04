@@ -97,6 +97,9 @@ class SeedGuiUser extends Command
         if (Schema::hasColumn('users', 'two_factor_secret')) {
             $attributes['two_factor_secret'] = null;
         }
+        if (Schema::hasColumn('users', 'two_factor_last_step')) {
+            $attributes['two_factor_last_step'] = null;
+        }
         if (Schema::hasColumn('users', 'two_factor_enabled')) {
             $attributes['two_factor_enabled'] = false;
         }
