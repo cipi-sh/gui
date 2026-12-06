@@ -347,7 +347,7 @@
                         <div class="type-picker" role="radiogroup">
                             @foreach([
                                 'laravel' => ['Laravel', 'PHP-FPM or Octane, database, queue worker, scheduler'],
-                                'wordpress' => ['WordPress', 'From Git, zero-downtime releases — classic or Bedrock, uploads kept'],
+                                'wordpress' => ['WordPress', 'From Git, zero-downtime releases — classic, Bedrock or Radicle, uploads kept'],
                                 'symfony' => ['Symfony', 'From Git, zero-downtime releases — Composer, cache, Doctrine migrations'],
                                 'rust' => ['Laravel Rust', 'Beta — compiled on deploy, blue/green, database, worker, scheduler'],
                                 'go' => ['Laravel Go', 'Beta — go build on deploy, blue/green, database, worker, scheduler'],
@@ -586,13 +586,24 @@
                                     @error('docroot') <p class="field-error">{{ $message }}</p> @enderror
                                 </div>
                             @elseif($appKind === 'wordpress')
-                                <label class="check-card" data-create-bedrock>
-                                    <input type="checkbox" wire:model="bedrock">
-                                    <span>
-                                        <span class="check-card-title">Bedrock</span>
-                                        <span class="check-card-text">A roots.io project: served from <code>web/</code>, WordPress in <code>web/wp</code>, configured by <code>.env</code>.</span>
-                                    </span>
-                                </label>
+                                <div data-create-wp-layout>
+                                    <label for="app-wp-layout">Project layout</label>
+                                    <select id="app-wp-layout" wire:model.live="wordpressLayout">
+                                        <option value="classic">Classic WordPress</option>
+                                        <option value="bedrock">Bedrock (roots.io)</option>
+                                        <option value="radicle">Radicle (roots.io)</option>
+                                    </select>
+                                    <p class="field-hint">
+                                        @if($wordpressLayout === 'bedrock')
+                                            Served from <code>web/</code>, WordPress in <code>web/wp</code>, configured by <code>.env</code>.
+                                        @elseif($wordpressLayout === 'radicle')
+                                            Served from <code>public/</code>, WordPress in <code>public/wp</code>, configured by <code>.env</code>.
+                                        @else
+                                            WordPress at the root of the repository: Cipi writes its <code>wp-config.php</code>.
+                                        @endif
+                                    </p>
+                                    @error('wordpressLayout') <p class="field-error">{{ $message }}</p> @enderror
+                                </div>
                             @endif
                         </div>
                         @if(in_array($appKind, ['wordpress', 'symfony'], true))
