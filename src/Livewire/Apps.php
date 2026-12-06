@@ -134,6 +134,15 @@ class Apps extends Component
     /** Laravel Go: the main package when it is not the repository's root (./cmd/server). */
     public string $goMain = '';
 
+    /**
+     * Directories the app writes to while it runs, kept between releases beyond what the
+     * type shares (public/uploads, var/data): one per line. Every type but custom (API 1.55+).
+     */
+    public string $createSharedDirs = '';
+
+    /** bluegreen | recreate, for an app with a server of its own: Node SSR, Laravel Rust, Laravel Go. */
+    public string $createSwitch = 'bluegreen';
+
     /** Symfony: a Messenger worker on the async transport, made with the app. */
     public bool $symfonyWorker = false;
 
@@ -280,6 +289,9 @@ class Apps extends Component
                 'duration' => is_numeric($run['duration'] ?? null) ? (int) $run['duration'] : null,
                 'finished_at' => is_string($run['finished_at'] ?? null) ? $run['finished_at'] : null,
                 'trigger' => is_string($run['trigger'] ?? null) ? $run['trigger'] : null,
+                // The commit of the release that went live and its title (API 1.55+ / Cipi 5.26.0+).
+                'commit' => is_string($run['commit'] ?? null) && preg_match('/^[0-9a-f]{7,40}$/', $run['commit']) ? $run['commit'] : null,
+                'subject' => is_string($run['subject'] ?? null) && trim($run['subject']) !== '' ? mb_substr(trim($run['subject']), 0, 200) : null,
             ] : null;
         }
     }
@@ -289,7 +301,7 @@ class Apps extends Component
      * full story as a tooltip. Null when the server has no answer for the app.
      *
      * @param  array<string, mixed>  $app
-     * @return array{state: string, when: string, title: string}|null
+     * @return array{state: string, when: string, title: string, subject?: ?string}|null
      */
     public function lastDeployCell(array $app): ?array
     {
@@ -305,7 +317,11 @@ class Apps extends Component
 
         $at = \CipiGui\Support\Clock::local($run['finished_at']);
         $what = $run['kind'] === 'rollback' ? 'Rollback' : 'Deploy';
+        $commit = $run['commit'] ?? null;
+        $subject = $run['subject'] ?? null;
         $title = $what.($run['result'] === 'failed' ? ' failed' : ' OK')
+            .($subject !== null ? ' · '.$subject : '')
+            .($commit !== null ? ' ('.substr($commit, 0, 7).')' : '')
             .($run['release'] !== null ? ' · release '.$run['release'] : '')
             .($run['duration'] !== null ? ' · took '.\CipiGui\Support\DeployLog::format($run['duration']) : '')
             .($run['trigger'] !== null ? ' · by '.\CipiGui\Support\DeployLog::triggerLabel($run['trigger']) : '')
@@ -315,6 +331,7 @@ class Apps extends Component
             'state' => $run['result'] === 'failed' ? 'failed' : ($run['kind'] === 'rollback' ? 'rollback' : 'ok'),
             'when' => $at ? $at->diffForHumans(['short' => true, 'parts' => 1]) : '—',
             'title' => $title,
+            'subject' => $subject,
         ];
     }
 
@@ -398,6 +415,7 @@ class Apps extends Component
             'nodeMode', 'nodeFramework', 'nodeVersion', 'nodeBuild', 'nodeStart',
             'nodeOutput', 'nodeHealthPath', 'octane', 'assetBuild',
             'bedrock', 'noDb', 'rustQueue', 'rustScheduler', 'rustSsr', 'goMain', 'symfonyWorker', 'symfonyScheduler', 'publicRepo',
+            'createSharedDirs', 'createSwitch',
         ]);
         $this->appKind = 'laravel';
         $this->createDraft = false;
@@ -633,6 +651,53 @@ class Apps extends Component
         return $this->publicRepo && trim($this->repository) !== '' ? ['public' => true] : [];
     }
 
+    /** An app with a server of its own, as the form stands: Node SSR, Laravel Rust, Laravel Go. */
+    public function createHasOwnServer(): bool
+    {
+        return in_array($this->appKind, self::COMPILED_KINDS, true) || ($this->appKind === 'node' && $this->nodeMode === 'ssr');
+    }
+
+    /**
+     * shared_dirs and switch for the create payload, only when set: a server that does not
+     * know them is never sent them. Null, with the error on its field, for a directory that
+     * is not one of the repository.
+     *
+     * @return array{shared_dirs?: list<string>, switch?: string}|null
+     */
+    protected function sharedSwitchPayload(): ?array
+    {
+        $payload = [];
+        if ($this->appKind !== 'custom') {
+            $dirs = [];
+            foreach (preg_split('/[\s,]+/', $this->createSharedDirs) ?: [] as $dir) {
+                $dir = preg_replace('#^(\./)+#', '', rtrim(trim($dir), '/')) ?? '';
+                if ($dir === '' || in_array($dir, $dirs, true)) {
+                    continue;
+                }
+                if (! preg_match('#^[A-Za-z0-9_][A-Za-z0-9._/-]{0,120}$#', $dir) || str_contains($dir, '..') || str_contains($dir, '//')) {
+                    $this->addError('createSharedDirs', "'{$dir}' is not a directory inside the repository: public/uploads, var/data.");
+
+                    return null;
+                }
+                $dirs[] = $dir;
+            }
+            if (count($dirs) > 10) {
+                $this->addError('createSharedDirs', 'At most 10 directories.');
+
+                return null;
+            }
+            if ($dirs !== []) {
+                $payload['shared_dirs'] = $dirs;
+            }
+        }
+        // Blue/green is what every such app does: only the other choice is said.
+        if ($this->createHasOwnServer() && $this->createSwitch === 'recreate') {
+            $payload['switch'] = 'recreate';
+        }
+
+        return $payload;
+    }
+
     /** Whether the create form's server has PostgreSQL among its engines. */
     protected function hasPostgres(): bool
     {
@@ -772,6 +837,11 @@ class Apps extends Component
             $payload['engine'] = $this->engine;
         }
 
+        if (($extra = $this->sharedSwitchPayload()) === null) {
+            return;
+        }
+        $payload += $extra;
+
         $label = ['wordpress' => 'WordPress', 'symfony' => 'Symfony', 'rust' => 'Laravel Rust', 'go' => 'Laravel Go'][$this->appKind];
         if ($this->startJob("Create {$label} app {$this->user}".$this->jobServerSuffix(), fn (CipiApiClient $api) => $api->createApp($payload))) {
             $this->showCreateModal = false;
@@ -907,6 +977,11 @@ class Apps extends Component
                 $payload['engine'] = $this->engine;
             }
         }
+
+        if (($extra = $this->sharedSwitchPayload()) === null) {
+            return;
+        }
+        $payload += $extra;
 
         if ($this->startJob("Create app {$this->user}".$this->jobServerSuffix(), fn (CipiApiClient $api) => $api->createApp($payload))) {
             // Kept until the job succeeds, so a refused name or domain can be fixed and resent.

@@ -1535,6 +1535,34 @@ namespace {
     $check(str_contains($mig, "Schema::hasColumn('users', 'two_factor_last_step')") && str_contains($mig, 'unsignedBigInteger') && str_contains($mig, 'dropColumn'), 'the migration adds one nullable column, only when it is missing, and can be undone');
     $check(str_contains($tf, 'verifyKeyNewer($secret, $code, $last)') && str_contains($tf, '->update([self::LAST_STEP => $step]) === 1') && str_contains($tf, 'return (bool) $this->google2fa->verifyKey($secret, $code);') && str_contains($tf, 'self::LAST_STEP => null'), 'a code is accepted if newer than the last, moved forward atomically, the old check stays without the column, and turning 2FA off forgets the step');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm181) ? $vm181[1] : '0'), '4.18.1', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.18.1]'), 'version 4.18.1+ (changelog 4.18.1)');
+    echo "--- 4.19.0: shared directories, the deploy switch, Health, Clone app, the commit of the last deploy\n";
+    $ad19 = $read('src/Livewire/AppDetail.php'); $adV19 = $read('resources/views/livewire/app-detail.blade.php'); $st19 = $read('resources/views/partials/app-status.blade.php');
+    $cl19 = $read('src/Livewire/Concerns/ManagesClone.php'); $as19 = $read('src/Livewire/Concerns/ManagesAppStatus.php'); $isrv19 = $read('src/Livewire/Concerns/InteractsWithCipiServer.php');
+    $api19 = $read('src/Services/CipiApiClient.php'); $apps19 = $read('src/Livewire/Apps.php'); $appsV19 = $read('resources/views/livewire/apps.blade.php');
+    $check(str_contains($api19, 'return $this->post("/apps/{$name}/clone", $payload);') && str_contains($api19, '$this->get("/apps/{$name}/status")[\'data\']'), 'the API client: POST /apps/{app}/clone, GET /apps/{app}/status');
+    $check(str_contains($isrv19, "\$app['shared_dirs_known'] = is_array(\$shared);") && str_contains($isrv19, "\$app['switch'] = in_array(\$switch, ['bluegreen', 'recreate'], true) ? \$switch : null;"),
+        'an app says its shared directories and its switch; a server that does not say them leaves both unknown — the page then does not offer them');
+    $check(str_contains($ad19, "return \$this->appType(\$app) !== 'custom' && (\$app['shared_dirs_known'] ?? false) === true;") && str_contains($ad19, "&& (\$app['switch'] ?? null) !== null;")
+        && str_contains($ad19, "\$payload['shared_dirs'] = \$dirs;") && str_contains($ad19, "\$payload['switch'] = \$this->editSwitch;") && str_contains($ad19, "if (\$dirs !== \$this->app['shared_dirs']) {"),
+        'Configuration: the shared directories (not for a custom app) and the switch (an app with a server of its own) are sent only when they change');
+    $check(str_contains($adV19, 'data-edit-shared-dirs') && str_contains($adV19, 'data-edit-switch') && str_contains($adV19, 'data-shared-dirs') && str_contains($adV19, '<option value="recreate">Stop, then start'),
+        'the form and the details card show them');
+    $check(str_contains($ad19, "'General' => ['overview', 'health', 'metrics', 'logs'],") && str_contains($ad19, "\$tabs['health'] = 'Health';") && str_contains($ad19, "'health' => \$this->loadAppStatus(),")
+        && str_contains($adV19, "@include('cipi-gui::partials.app-status')"), 'Health is a section of every app, read when it opens');
+    $check(str_contains($as19, '$this->client()->appStatus($this->appName)') && str_contains($as19, "in_array(\$e->getStatusCode(), [404, 405, 501, 503], true) => 'The health of an app needs an up-to-date Cipi on this server")
+        && str_contains($st19, 'data-status-checks') && str_contains($st19, 'data-status-scheduler') && str_contains($st19, 'data-status-processes') && str_contains($st19, 'data-status-databases') && str_contains($st19, 'data-status-valkey')
+        && str_contains($st19, 'wire:click="loadAppStatus"'), 'Health: checks first, then the scheduler, the processes, the databases and the Valkey; an older server is told to update');
+    $check(str_contains($cl19, "in_array(\$this->appType(\$app), ['laravel', 'custom'], true)") && str_contains($cl19, '$this->appPreviewOf($app) === null') && str_contains($cl19, 'Access::canManageServer($this->panelUser()')
+        && str_contains($cl19, "'branch' => \$isCustom ? '' : \$this->cloneBranch,") && str_contains($cl19, "\$payload['with_db'] = \$this->cloneWithDb;") && str_contains($cl19, "if (\$this->cloneDomain === strtolower((string) (\$this->app['domain'] ?? ''))) {"),
+        'Clone app: a Laravel or a custom app, not a preview, for who manages the server; no branch for a custom app; not on its own domain');
+    $check(str_contains($adV19, 'wire:click="openClone"') && str_contains($adV19, '@if($showCloneModal)') && str_contains($adV19, 'wire:submit="cloneApp"') && str_contains($adV19, 'wire:model="cloneWithDb"'), 'the Actions menu opens it; the dialog takes the domain, the name, the environment, the branch and the data');
+    $check(str_contains($apps19, "'subject' => is_string(\$run['subject'] ?? null) && trim(\$run['subject']) !== '' ? mb_substr(trim(\$run['subject']), 0, 200) : null,") && str_contains($apps19, "preg_match('/^[0-9a-f]{7,40}\$/', \$run['commit'])")
+        && str_contains($appsV19, 'data-last-deploy-subject'), 'Apps: the last deploy says the title of the commit that went live, the whole line in its tooltip');
+    $check(str_contains($apps19, 'protected function sharedSwitchPayload(): ?array') && substr_count($apps19, '$extra = $this->sharedSwitchPayload()') === 2 && str_contains($apps19, "if (\$this->createHasOwnServer() && \$this->createSwitch === 'recreate') {")
+        && str_contains($appsV19, 'data-create-shared-dirs') && str_contains($appsV19, 'data-create-switch'), 'the create form: shared directories for every type but custom, the switch for an app with a server of its own — sent only when set');
+    $new19 = $st19.$cl19.$as19.substr($adV19, (int) strpos($adV19, '@if($showCloneModal)'), 5000);
+    $check(! preg_match('/Cipi \d+\.\d+|cipi\/api \d|API \d\.\d+/', $new19), 'no version of Cipi in what the new parts say');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm19) ? $vm19[1] : '0'), '4.19.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.19.0]'), 'version 4.19.0+ (changelog 4.19.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

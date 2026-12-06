@@ -245,7 +245,10 @@
                                                 {{-- "failed" / "rollback" on a line of their own: on the time's line they widen the column once it loads and push the row actions onto a second line. --}}
                                                 <span class="inline-flex items-start gap-1.5 {{ $cell['state'] === 'none' ? 'text-subtle' : 'text-soft' }}" title="{{ $cell['title'] }}">
                                                     @if($cell['state'] !== 'none')<span class="dot {{ $cell['state'] === 'failed' ? 'dot-red' : ($cell['state'] === 'rollback' ? 'dot-amber' : 'dot-green') }}" style="width:.4rem;height:.4rem;box-shadow:none;margin-top:.3rem"></span>@endif
-                                                    <span>{{ $cell['when'] }}@if($cell['state'] === 'failed')<span class="block text-danger">failed</span>@elseif($cell['state'] === 'rollback')<span class="block text-muted">rollback</span>@endif</span>
+                                                    <span>{{ $cell['when'] }}@if($cell['state'] === 'failed')<span class="block text-danger">failed</span>@elseif($cell['state'] === 'rollback')<span class="block text-muted">rollback</span>@endif
+                                                        {{-- The title of the commit that went live, cut to the column: the whole line is in the tooltip. --}}
+                                                        @if(! empty($cell['subject']))<span class="block truncate text-2xs text-subtle" style="max-width:11rem" data-last-deploy-subject>{{ $cell['subject'] }}</span>@endif
+                                                    </span>
                                                 </span>
                                             @else
                                                 <span class="text-subtle" title="This server does not report it yet: update Cipi on it">—</span>
@@ -674,6 +677,30 @@
                                 A server that does not know the option creates the app without it: the database is then one click away in <strong>Databases</strong>.
                             </p>
                         </div>
+                    @endif
+                    {{-- Kept between releases beyond what the type shares, and how a server of the app's own is replaced at a deploy. Both can be changed later from the app's page. --}}
+                    @if($appKind !== 'custom')
+                        <details class="create-advanced" data-create-advanced @if($createSharedDirs !== '' || $createSwitch !== 'bluegreen') open @endif>
+                            <summary class="text-sm text-soft cursor-pointer select-none">Shared directories{{ $this->createHasOwnServer() ? ' and deploy switch' : '' }}</summary>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
+                                <div class="sm:col-span-2" data-create-shared-dirs>
+                                    <label for="app-shared-dirs">Shared directories <span class="text-subtle font-normal">(optional)</span></label>
+                                    <textarea id="app-shared-dirs" wire:model="createSharedDirs" rows="2" class="font-mono" placeholder="public/uploads" autocomplete="off" spellcheck="false"></textarea>
+                                    <p class="field-hint">Folders the app writes to while it runs — uploads, the folder of an SQLite file — kept in <code>shared/</code> and linked into every release, so a deploy does not lose them. One per line, inside the repository. {{ ['laravel' => 'storage/ is', 'rust' => 'storage/ is', 'go' => 'storage/ is', 'symfony' => 'var/log and var/sessions are', 'wordpress' => 'The uploads folder is'][$appKind] ?? 'Nothing is' }} shared already.</p>
+                                    @error('createSharedDirs') <p class="field-error">{{ $message }}</p> @enderror
+                                </div>
+                                @if($this->createHasOwnServer())
+                                    <div class="sm:col-span-2" data-create-switch>
+                                        <label for="app-switch">Deploy switch</label>
+                                        <select id="app-switch" wire:model="createSwitch">
+                                            <option value="bluegreen">Blue/green — the new release starts beside the one serving</option>
+                                            <option value="recreate">Stop, then start — the serving release stops first</option>
+                                        </select>
+                                        <p class="field-hint">Stop, then start is for an app that cannot run twice at once (an SQLite file, a lock, a fixed port): the site answers 502 for the seconds in between.</p>
+                                    </div>
+                                @endif
+                            </div>
+                        </details>
                     @endif
                 </div>
                 <div class="modal-footer">

@@ -73,6 +73,9 @@
                                 <button type="button" class="dropdown-item" wire:click="restartNode" data-confirm="Blue/green restart {{ $app['app'] }}? The new process must pass its health path before traffic switches." x-on:click="open = false"><x-cipi::icon name="refresh" /> Restart Node process</button>
                             @endif
                             <button type="button" class="dropdown-item" wire:click="fixPermissions" data-confirm="Restore ownership and modes of /home/{{ $app['app'] }}?" x-on:click="open = false"><x-cipi::icon name="wrench" /> Fix permissions</button>
+                            @if($this->canCloneApp())
+                                <button type="button" class="dropdown-item" wire:click="openClone" x-on:click="open = false" data-clone-app><x-cipi::icon name="copy" /> Clone app</button>
+                            @endif
                             @if($app['suspended'] ?? false)
                                 <button type="button" class="dropdown-item" wire:click="unsuspendApp" x-on:click="open = false"><x-cipi::icon name="play" /> Unsuspend</button>
                             @else
@@ -224,6 +227,18 @@
                             <dt>SSH</dt>
                             <dd><x-cipi::copyable :value="$sshCommand" label="Copy SSH command" class="font-mono text-xs" data-ssh-command /></dd>
                         @endif
+                        @if($this->appTakesSharedDirs($app))
+                            <dt>Shared</dt>
+                            <dd data-shared-dirs>
+                                <span class="font-mono text-xs">{{ $this->sharedDirsDefault($app) }}</span>
+                                @foreach($app['shared_dirs'] as $dir)<br><span class="font-mono text-xs">{{ $dir }}</span>@endforeach
+                                <span class="text-xs text-muted">· kept between releases</span>
+                            </dd>
+                        @endif
+                        @if($this->appHasOwnServer($app))
+                            <dt>Deploy switch</dt>
+                            <dd data-switch="{{ $app['switch'] }}">{{ $app['switch'] === 'recreate' ? 'Stop, then start' : 'Blue/green' }}</dd>
+                        @endif
                         <dt>Home</dt><dd class="font-mono text-xs">/home/{{ $app['app'] }}</dd>
                         <dt>Created</dt><dd>{{ $app['created_at'] ?: '—' }}</dd>
                     </dl>
@@ -343,6 +358,24 @@
                                         <p class="field-hint">Pins <code>npm run build</code> during deploys to a Node major.</p>
                                     </div>
                                 @endif
+                            @endif
+                            @if($this->appTakesSharedDirs($app))
+                                <div class="sm:col-span-2" data-edit-shared-dirs>
+                                    <label for="edit-shared-dirs">Shared directories</label>
+                                    <textarea id="edit-shared-dirs" wire:model="editSharedDirs" rows="2" class="font-mono" placeholder="{{ $appType === 'symfony' ? 'var/data' : 'public/uploads' }}" autocomplete="off" spellcheck="false"></textarea>
+                                    <p class="field-hint">Folders the app writes to while it runs — uploads, an SQLite file's folder — kept in <code>shared/</code> and linked into every release, so a deploy does not lose them. One per line, inside the repository. {{ ucfirst($this->sharedDirsDefault($app)) }} is shared already. Takes effect on the next deploy; a folder taken off the list keeps its files in <code>shared/</code>.</p>
+                                    @error('editSharedDirs') <p class="field-error">{{ $message }}</p> @enderror
+                                </div>
+                            @endif
+                            @if($this->appHasOwnServer($app))
+                                <div class="sm:col-span-2" data-edit-switch>
+                                    <label for="edit-switch">Deploy switch</label>
+                                    <select id="edit-switch" wire:model="editSwitch">
+                                        <option value="bluegreen">Blue/green — the new release starts beside the one serving</option>
+                                        <option value="recreate">Stop, then start — the serving release stops first</option>
+                                    </select>
+                                    <p class="field-hint">Stop, then start is for an app that cannot run twice at once: it writes to an SQLite file, holds a lock, listens on a fixed port. The site answers 502 for the seconds in between; if the new release does not start, the old one is started again.</p>
+                                </div>
                             @endif
                         </div>
                         <div class="flex justify-end">
@@ -2367,6 +2400,10 @@
                 @endif
             </div>
 
+        {{-- ═══ Health ═══ --}}
+        @elseif($activeTab === 'health')
+            @include('cipi-gui::partials.app-status')
+
         {{-- ═══ Metrics ═══ --}}
         @elseif($activeTab === 'metrics')
             @livewire('cipi-gui.metrics', ['serverId' => $serverId, 'app' => $appName], key('metrics-'.$appName))
@@ -2402,6 +2439,58 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" wire:click="closeAuditLog">Close</button>
                 </div>
+            </x-cipi::modal>
+        @endif
+
+        @if($showCloneModal)
+            @php $cloneCustom = $appType === 'custom'; @endphp
+            <x-cipi::modal title="Clone {{ $appName }}" subtitle="An app of its own on another domain: a staging copy, a demo" close="closeClone" persistent data-clone-modal>
+                <form wire:submit="cloneApp">
+                    <div class="modal-body space-y-4">
+                        <p class="text-sm text-soft">
+                            @if($cloneCustom)
+                                The copy gets this app's files and, for each of its databases, one of its own. Its database user signs in with this app's password, and the lines of the copied files that name the database — <code>wp-config.php</code>, an <code>.env</code> — are pointed at the copy's, so the clone never writes into this app's data.
+                            @else
+                                The copy deploys the same repository with its own database, a copy of this one's, and this app's <code>.env</code> without its keys. Octane, Reverb, search and the shared directories come with it.
+                            @endif
+                        </p>
+                        @if($cloneRefused)
+                            <x-cipi::alert type="danger">{{ $cloneRefused }}</x-cipi::alert>
+                        @endif
+                        <div>
+                            <label for="clone-domain">Domain</label>
+                            <input id="clone-domain" type="text" wire:model="cloneDomain" placeholder="staging.{{ ltrim(str_replace('*.', '', $app['domain']), '.') }}" autocomplete="off" autofocus>
+                            @error('cloneDomain') <p class="field-error">{{ $message }}</p> @enderror
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="clone-name">Name <span class="text-muted">(optional)</span></label>
+                                <input id="clone-name" type="text" wire:model="cloneName" class="font-mono" placeholder="from the domain" autocomplete="off" maxlength="32">
+                                @error('cloneName') <p class="field-error">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label for="clone-env">Environment</label>
+                                <input id="clone-env" type="text" wire:model="cloneEnv" list="edit-env-options" class="font-mono" placeholder="staging" maxlength="{{ $envMaxLength }}" autocomplete="off">
+                                @error('cloneEnv') <p class="field-error">{{ $message }}</p> @enderror
+                            </div>
+                            @unless($cloneCustom)
+                                <div class="sm:col-span-2">
+                                    <label for="clone-branch">Branch <span class="text-muted">(optional)</span></label>
+                                    <input id="clone-branch" type="text" wire:model="cloneBranch" class="font-mono" placeholder="{{ $app['branch'] ?: 'main' }}" autocomplete="off">
+                                    @error('cloneBranch') <p class="field-error">{{ $message }}</p> @enderror
+                                </div>
+                            @endunless
+                        </div>
+                        <label class="check text-sm">
+                            <input type="checkbox" wire:model="cloneWithDb">
+                            Copy the data of the database{{ $cloneCustom ? 's' : '' }} <span class="text-muted">— otherwise the copy starts with empty ones</span>
+                        </label>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" wire:click="closeClone" class="btn btn-secondary">Cancel</button>
+                        <button type="submit" class="btn btn-primary" wire:loading.attr="disabled" wire:target="cloneApp"><x-cipi::icon name="copy" /> Clone</button>
+                    </div>
+                </form>
             </x-cipi::modal>
         @endif
 

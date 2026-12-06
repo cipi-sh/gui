@@ -199,6 +199,30 @@ class CipiApiClient
     }
 
     /**
+     * A copy of an app as an app of its own (`cipi app clone`, async job `app-clone`):
+     * a Laravel app, and a custom one with its files and databases (API 1.55+ /
+     * Cipi ≥ 5.26.0 for a custom app). $payload: domain, name?, branch?, env?, with_db?.
+     */
+    public function cloneApp(string $name, array $payload): array
+    {
+        return $this->post("/apps/{$name}/clone", $payload);
+    }
+
+    /**
+     * How an app is doing inside (API 1.55+ / Cipi ≥ 5.26.0): the scheduler's last
+     * run, the processes, the size of the databases and of the Valkey, checks on
+     * the .env. Read-only, measured on request.
+     *
+     * @return array<string, mixed>
+     */
+    public function appStatus(string $name): array
+    {
+        $data = $this->get("/apps/{$name}/status")['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
      * Recreate GitHub/GitLab webhook (API 1.15+ / Cipi CLI ≥ 5.0.6).
      */
     public function recreateWebhook(string $name, bool $rotateSecret = false): array
