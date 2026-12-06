@@ -282,6 +282,18 @@ trait InteractsWithCipiServer
         $previewOf = $app['preview_of'] ?? null;
         $app['preview_of'] = is_string($previewOf) && $previewOf !== '' ? $previewOf : null;
 
+        // Directories shared between releases beyond what the type shares, and how a deploy of
+        // an app with a server of its own moves to the new release (API 1.55+). A server that
+        // does not say: none, and null — the panel then does not offer to change either.
+        $shared = $app['shared_dirs'] ?? null;
+        if (is_string($shared)) {
+            $shared = explode(',', $shared);
+        }
+        $app['shared_dirs_known'] = is_array($shared);
+        $app['shared_dirs'] = is_array($shared) ? array_values(array_filter(array_map(fn ($d) => is_string($d) ? trim($d) : '', $shared), fn ($d) => $d !== '')) : [];
+        $switch = $app['switch'] ?? null;
+        $app['switch'] = in_array($switch, ['bluegreen', 'recreate'], true) ? $switch : null;
+
         return $app;
     }
 

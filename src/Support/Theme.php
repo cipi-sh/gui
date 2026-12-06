@@ -4,7 +4,7 @@ namespace CipiGui\Support;
 
 class Theme
 {
-    public const VERSION = '4.18.1';
+    public const VERSION = '4.19.0';
 
     /**
      * The cipi/api release this panel is written against (minor). What a

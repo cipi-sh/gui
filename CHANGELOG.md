@@ -1,5 +1,30 @@
 # Changelog
 
+## [4.19.0] — 2026-12-06
+
+**An app keeps what it writes, whatever its type.** Uploads in `public/uploads`, the folder of an SQLite file, a Symfony app's `var/data`: name them under **Shared directories** and every release links them from `shared/`, so a deploy no longer starts them empty.
+
+**How an app is doing inside** has a section of its own, **Health**: the last run of the scheduler, the processes beside the app, the size of its databases and of its Valkey, and what is wrong in its `.env`.
+
+### Added
+
+- **Shared directories**, in an app's **Configuration**, for every type deployed in releases — Laravel, Symfony, WordPress, Laravel Rust, Laravel Go, Node. Folders the app writes to while it runs, one per line, inside the repository; the hint says what the type shares already (`storage/`, `var/log` and `var/sessions`, the uploads folder). Saved with the other fields, applied at the next deploy; a folder taken off the list keeps its files in `shared/`. The **Details** card lists them. The create form has the same field, under *Shared directories*.
+- **Deploy switch**, for an app with a server of its own (Node SSR, Laravel Rust, Laravel Go): *Blue/green* — the new release starts beside the one serving — or *Stop, then start*, for an app that cannot run twice at once (an SQLite file, a lock, a fixed port). The site answers 502 for the seconds in between, and the old release is started again when the new one does not start. In **Configuration**, in the **Details** card and in the create form.
+- **Health**, under General, for every app:
+  - **Checks** first: what is wrong in the `.env` or the setup — `APP_DEBUG` on in production, no `APP_KEY`, a queue with no worker to run it, Horizon not running, an SQLite file inside the release that the next deploy would lose — each *to fix* or *to look at*, or *All good*.
+  - **Scheduler**: running on time, late, last run failed, no run yet, or off; when it last ran and its exit code.
+  - **Processes**: every program Supervisor runs for the app — queue workers, Horizon, Reverb, Octane, its own server — with its state.
+  - **Databases**: the size and tables of each. **Valkey**: memory used of its limit, keys.
+  - Measured when the section opens; *Check again* measures again.
+- **Actions → Clone app**, for a Laravel or a custom app, for who manages the server: a copy as an app of its own on another domain — a staging copy, a demo. The dialog takes the domain, a name (from the domain when empty), the environment (`staging`), the branch for a Laravel app, and whether to copy the data.
+  - A custom app's copy gets its files and, for each of its databases, one of its own: its user signs in with the source's password, and the lines of the copied files that name the database — `wp-config.php`, an `.env` — are pointed at the copy's, so the clone never writes into the source's data. The job result lists the databases and what still names the source's.
+  - Node, Laravel Rust, Laravel Go, WordPress and Symfony apps are copied as the preview of a branch: **Previews**.
+- **Apps: the title of the commit** that went live, under the time of the last deploy, cut to the column; the whole line, with the commit, in its tooltip.
+
+### Notes
+
+- A server that does not report shared directories or the switch shows neither field; **Health** and cloning a custom app ask for an up-to-date Cipi on a server that does not have them.
+
 ## [4.18.1] — 2026-12-05
 
 **The sign-in is no longer free to try again and again.** A wrong password, a wrong authenticator code or a made-up invite link now makes the next try wait — and a code that was used once is not good a second time. (Issue #34.)

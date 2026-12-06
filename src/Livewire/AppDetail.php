@@ -3,7 +3,9 @@
 namespace CipiGui\Livewire;
 
 use CipiGui\Livewire\Concerns\InteractsWithCipiServer;
+use CipiGui\Livewire\Concerns\ManagesAppStatus;
 use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
+use CipiGui\Livewire\Concerns\ManagesClone;
 use CipiGui\Livewire\Concerns\ManagesPreviews;
 use CipiGui\Livewire\Concerns\ManagesCustomCertificate;
 use CipiGui\Livewire\Concerns\ManagesWebhook;
@@ -37,6 +39,8 @@ class AppDetail extends Component
         jobLiveLines as protected jobOutputLines;
     }
     use ManagesPreviews;
+    use ManagesClone;
+    use ManagesAppStatus;
     use ManagesCustomCertificate;
     use ManagesWebhook;
 
@@ -47,7 +51,7 @@ class AppDetail extends Component
 
     /** The section column groups tabs() under these headings, in this order. */
     public const TAB_GROUPS = [
-        'General' => ['overview', 'metrics', 'logs'],
+        'General' => ['overview', 'health', 'metrics', 'logs'],
         'Web' => ['domains', 'routing', 'cache', 'octane', 'access'],
         'Deploy' => ['deploy', 'previews', 'yml', 'env', 'authjson'],
         'Tools' => ['artisan', 'run'],
@@ -110,6 +114,15 @@ class AppDetail extends Component
     public string $editHealthPath = '';
 
     public string $editNodeMode = '';
+
+    /**
+     * Directories shared between releases beyond what the type shares, one per line
+     * (or with commas): public/uploads, var/data. Not for a custom app (API 1.55+).
+     */
+    public string $editSharedDirs = '';
+
+    /** bluegreen | recreate: how a deploy of an app with a server of its own moves to the new release. */
+    public string $editSwitch = 'bluegreen';
 
     public ?array $nodeInfo = null;
 
@@ -556,6 +569,8 @@ class AppDetail extends Component
             $this->editDomain = $this->app['domain'];
             $this->editNodeMode = (string) ($this->app['node_mode'] ?? '');
             $this->editNodeVersion = (string) ($this->app['node_version'] ?? '');
+            $this->editSharedDirs = implode("\n", $this->app['shared_dirs']);
+            $this->editSwitch = $this->app['switch'] ?? 'bluegreen';
             // Asked at once instead of one after the other: each is a `sudo cipi …`
             // on the server, and the page waited for their sum.
             $this->client()->prefetch($this->overviewPaths());
@@ -591,6 +606,8 @@ class AppDetail extends Component
 
         $tabs = ['overview' => 'Overview'];
         if ($can('view')) {
+            // How the app is doing inside: scheduler, processes, databases, Valkey, the .env.
+            $tabs['health'] = 'Health';
             // A component of its own (Livewire\Metrics) reads, polls and draws it.
             $tabs['metrics'] = 'Metrics';
         }
@@ -656,6 +673,54 @@ class AppDetail extends Component
         return $this->appType($app) !== 'custom';
     }
 
+    /**
+     * Directories shared between releases can be set for every type deployed in releases,
+     * on a server that says which ones it shares (API 1.55+). Not a custom app: its folder
+     * is the app.
+     *
+     * @param  array<string, mixed>  $app
+     */
+    public function appTakesSharedDirs(array $app): bool
+    {
+        return $this->appType($app) !== 'custom' && ($app['shared_dirs_known'] ?? false) === true;
+    }
+
+    /**
+     * An app with a server of its own — Node SSR, Laravel Rust, Laravel Go — on a server that
+     * says how its deploys switch (API 1.55+).
+     *
+     * @param  array<string, mixed>  $app
+     */
+    public function appHasOwnServer(array $app): bool
+    {
+        return $this->isNodeApp($app) && ($app['node_mode'] ?? null) === 'ssr' && ($app['switch'] ?? null) !== null;
+    }
+
+    /** What every app of this type shares already, for the hint under the field. */
+    public function sharedDirsDefault(array $app): string
+    {
+        return match ($this->appType($app)) {
+            'laravel', 'laravel-rust', 'laravel-go' => 'storage/',
+            'symfony' => 'var/log and var/sessions',
+            'wordpress' => 'the uploads folder',
+            default => 'nothing',
+        };
+    }
+
+    /** @return list<string> the directories typed, one per line or with commas, cleaned */
+    protected function sharedDirsList(string $text): array
+    {
+        $dirs = [];
+        foreach (preg_split('/[\s,]+/', $text) ?: [] as $dir) {
+            $dir = preg_replace('#^(\./)+#', '', rtrim(trim($dir), '/')) ?? '';
+            if ($dir !== '' && ! in_array($dir, $dirs, true)) {
+                $dirs[] = $dir;
+            }
+        }
+
+        return $dirs;
+    }
+
     public function setTab(string $tab): void
     {
         if (! array_key_exists($tab, $this->tabs())) {
@@ -675,6 +740,7 @@ class AppDetail extends Component
             'octane' => $this->loadOctane(),
             'deploy' => $this->loadDeployTab(),
             'previews' => $this->loadPreviews(),
+            'health' => $this->loadAppStatus(),
             'yml' => $this->loadYml(),
             'env' => $this->loadEnv(),
             'authjson' => $this->loadAuthJson(),
@@ -942,6 +1008,30 @@ class AppDetail extends Component
                     $payload[$key] = $value;
                 }
             }
+        }
+
+        // The shared directories: the whole list, sent when it differs from the app's.
+        if ($this->appTakesSharedDirs($this->app ?? [])) {
+            $dirs = $this->sharedDirsList($this->editSharedDirs);
+            foreach ($dirs as $dir) {
+                if (! preg_match('#^[A-Za-z0-9_][A-Za-z0-9._/-]{0,120}$#', $dir) || str_contains($dir, '..') || str_contains($dir, '//')) {
+                    $this->addError('editSharedDirs', "'{$dir}' is not a directory inside the repository: public/uploads, var/data.");
+
+                    return;
+                }
+            }
+            if (count($dirs) > 10) {
+                $this->addError('editSharedDirs', 'At most 10 directories.');
+
+                return;
+            }
+            if ($dirs !== $this->app['shared_dirs']) {
+                $payload['shared_dirs'] = $dirs;
+            }
+        }
+        if ($this->appHasOwnServer($this->app ?? []) && in_array($this->editSwitch, ['bluegreen', 'recreate'], true)
+            && $this->editSwitch !== ($this->app['switch'] ?? 'bluegreen')) {
+            $payload['switch'] = $this->editSwitch;
         }
 
         if ($payload === []) {
