@@ -42,6 +42,7 @@ class CipiGuiServiceProvider extends ServiceProvider
         // The invite page and its form (4.18.1), per address.
         RateLimiter::for('cipi-gui-invite', fn ($request) => Limit::perMinute(max(1, (int) config('cipi-gui.throttle.invite_per_minute', 20)))->by($request->ip()));
 
+        $this->useConnectorsContext();
         $this->purgePublishedViews();
         $this->clearViewCacheIfThemeUpdated();
         $this->registerExceptionHandlers();
@@ -171,5 +172,20 @@ class CipiGuiServiceProvider extends ServiceProvider
                 });
             }
         });
+    }
+
+    /**
+     * What the connectors (cipi/connectors) read from the panel: its servers,
+     * the connectors it has accounts of, and the clients of those accounts.
+     */
+    private function useConnectorsContext(): void
+    {
+        \Cipi\Connectors\Context::use(
+            servers: fn (): array => \CipiGui\Models\CipiServer::query()->orderBy('name')->get(['name', 'ip'])
+                ->mapWithKeys(fn ($server) => [(string) $server->name => (string) $server->ip])->all(),
+            connected: fn (): array => \CipiGui\Models\CipiConnectorAccount::query()->distinct()->pluck('connector')->all(),
+            clients: fn (string $connector): array => \CipiGui\Models\CipiConnectorAccount::query()->where('connector', $connector)->orderBy('name')->get()
+                ->map(fn ($account) => $account->client())->all(),
+        );
     }
 }

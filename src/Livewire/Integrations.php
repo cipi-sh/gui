@@ -2,7 +2,7 @@
 
 namespace CipiGui\Livewire;
 
-use CipiGui\Infrastructure\Connectors;
+use Cipi\Connectors\Connectors;
 use CipiGui\Services\Access;
 use CipiGui\Support\ConnectionsNav;
 use Illuminate\Support\Facades\Auth;

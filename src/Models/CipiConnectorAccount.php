@@ -2,8 +2,8 @@
 
 namespace CipiGui\Models;
 
-use CipiGui\Infrastructure\Connector;
-use CipiGui\Infrastructure\Connectors;
+use Cipi\Connectors\Connector;
+use Cipi\Connectors\Connectors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;

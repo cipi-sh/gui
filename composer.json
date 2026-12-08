@@ -26,7 +26,8 @@
     },
     "autoload": {
         "psr-4": {
-            "CipiGui\\": "src/"
+            "CipiGui\\": "src/",
+            "Cipi\\Connectors\\": "packages/connectors/src/"
         }
     },
     "autoload-dev": {
