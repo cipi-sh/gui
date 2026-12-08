@@ -2,10 +2,10 @@
 
 namespace CipiGui\Livewire;
 
-use CipiGui\Infrastructure\Connector;
-use CipiGui\Infrastructure\ConnectorException;
-use CipiGui\Infrastructure\Connectors;
-use CipiGui\Infrastructure\Field;
+use Cipi\Connectors\Connector;
+use Cipi\Connectors\ConnectorException;
+use Cipi\Connectors\Connectors;
+use Cipi\Connectors\Field;
 use CipiGui\Models\CipiConnectorAccount;
 use CipiGui\Services\Access;
 use Illuminate\Support\Facades\Auth;

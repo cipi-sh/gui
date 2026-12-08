@@ -4,20 +4,6 @@
 // like each provider's, the DNS targets that are servers of the panel, OVH's signature.
 // Laravel's helpers are stood in for by the little they need here; the PHPUnit suite
 // (tests/Feature/InfrastructureTest.php) drives the pages with Laravel itself.
-namespace CipiGui\Models {
-    class CipiServer
-    {
-        /** @var list<object> */
-        public static array $rows = [];
-        public static function query(): object
-        {
-            return new class {
-                public function orderBy(string $c): static { return $this; }
-                public function get(array $cols = []): array { return CipiServer::$rows; }
-            };
-        }
-    }
-}
 namespace Illuminate\Http\Client {
     class ConnectionException extends \Exception {}
     class Response {}
@@ -97,11 +83,14 @@ namespace {
         if (str_starts_with($class, 'CipiGui\\')) {
             $file = $root.'/src/'.str_replace('\\', '/', substr($class, 8)).'.php';
             if (is_file($file)) { require $file; }
+        } elseif (str_starts_with($class, 'Cipi\\Connectors\\')) {
+            $file = $root.'/packages/connectors/src/'.str_replace('\\', '/', substr($class, 16)).'.php';
+            if (is_file($file)) { require $file; }
         }
     });
 
     // A provider, as canned answers: "METHOD path" (query left out) => answer; every call is kept.
-    final class FakeApi extends CipiGui\Infrastructure\ScopedClient
+    final class FakeApi extends Cipi\Connectors\ScopedClient
     {
         public array $calls = [];
         public function __construct(public array $answers = [], array $scope = []) { parent::__construct('https://api.test', [], $scope); }
@@ -117,9 +106,9 @@ namespace {
         public function sent(string $method, string $bare): ?array { foreach ($this->calls as $c) { if ($c[0] === $method && $c[1] === $bare) { return $c[2]; } } return null; }
     }
 
-    use CipiGui\Infrastructure\Connectors;
-    use CipiGui\Infrastructure\ConnectorException;
-    use CipiGui\Infrastructure\ServerTargets;
+    use Cipi\Connectors\Connectors;
+    use Cipi\Connectors\ConnectorException;
+    use Cipi\Connectors\ServerTargets;
     use CipiGui\Support\Icons;
 
     $pass = 0; $fail = 0;
@@ -128,7 +117,7 @@ namespace {
     };
     $threw = function (callable $f): ?string { try { $f(); } catch (\Throwable $e) { return $e->getMessage(); } return null; };
     // Every cell of every row as the page shows it: no column may throw.
-    $render = function (CipiGui\Infrastructure\Section $section, array $rows): array {
+    $render = function (Cipi\Connectors\Section $section, array $rows): array {
         $out = [];
         foreach ($rows as $row) { $cells = []; foreach ($section->columns as $c) { $cells[$c->name] = $c->text($row); } $out[] = $cells; }
         return $out;
@@ -172,8 +161,8 @@ namespace {
     $check($secrets === [], 'every token, secret and key field is secret (never sent back to the page)'.($secrets ? ': '.implode(', ', $secrets) : ''));
 
     echo "--- a server of the panel as a DNS target\n";
-    CipiGui\Models\CipiServer::$rows = [(object) ['name' => 'mozart', 'ip' => '203.0.113.10'], (object) ['name' => 'bach', 'ip' => '2001:db8::7'], (object) ['name' => 'nohost', 'ip' => null]];
-    ServerTargets::flush();
+    // The panel's servers, as the host (cipi/gui, Cipi Desktop) hands them to the connectors.
+    Cipi\Connectors\Context::use(servers: fn () => ['mozart' => '203.0.113.10', 'bach' => '2001:db8::7', 'nohost' => null]);
     $check(ServerTargets::servers() === ['mozart' => '203.0.113.10', 'bach' => '2001:db8::7'], 'the servers with an address, by name');
     $check(ServerTargets::resolve('A', 'mozart') === '203.0.113.10' && ServerTargets::resolve('a', ' Mozart ') === '203.0.113.10', 'A record to "mozart": its address (case and spaces aside)');
     $check(ServerTargets::resolve('AAAA', 'bach') === '2001:db8::7', 'AAAA to an IPv6 server');
@@ -311,7 +300,7 @@ namespace {
     $check($cells[0]['subDomain'] === '@' && $cells[0]['target'] === '203.0.113.10 → mozart' && $cells[1]['ttl'] === '3600', 'records: each asked about; @ for the zone');
     ($rec->toolbarAction('create')->run)($api, [], ['fieldType' => 'A', 'subDomain' => 'api', 'target' => 'mozart', 'ttl' => null], ['zone' => 'example.com']);
     $check((($api->sent('POST', '/domain/zone/example.com/record')['json'] ?? [])['target'] ?? null) === '203.0.113.10' && $api->sent('POST', '/domain/zone/example.com/refresh') !== null, 'a new record to mozart, and the zone published');
-    $sig = CipiGui\Infrastructure\OvhClient::signature('AS', 'CK', 'get', 'https://eu.api.ovh.com/1.0/me', '', '1700000000');
+    $sig = Cipi\Connectors\OvhClient::signature('AS', 'CK', 'get', 'https://eu.api.ovh.com/1.0/me', '', '1700000000');
     $check($sig === '$1$'.sha1('AS+CK+GET+https://eu.api.ovh.com/1.0/me++1700000000'), 'the signature: $1$ and SHA-1 of secret+consumer+METHOD+URL+body+time');
 
     echo "--- Vultr, Akamai, Scaleway\n";
@@ -325,7 +314,7 @@ namespace {
     $check(count($rows) === 2 && $render($v, $rows)[0]['main_ip'] === '203.0.113.10 → mozart' && $v->action('start')->appliesTo($rows[1]), 'Vultr instances: every page by cursor, start a stopped one');
     $out = ($v->toolbarAction('create')->run)($api, [], ['label' => 'web', 'region' => 'fra', 'plan' => 'vc2-1c-1gb', 'os_id' => '2284', 'sshkey_id' => [], 'backups' => false], []);
     $body = $api->sent('POST', '/instances')['json'] ?? [];
-    $check($out instanceof CipiGui\Infrastructure\Outcome && $out->data === 'S3cret!' && ($body['os_id'] ?? null) === 2284 && ($body['backups'] ?? '') === 'disabled' && ! isset($body['sshkey_id']), 'a new instance: its root password shown once, no empty key list');
+    $check($out instanceof Cipi\Connectors\Outcome && $out->data === 'S3cret!' && ($body['os_id'] ?? null) === 2284 && ($body['backups'] ?? '') === 'disabled' && ! isset($body['sshkey_id']), 'a new instance: its root password shown once, no empty key list');
     $l = Connectors::make('linode')->section('linodes');
     $api = new FakeApi(['GET /linode/instances' => fn (array $o) => ($o['query']['page'] ?? 1) == 1
         ? ['data' => [['id' => 1, 'label' => 'mozart', 'status' => 'running', 'ipv4' => ['203.0.113.10', '192.168.1.2']]], 'page' => 1, 'pages' => 2]
@@ -344,10 +333,10 @@ namespace {
 
 
     echo "--- S3: presigned links, folders, keys for one bucket\n";
-    $signer = new CipiGui\Infrastructure\Aws\Signer('AKIAIOSFODNN7EXAMPLE', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY');
+    $signer = new Cipi\Connectors\Aws\Signer('AKIAIOSFODNN7EXAMPLE', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY');
     $url = $signer->presign('GET', 'https://examplebucket.s3.amazonaws.com/test.txt', 'us-east-1', 86400, 's3', new DateTimeImmutable('2013-05-24T00:00:00Z'));
     $check(str_ends_with($url, 'X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404'), 'a presigned link signs as AWS\'s own example');
-    final class FakeS3 extends CipiGui\Infrastructure\S3\S3Client
+    final class FakeS3 extends Cipi\Connectors\S3\S3Client
     {
         public array $calls = [];
         public array $answers = [];
@@ -363,7 +352,7 @@ namespace {
     $s3->answers = ['#GET .*list-type=2#' => '<ListBucketResult><Prefix>docs/</Prefix><CommonPrefixes><Prefix>docs/old/</Prefix></CommonPrefixes><Contents><Key>docs/</Key><Size>0</Size></Contents><Contents><Key>docs/a.pdf</Key><Size>2048</Size><LastModified>2026-11-01T10:00:00Z</LastModified></Contents><IsTruncated>false</IsTruncated></ListBucketResult>'];
     $wasabi = Connectors::make('wasabi');
     $objects = $wasabi->section('objects');
-    $account = new CipiGui\Infrastructure\S3\S3Account($s3);
+    $account = new Cipi\Connectors\S3\S3Account($s3);
     $rows = ($objects->list)($account, ['bucket' => 'media', 'region' => 'eu-west-1', 'prefix' => 'docs/']);
     $check(array_column($rows, 'kind') === ['up', 'folder', 'file'] && $rows[1]['name'] === 'old/' && $rows[2]['size'] === '2.0 KB' && str_contains($s3->calls[0][1], 'prefix=docs%2F'), 'a folder: up, its subfolders, its files (not itself), sizes readable');
     $open = $objects->action('open');
@@ -372,8 +361,8 @@ namespace {
     $check(str_contains((string) $link->data, 'media.s3.eu-west-1.wasabisys.com/docs/a.pdf?') && str_contains((string) $link->data, 'X-Amz-Expires=7200'), 'a link that expires in two hours');
     $browse = Connectors::make('digitalocean')->section('spaces')->action('browse');
     $check(($browse->scope)(['Name' => 'uploads', '_region' => 'nyc3']) === ['bucket' => 'uploads', 'region' => 'nyc3', 'prefix' => ''] && (Connectors::make('aws')->section('s3')->action('browse')->scope)(['Name' => 'logs', 'BucketRegion' => 'eu-south-1'])['region'] === 'eu-south-1', 'browsing a bucket goes to its region: a Space in nyc3, an S3 bucket in Milan');
-    $check(CipiGui\Infrastructure\S3\S3Sections::origins("https://app.example.com/\n*") === ['https://app.example.com', '*'] && str_contains((string) $threw(fn () => CipiGui\Infrastructure\S3\S3Sections::origins('app.example.com/path')), 'not a site'), 'CORS sites: origins only, with https://');
-    final class FakeIam extends CipiGui\Infrastructure\S3\Iam
+    $check(Cipi\Connectors\S3\S3Sections::origins("https://app.example.com/\n*") === ['https://app.example.com', '*'] && str_contains((string) $threw(fn () => Cipi\Connectors\S3\S3Sections::origins('app.example.com/path')), 'not a site'), 'CORS sites: origins only, with https://');
+    final class FakeIam extends Cipi\Connectors\S3\Iam
     {
         public array $bodies = [];
         protected function call(string $body): string
@@ -390,8 +379,8 @@ namespace {
     $key = $iam->createAppKey('media');
     $policy = json_decode((string) ($iam->bodies[1]['PolicyDocument'] ?? ''), true);
     $check($iam->bodies[0]['Action'] === 'CreateUser' && $iam->bodies[0]['Path'] === '/cipi/' && str_starts_with($key['user'], 'cipi-media-') && $key['access_key_id'] === 'AKIAAPP' && $key['secret_access_key'] === 's3cr3t', 'a key for an app: an IAM user under /cipi/, then its key');
-    $check(($policy['Statement'][0]['Resource'] ?? '') === 'arn:aws:s3:::media' && ($policy['Statement'][1]['Resource'] ?? '') === 'arn:aws:s3:::media/*' && in_array('s3:PutObject', $policy['Statement'][1]['Action'], true) && ! in_array('s3:PutObject', CipiGui\Infrastructure\S3\Iam::policy('media', true)['Statement'][1]['Action'], true), 'its policy opens that bucket only; read-only cannot write');
-    $check(CipiGui\Infrastructure\S3\Iam::bucketOf('cipi-media-abc123') === 'media' && str_contains((string) $threw(fn () => $iam->deleteUser('admin')), 'Only the keys the panel made'), 'the panel removes only the users it made');
+    $check(($policy['Statement'][0]['Resource'] ?? '') === 'arn:aws:s3:::media' && ($policy['Statement'][1]['Resource'] ?? '') === 'arn:aws:s3:::media/*' && in_array('s3:PutObject', $policy['Statement'][1]['Action'], true) && ! in_array('s3:PutObject', Cipi\Connectors\S3\Iam::policy('media', true)['Statement'][1]['Action'], true), 'its policy opens that bucket only; read-only cannot write');
+    $check(Cipi\Connectors\S3\Iam::bucketOf('cipi-media-abc123') === 'media' && str_contains((string) $threw(fn () => $iam->deleteUser('admin')), 'Only the keys the panel made'), 'the panel removes only the users it made');
 
     echo "--- DNS published on Cloudflare\n";
     $cfApi = new FakeApi([
@@ -402,29 +391,29 @@ namespace {
             default => ['result' => []],
         },
     ]);
-    CipiGui\Infrastructure\DnsPublisher::$clientsUsing = fn () => [$cfApi];
-    $summary = CipiGui\Infrastructure\DnsPublisher::publish('mg.example.com', [
+    Cipi\Connectors\DnsPublisher::$clientsUsing = fn () => [$cfApi];
+    $summary = Cipi\Connectors\DnsPublisher::publish('mg.example.com', [
         ['type' => 'TXT', 'name' => '20261101pm._domainkey.example.com', 'content' => 'k=rsa; p=MIGf'],
         ['type' => 'CNAME', 'name' => 'pm-bounces.example.com', 'content' => 'pm.mtasv.net'],
         ['type' => 'MX', 'name' => 'mg.example.com', 'content' => 'mxa.eu.mailgun.org', 'priority' => 10],
     ]);
     $created = $cfApi->sent('POST', '/zones/z1/dns_records')['json'] ?? [];
     $check(str_contains($summary, '= TXT') && str_contains($summary, '! CNAME pm-bounces.example.com') && str_contains($summary, '+ MX mg.example.com') && $created === ['type' => 'MX', 'name' => 'mg.example.com', 'content' => 'mxa.eu.mailgun.org', 'ttl' => 1, 'priority' => 10], 'found the zone of a subdomain; kept a record already there, reported a CNAME pointing elsewhere, added the MX');
-    $check(CipiGui\Infrastructure\DnsPublisher::cloudflareNameservers('example.com') === ['ada.ns.cloudflare.com', 'bob.ns.cloudflare.com'] && CipiGui\Infrastructure\DnsPublisher::cloudflareNameservers('other.org') === null, 'a registrar can point a domain to its Cloudflare zone\'s nameservers');
-    $check(str_contains((string) $threw(fn () => CipiGui\Infrastructure\DnsPublisher::publish('other.org', [['type' => 'TXT', 'name' => 'other.org', 'content' => 'x']])), "Add these records at its DNS:\nTXT"), 'no zone of the panel: the records to add by hand');
-    $check(CipiGui\Infrastructure\DnsPublisher::fqdn('send', 'example.com') === 'send.example.com' && CipiGui\Infrastructure\DnsPublisher::fqdn('@', 'example.com') === 'example.com' && CipiGui\Infrastructure\DnsPublisher::fqdn('a.example.com.', 'example.com') === 'a.example.com', 'record names made whole');
+    $check(Cipi\Connectors\DnsPublisher::cloudflareNameservers('example.com') === ['ada.ns.cloudflare.com', 'bob.ns.cloudflare.com'] && Cipi\Connectors\DnsPublisher::cloudflareNameservers('other.org') === null, 'a registrar can point a domain to its Cloudflare zone\'s nameservers');
+    $check(str_contains((string) $threw(fn () => Cipi\Connectors\DnsPublisher::publish('other.org', [['type' => 'TXT', 'name' => 'other.org', 'content' => 'x']])), "Add these records at its DNS:\nTXT"), 'no zone of the panel: the records to add by hand');
+    $check(Cipi\Connectors\DnsPublisher::fqdn('send', 'example.com') === 'send.example.com' && Cipi\Connectors\DnsPublisher::fqdn('@', 'example.com') === 'example.com' && Cipi\Connectors\DnsPublisher::fqdn('a.example.com.', 'example.com') === 'a.example.com', 'record names made whole');
 
     echo "--- Email: Postmark, Mailgun, Resend, SES\n";
-    $pm = CipiGui\Infrastructure\Connectors\Postmark::records(['Name' => 'example.com', 'DKIMHost' => 'old._domainkey', 'DKIMTextValue' => 'k=rsa; p=OLD', 'DKIMPendingHost' => '20261101pm._domainkey', 'DKIMPendingTextValue' => 'k=rsa; p=NEW', 'ReturnPathDomain' => 'pm-bounces.example.com', 'ReturnPathDomainCNAMEValue' => 'pm.mtasv.net']);
+    $pm = Cipi\Connectors\Connectors\Postmark::records(['Name' => 'example.com', 'DKIMHost' => 'old._domainkey', 'DKIMTextValue' => 'k=rsa; p=OLD', 'DKIMPendingHost' => '20261101pm._domainkey', 'DKIMPendingTextValue' => 'k=rsa; p=NEW', 'ReturnPathDomain' => 'pm-bounces.example.com', 'ReturnPathDomainCNAMEValue' => 'pm.mtasv.net']);
     $check($pm === [['type' => 'TXT', 'name' => '20261101pm._domainkey.example.com', 'content' => 'k=rsa; p=NEW'], ['type' => 'CNAME', 'name' => 'pm-bounces.example.com', 'content' => 'pm.mtasv.net']], 'Postmark: the pending DKIM while it rotates, and the Return-Path');
-    $mg = CipiGui\Infrastructure\Connectors\Mailgun::records('mg.example.com', ['sending_dns_records' => [['record_type' => 'TXT', 'name' => 'mg.example.com', 'value' => 'v=spf1 include:mailgun.org ~all'], ['record_type' => 'CNAME', 'name' => 'email.mg.example.com', 'value' => 'eu.mailgun.org']], 'receiving_dns_records' => [['record_type' => 'MX', 'value' => 'mxa.eu.mailgun.org', 'priority' => '10']]]);
+    $mg = Cipi\Connectors\Connectors\Mailgun::records('mg.example.com', ['sending_dns_records' => [['record_type' => 'TXT', 'name' => 'mg.example.com', 'value' => 'v=spf1 include:mailgun.org ~all'], ['record_type' => 'CNAME', 'name' => 'email.mg.example.com', 'value' => 'eu.mailgun.org']], 'receiving_dns_records' => [['record_type' => 'MX', 'value' => 'mxa.eu.mailgun.org', 'priority' => '10']]]);
     $check(count($mg) === 3 && $mg[2] === ['type' => 'MX', 'name' => 'mg.example.com', 'content' => 'mxa.eu.mailgun.org', 'priority' => 10], 'Mailgun: SPF, tracking CNAME and the MX that receive');
     $api = new FakeApi(['POST /v4/domains' => ['sending_dns_records' => []]]);
     ($b = Connectors::make('mailgun')->section('domains')->toolbarAction('create')->run)($api, [], ['name' => 'MG.Example.com', 'dkim_key_size' => '2048'], []);
     $check(($api->sent('POST', '/v4/domains')['form_params'] ?? null) === ['name' => 'mg.example.com', 'dkim_key_size' => '2048'], 'Mailgun: a new domain is a form, as its API wants');
-    $rs = CipiGui\Infrastructure\Connectors\Resend::records(['name' => 'example.com', 'records' => [['record' => 'SPF', 'name' => 'send', 'type' => 'MX', 'value' => 'feedback-smtp.eu-west-1.amazonses.com', 'priority' => 10], ['record' => 'DKIM', 'name' => 'resend._domainkey', 'type' => 'TXT', 'value' => 'p=MIGf']]]);
+    $rs = Cipi\Connectors\Connectors\Resend::records(['name' => 'example.com', 'records' => [['record' => 'SPF', 'name' => 'send', 'type' => 'MX', 'value' => 'feedback-smtp.eu-west-1.amazonses.com', 'priority' => 10], ['record' => 'DKIM', 'name' => 'resend._domainkey', 'type' => 'TXT', 'value' => 'p=MIGf']]]);
     $check($rs[0]['name'] === 'send.example.com' && $rs[0]['priority'] === 10 && $rs[1]['name'] === 'resend._domainkey.example.com', 'Resend: its relative names made whole');
-    $ses = (new ReflectionMethod(CipiGui\Infrastructure\Connectors\Aws::class, 'sesRecords'))->invoke(null, 'example.com', ['DkimAttributes' => ['Tokens' => ['t1', 't2', 't3']]]);
+    $ses = (new ReflectionMethod(Cipi\Connectors\Connectors\Aws::class, 'sesRecords'))->invoke(null, 'example.com', ['DkimAttributes' => ['Tokens' => ['t1', 't2', 't3']]]);
     $check(count($ses) === 3 && $ses[0] === ['type' => 'CNAME', 'name' => 't1._domainkey.example.com', 'content' => 't1.dkim.amazonses.com'], 'SES: three DKIM CNAMEs');
     $aws = Connectors::make('aws');
     $check($aws->section('ses')->action('publish-dns')->appliesTo(['IdentityType' => 'DOMAIN']) && ! $aws->section('ses')->action('publish-dns')->appliesTo(['IdentityType' => 'EMAIL_ADDRESS']), 'SES: a domain publishes its DNS, an address does not');
@@ -446,7 +435,7 @@ namespace {
 
     echo "--- Monitoring and security: Boogle, Sentry, Datadog, Aikido, Hackly\n";
     $api = new FakeApi(['GET /projects/p1' => ['id' => 'p1', 'title' => 'Shop', 'key' => 'PK', 'api_token' => 'TOK']]);
-    $api = new class('https://boogle.example.com/api/admin') extends CipiGui\Infrastructure\ApiClient { public function send(string $m, string $p, array $o = []): array { return ['id' => 'p1', 'title' => 'Shop', 'key' => 'PK', 'api_token' => 'TOK']; } };
+    $api = new class('https://boogle.example.com/api/admin') extends Cipi\Connectors\ApiClient { public function send(string $m, string $p, array $o = []): array { return ['id' => 'p1', 'title' => 'Shop', 'key' => 'PK', 'api_token' => 'TOK']; } };
     $out = (Connectors::make('boogle')->section('projects')->action('env')->run)($api, ['id' => 'p1', 'title' => 'Shop'], [], []);
     $check(str_contains((string) $out->data, 'BOOGLE_KEY=TOK') && str_contains((string) $out->data, 'BOOGLE_PROJECT_KEY=PK') && str_contains((string) $out->data, 'BOOGLE_SERVER=https://boogle.example.com/api/log'), 'Boogle: the client\'s .env, the server at /api/log');
     $api = new FakeApi(['GET /projects' => ['data' => [['id' => 'p1', 'title' => 'Shop', 'key' => 'PK', 'api_token' => 'TOK']], 'next_page_url' => null]]);
@@ -463,7 +452,7 @@ namespace {
     $api = new FakeApi(['GET /open-issue-groups' => function ($o) use (&$pagesAsked) { $pagesAsked++; return $o['query']['page'] === 0 ? array_fill(0, 100, ['id' => 1, 'severity' => 'high']) : [['id' => 2, 'severity' => 'low']]; }]);
     $rows = (Connectors::make('aikido')->section('issues')->list)($api, ['status' => 'snoozed']);
     $check(count($rows) === 101 && $pagesAsked === 2 && $rows[0]['_status'] === 'snoozed' && Connectors::make('aikido')->section('issues')->action('unsnooze')->appliesTo($rows[0]) && ! Connectors::make('aikido')->section('issues')->action('snooze')->appliesTo($rows[0]), 'Aikido: every page until a short one; snoozed issues wake up, open ones snooze');
-    $check(CipiGui\Infrastructure\Connectors\Hackly::verification(['domain' => 'example.com', 'verification' => ['host' => '_hackly.example.com', 'value' => 'hk-verify=abc']]) === [['type' => 'TXT', 'name' => '_hackly.example.com', 'content' => 'hk-verify=abc']], 'Hackly: the ownership TXT of a target');
+    $check(Cipi\Connectors\Connectors\Hackly::verification(['domain' => 'example.com', 'verification' => ['host' => '_hackly.example.com', 'value' => 'hk-verify=abc']]) === [['type' => 'TXT', 'name' => '_hackly.example.com', 'content' => 'hk-verify=abc']], 'Hackly: the ownership TXT of a target');
 
     echo "--- Registrars and VPS: Porkbun, Gandi, Namecheap, Contabo, UpCloud\n";
     $api = new FakeApi(['POST /dns/create/example.com' => ['status' => 'SUCCESS', 'id' => 5], 'POST /dns/retrieve/example.com' => ['status' => 'ERROR', 'message' => 'Domain is not opted in to API access.']], ['apikey' => 'pk1_a', 'secretapikey' => 'sk1_b']);
@@ -474,7 +463,7 @@ namespace {
     $api = new FakeApi();
     (Connectors::make('gandi')->section('records')->toolbarAction('create')->run)($api, [], ['type' => 'TXT', 'name' => '_dmarc', 'values' => 'v=DMARC1; p=none; rua=mailto:a@example.com,mailto:b@example.com', 'ttl' => 300], ['domain' => 'example.com']);
     $check(($api->sent('POST', '/livedns/domains/example.com/records')['json']['rrset_values'] ?? null) === ['v=DMARC1; p=none; rua=mailto:a@example.com,mailto:b@example.com'], 'Gandi: a TXT with commas stays one value');
-    final class FakeNamecheap extends CipiGui\Infrastructure\NamecheapClient
+    final class FakeNamecheap extends Cipi\Connectors\NamecheapClient
     {
         public array $queries = [];
         protected function raw(string $query): string
@@ -501,6 +490,33 @@ namespace {
     (Connectors::make('upcloud')->section('firewall')->toolbarAction('create')->run)($api, [], ['ports' => '22, 53/udp', 'from' => '198.51.100.7'], ['server' => 'u1']);
     $rules = array_values(array_filter($api->calls, fn ($c) => $c[1] === '/server/u1/firewall_rule'));
     $check(count($rules) === 2 && ($rules[0][2]['json']['firewall_rule']['destination_port_start'] ?? null) === '22' && ($rules[1][2]['json']['firewall_rule']['protocol'] ?? null) === 'udp' && ($rules[0][2]['json']['firewall_rule']['source_address_start'] ?? null) === '198.51.100.7', 'UpCloud: "22, 53/udp" from one address, a rule each');
+
+    echo "--- the host of Cipi Desktop (bin/cipi-connectors)\n";
+    $cfAnswers = [
+        'GET /zones' => ['result' => [['id' => 'z1', 'name' => 'example.com', 'status' => 'active', 'paused' => false, 'plan' => ['name' => 'Free'], 'name_servers' => ['a.ns.cloudflare.com'], 'account' => ['name' => 'Acme']]], 'result_info' => ['total_pages' => 1]],
+        'GET /zones/z1/dns_records' => ['result' => [['id' => 'r1', 'type' => 'A', 'name' => 'shop.example.com', 'content' => '203.0.113.10', 'proxied' => true, 'ttl' => 1]], 'result_info' => ['total_pages' => 1]],
+        'POST /zones/z1/dns_records' => ['result' => ['id' => 'r2']],
+    ];
+    $hostApi = new FakeApi($cfAnswers);
+    $host = new Cipi\Connectors\Host\Host(fn ($connector, array $credentials) => $credentials['token'] === 'ok' ? $hostApi : throw new Cipi\Connectors\ConnectorException('Invalid token.'));
+    $catalog = $host->handle(['id' => 1, 'method' => 'catalog'])['result'] ?? [];
+    $check(count($catalog) === 28 && $catalog[0]['key'] === 'cloudflare' && $catalog[0]['fields'] !== [] && json_encode($catalog) !== false, 'catalog: the 28 connectors as JSON, with the fields of an account');
+    $sections = $host->handle(['id' => 2, 'method' => 'sections', 'params' => ['connector' => 'cloudflare']])['result'] ?? [];
+    $byKey = array_column($sections, null, 'key');
+    $check(isset($byKey['zones'], $byKey['records']) && $byKey['records']['parent'] === 'zones' && ($byKey['records']['toolbar'][0]['key'] ?? null) === 'create' && json_encode($sections) !== false, 'sections: tabs, child tabs and their forms as data');
+    $listed = $host->handle(['id' => 3, 'method' => 'list', 'params' => ['connector' => 'cloudflare', 'credentials' => ['token' => 'ok'], 'section' => 'records', 'context' => ['zone' => 'z1', 'zone_name' => 'example.com']]]);
+    $row = $listed['result']['rows'][0] ?? [];
+    $check(($row['cells']['content']['text'] ?? '') === '203.0.113.10 → mozart' && ($row['id'] ?? '') === 'r1' && is_array($row['row'] ?? null), 'list: rows drawn like the panel draws them, servers of the app included');
+    $missing = $host->handle(['id' => 4, 'method' => 'run', 'params' => ['connector' => 'cloudflare', 'credentials' => ['token' => 'ok'], 'section' => 'records', 'action' => 'create', 'toolbar' => true, 'input' => ['type' => 'A'], 'context' => ['zone' => 'z1']]]);
+    $check(($missing['error']['kind'] ?? '') === 'request' && str_contains($missing['error']['message'] ?? '', 'Required'), 'run: a required field left empty is refused before the provider is called');
+    $created = $host->handle(['id' => 5, 'method' => 'run', 'params' => ['connector' => 'cloudflare', 'credentials' => ['token' => 'ok'], 'section' => 'records', 'action' => 'create', 'toolbar' => true, 'input' => ['type' => 'A', 'name' => 'api', 'content' => 'mozart', 'proxied' => true], 'context' => ['zone' => 'z1']]]);
+    $body = $hostApi->sent('POST', '/zones/z1/dns_records')['json'] ?? [];
+    $check(isset($created['result']) && ($body['content'] ?? null) === '203.0.113.10', 'run: a new record, the server named by the app turned into its address');
+    $bad = $host->handle(['id' => 6, 'method' => 'verify', 'params' => ['connector' => 'cloudflare', 'credentials' => ['token' => 'no']]]);
+    $check(($bad['error'] ?? null) === ['message' => 'Invalid token.', 'kind' => 'connector'] && ($bad['id'] ?? null) === 6, 'a provider\'s refusal comes back as the connector\'s message');
+    $check(($host->handle(['id' => 7, 'method' => 'nope'])['error']['kind'] ?? '') === 'request' && ($host->handle(['id' => 8, 'method' => 'sections', 'params' => ['connector' => 'nope']])['error']['kind'] ?? '') === 'request', 'unknown methods and connectors are refused');
+    $ctx = $host->handle(['id' => 9, 'method' => 'context', 'params' => ['servers' => ['mozart' => '203.0.113.10'], 'accounts' => ['cloudflare' => [['token' => 'x']], 'hetzner' => []]]]);
+    $check(($ctx['result'] ?? null) === ['servers' => 1, 'accounts' => 1] && Cipi\Connectors\Context::connected() === ['cloudflare'] && Cipi\Connectors\ServerTargets::servers() === ['mozart' => '203.0.113.10'], 'context: the app\'s servers and the connectors it has accounts of');
 
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);

@@ -2,7 +2,7 @@
 
 namespace CipiGui\Support;
 
-use CipiGui\Infrastructure\Connectors;
+use Cipi\Connectors\Connectors;
 use CipiGui\Models\CipiConnectorAccount;
 use CipiGui\Models\CipiServer;
 

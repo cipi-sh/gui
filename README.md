@@ -203,9 +203,12 @@ cipi/gui
 │   ├── Services/                # CipiApiClient, JobOutputParser, TwoFactorService, OidcClient (single sign-on)
 │   ├── Support/                 # Theme, Icons, BuildCommand (the CLI's build-command rule), AppEnv (environment labels), AppGroups (previews under their app)
 │   └── Models/CipiServer.php
+├── packages/connectors/         # cipi/connectors — the 28 infrastructure connectors, shared with Cipi Desktop
 ├── dev/                         # host bootstrap + demo API
 └── tests/
 ```
+
+The infrastructure connectors live in [`packages/connectors`](packages/connectors) (namespace `Cipi\Connectors`, autoloaded by this package): the same definitions draw the Infrastructure pages here and on the Mac, where Cipi Desktop runs them through `bin/cipi-connectors`. The panel hands them its servers and accounts through `Cipi\Connectors\Context` (see `CipiGuiServiceProvider::useConnectorsContext()`).
 
 How `cipi gui` provisions the panel on a server is described in [`docs/CIPI_CLI.md`](docs/CIPI_CLI.md). Release notes: [`CHANGELOG.md`](CHANGELOG.md).
 

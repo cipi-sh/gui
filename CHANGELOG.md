@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **The infrastructure connectors are a package of their own, `cipi/connectors`**, in `packages/connectors`, so Cipi Desktop draws its Infrastructure pages from the same definitions. Namespace `CipiGui\Infrastructure` → `Cipi\Connectors`; the panel still autoloads them, nothing to install. They no longer read the panel's models: the panel hands them its servers, the connectors it has accounts of and their clients through `Cipi\Connectors\Context`. Nothing changes on the pages.
+
+### Added
+
+- **`packages/connectors/bin/cipi-connectors`**: the connectors for a program that is not Laravel — one JSON request a line on standard input (`catalog`, `context`, `verify`, `sections`, `list`, `options`, `run`, `poll`), credentials sent with each request and kept nowhere. `tests/standalone-infrastructure.php` checks it.
+
 ## [4.19.0] — 2026-12-06
 
 **An app keeps what it writes, whatever its type.** Uploads in `public/uploads`, the folder of an SQLite file, a Symfony app's `var/data`: name them under **Shared directories** and every release links them from `shared/`, so a deploy no longer starts them empty.

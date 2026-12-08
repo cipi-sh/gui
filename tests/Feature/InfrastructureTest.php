@@ -2,9 +2,9 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Infrastructure\Connectors;
-use CipiGui\Infrastructure\DnsPublisher;
-use CipiGui\Infrastructure\ServerTargets;
+use Cipi\Connectors\Connectors;
+use Cipi\Connectors\DnsPublisher;
+use Cipi\Connectors\ServerTargets;
 use CipiGui\Livewire\ConnectorAccounts;
 use CipiGui\Livewire\Infrastructure;
 use CipiGui\Livewire\Nav;

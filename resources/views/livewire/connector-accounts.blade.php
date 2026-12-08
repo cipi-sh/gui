@@ -1,12 +1,12 @@
 <div class="card" id="connectors" data-connectors>
     <div class="card-header">
         <div>
-            <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="puzzle" /> {{ count($groups) === 1 ? (\CipiGui\Infrastructure\Connectors::CATEGORIES[array_key_first($groups)] ?? 'Integrations') : 'All integrations' }}</h2>
+            <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="puzzle" /> {{ count($groups) === 1 ? (\Cipi\Connectors\Connectors::CATEGORIES[array_key_first($groups)] ?? 'Integrations') : 'All integrations' }}</h2>
             <p class="card-subtitle">Clouds and VPS, domains and DNS — records pointed at a server of the panel by its name — object storage, email, monitoring and security scanners. Each account is checked with the provider before it is saved, and kept encrypted. An integration with an account gets an entry of its own in the sidebar, under Infrastructure.</p>
         </div>
     </div>
     @foreach($groups as $category => $entries)
-        @if(count($groups) > 1)<h3 class="connector-group" data-connector-group="{{ $category }}">{{ \CipiGui\Infrastructure\Connectors::CATEGORIES[$category] ?? $category }}</h3>@endif
+        @if(count($groups) > 1)<h3 class="connector-group" data-connector-group="{{ $category }}">{{ \Cipi\Connectors\Connectors::CATEGORIES[$category] ?? $category }}</h3>@endif
         <div class="connector-grid">
             @foreach($entries as $entry)
                 @php $connector = $entry['connector']; $key = $connector->key(); $n = (int) ($counts[$key] ?? 0); @endphp

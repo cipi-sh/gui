@@ -2,13 +2,13 @@
 
 namespace CipiGui\Livewire;
 
-use CipiGui\Infrastructure\Action;
-use CipiGui\Infrastructure\Connector;
-use CipiGui\Infrastructure\ConnectorException;
-use CipiGui\Infrastructure\Connectors;
-use CipiGui\Infrastructure\Field;
-use CipiGui\Infrastructure\Outcome;
-use CipiGui\Infrastructure\Section;
+use Cipi\Connectors\Action;
+use Cipi\Connectors\Connector;
+use Cipi\Connectors\ConnectorException;
+use Cipi\Connectors\Connectors;
+use Cipi\Connectors\Field;
+use Cipi\Connectors\Outcome;
+use Cipi\Connectors\Section;
 use CipiGui\Models\CipiConnectorAccount;
 use CipiGui\Services\Access;
 use Illuminate\Database\Eloquent\Collection;
