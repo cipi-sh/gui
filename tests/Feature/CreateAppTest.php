@@ -199,7 +199,7 @@ class CreateAppTest extends TestCase
         $this->assertNull($this->createPayload(), 'a WordPress app without a repository never reaches the server: SFTP-only is a custom app');
 
         $form->set('repository', 'git@github.com:acme/blog.git')
-            ->set('bedrock', true)
+            ->set('wordpressLayout', 'bedrock')
             ->set('assetBuild', ' npm ci && npm run build ')
             ->call('createApp')
             ->assertHasNoErrors()
@@ -215,6 +215,28 @@ class CreateAppTest extends TestCase
         foreach (['custom', 'db', 'no_db', 'engine', 'node', 'queue', 'scheduler'] as $absent) {
             $this->assertArrayNotHasKey($absent, $payload);
         }
+    }
+
+    #[Test]
+    public function a_radicle_project_is_served_from_public_and_an_unknown_layout_is_refused(): void
+    {
+        $this->createForm()->call('setAppKind', 'wordpress')
+            ->assertSeeHtml('data-create-wp-layout')
+            ->assertSee('Radicle (roots.io)')
+            ->set('repository', 'git@github.com:acme/radicle.git')
+            ->set('wordpressLayout', 'radicle')
+            ->assertSeeHtml('WordPress in <code>public/wp</code>')
+            ->call('createApp')
+            ->assertHasNoErrors();
+        $payload = $this->createPayload();
+        $this->assertSame('wordpress', $payload['framework']);
+        $this->assertSame('public', $payload['docroot']);
+
+        $this->createForm()->call('setAppKind', 'wordpress')
+            ->set('repository', 'git@github.com:acme/blog.git')
+            ->set('wordpressLayout', 'sage')
+            ->call('createApp')
+            ->assertHasErrors(['wordpressLayout']);
     }
 
     #[Test]
@@ -459,9 +481,9 @@ class CreateAppTest extends TestCase
     #[Test]
     public function leaving_a_framework_type_forgets_what_only_it_takes(): void
     {
-        $form = $this->createForm()->call('setAppKind', 'wordpress')->set('bedrock', true)->set('noDb', true);
+        $form = $this->createForm()->call('setAppKind', 'wordpress')->set('wordpressLayout', 'radicle')->set('noDb', true);
 
-        $form->call('setAppKind', 'custom')->assertSet('bedrock', false)->assertSet('noDb', false);
+        $form->call('setAppKind', 'custom')->assertSet('wordpressLayout', 'classic')->assertSet('noDb', false);
     }
 
     #[Test]

@@ -117,8 +117,15 @@ class Apps extends Component
     /** The kinds that are a binary built at every deploy: Laravel Rust and Laravel Go take the same things. */
     public const COMPILED_KINDS = ['rust', 'go'];
 
-    /** WordPress: a Bedrock project (served from web/, WordPress in web/wp). */
-    public bool $bedrock = false;
+    /**
+     * WordPress: how the repository is laid out, and the docroot each layout is sent with.
+     * Classic: WordPress at the root. Bedrock: served from web/, WordPress in web/wp. Radicle:
+     * served from public/, WordPress in public/wp. Both read the release's .env.
+     */
+    public const WORDPRESS_LAYOUTS = ['classic' => '', 'bedrock' => 'web', 'radicle' => 'public'];
+
+    /** classic | bedrock | radicle — a key of WORDPRESS_LAYOUTS. */
+    public string $wordpressLayout = 'classic';
 
     /** WordPress and Laravel Rust apps get a database named like the app: this says none. */
     public bool $noDb = false;
@@ -414,7 +421,7 @@ class Apps extends Component
             'user', 'domain', 'repository', 'branch', 'env', 'docroot', 'engine', 'dbName',
             'nodeMode', 'nodeFramework', 'nodeVersion', 'nodeBuild', 'nodeStart',
             'nodeOutput', 'nodeHealthPath', 'octane', 'assetBuild',
-            'bedrock', 'noDb', 'rustQueue', 'rustScheduler', 'rustSsr', 'goMain', 'symfonyWorker', 'symfonyScheduler', 'publicRepo',
+            'wordpressLayout', 'noDb', 'rustQueue', 'rustScheduler', 'rustSsr', 'goMain', 'symfonyWorker', 'symfonyScheduler', 'publicRepo',
             'createSharedDirs', 'createSwitch',
         ]);
         $this->appKind = 'laravel';
@@ -489,7 +496,7 @@ class Apps extends Component
             $this->engine = $this->preferredEngine();
         }
         if ($this->appKind !== 'wordpress') {
-            $this->bedrock = false;
+            $this->wordpressLayout = 'classic';
         }
         if (! in_array($this->appKind, ['wordpress', 'symfony', 'rust', 'go'], true)) {
             $this->noDb = false;
@@ -754,7 +761,9 @@ class Apps extends Component
         } else {
             $rules['php'] = ['required', 'regex:/^\d+\.\d+$/'];
             $rules['assetBuild'] = ['nullable', 'string', BuildCommand::rule()];
-            if (! $isWordPress) {
+            if ($isWordPress) {
+                $rules['wordpressLayout'] = ['required', 'in:'.implode(',', array_keys(self::WORDPRESS_LAYOUTS))];
+            } else {
                 $rules['docroot'] = ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._\/-]*$/'];
             }
         }
@@ -819,8 +828,10 @@ class Apps extends Component
                     $payload['scheduler'] = true;
                 }
             }
-            if ($isWordPress && $this->bedrock) {
-                $payload['docroot'] = 'web';
+            if ($isWordPress) {
+                if (($layoutDocroot = self::WORDPRESS_LAYOUTS[$this->wordpressLayout]) !== '') {
+                    $payload['docroot'] = $layoutDocroot;
+                }
             } elseif (! $isWordPress && trim($this->docroot) !== '') {
                 $payload['docroot'] = trim($this->docroot);
             }
