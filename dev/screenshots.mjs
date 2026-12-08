@@ -298,6 +298,20 @@ try {
     await setOn('server-manage', 'upDelay', '0'); await callOn('server-manage', 'saveUpdatePolicy');
   }
 
+  // ── Create app, WordPress: the layout of the project (cipi.sh, WordPress apps). Nothing is created ──
+  if (want('create-app-wordpress')) {
+    await goto('/apps'); await ready();
+    await call('openCreate'); await call('setAppKind', 'wordpress');
+    await set('user', 'journal'); await set('domain', 'journal.example.com'); await set('repository', 'git@github.com:acme/journal.git'); await set('wordpressLayout', 'radicle');
+    await sleep(300);
+    const bottom = await evaluate(`document.querySelector('.modal-content').getBoundingClientRect().bottom`);
+    const h = Math.max(900, Math.ceil(bottom + 36));
+    if (h !== 900) await viewport({ height: h });
+    await shoot('create-app-wordpress', { full: false, height: h });
+    if (h !== 900) await viewport({ height: 900 });
+    await call('closeCreate');
+  }
+
   // ── jobs last ──
   if (want('create-app', 'job-credentials')) {
     await goto('/apps'); await ready();
