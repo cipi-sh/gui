@@ -4,6 +4,7 @@ namespace CipiGui\Livewire;
 
 use CipiGui\Livewire\Concerns\InteractsWithCipiServer;
 use CipiGui\Livewire\Concerns\ManagesAppStatus;
+use CipiGui\Livewire\Concerns\ManagesSbom;
 use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
 use CipiGui\Livewire\Concerns\ManagesClone;
 use CipiGui\Livewire\Concerns\ManagesPreviews;
@@ -41,6 +42,7 @@ class AppDetail extends Component
     use ManagesPreviews;
     use ManagesClone;
     use ManagesAppStatus;
+    use ManagesSbom;
     use ManagesCustomCertificate;
     use ManagesWebhook;
 
@@ -53,7 +55,7 @@ class AppDetail extends Component
     public const TAB_GROUPS = [
         'General' => ['overview', 'health', 'metrics', 'logs'],
         'Web' => ['domains', 'routing', 'cache', 'octane', 'access'],
-        'Deploy' => ['deploy', 'previews', 'yml', 'env', 'authjson'],
+        'Deploy' => ['deploy', 'previews', 'yml', 'sbom', 'env', 'authjson'],
         'Tools' => ['artisan', 'run'],
     ];
 
@@ -638,6 +640,10 @@ class AppDetail extends Component
             $tabs['previews'] = 'Previews';
         }
         $tabs['yml'] = 'cipi.yml';
+        if ($can('view')) {
+            // What the release is made of: Composer, Cargo, Go, npm, WordPress — CycloneDX and SPDX.
+            $tabs['sbom'] = 'SBOM';
+        }
         // Every app deployed in releases has a .env of its own: WordPress, Symfony, Node and
         // Laravel Rust apps as well as Laravel ones. A custom app has none.
         if ($this->appHasEnvFile($app) && $can('env')) {
@@ -749,6 +755,7 @@ class AppDetail extends Component
             'deploy' => $this->loadDeployTab(),
             'previews' => $this->loadPreviews(),
             'health' => $this->loadAppStatus(),
+            'sbom' => $this->loadSbom(),
             'yml' => $this->loadYml(),
             'env' => $this->loadEnv(),
             'authjson' => $this->loadAuthJson(),
@@ -2388,6 +2395,8 @@ class AppDetail extends Component
         match ($this->activeTab) {
             'deploy' => $this->loadDeployTab(),
             'yml' => $this->loadYml(),
+            // A new release: what it is made of, read again.
+            'sbom' => $this->loadSbom(),
             default => null,
         };
         $this->dispatch('app-job-finished');

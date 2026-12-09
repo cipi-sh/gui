@@ -4,6 +4,7 @@ namespace CipiGui\Livewire;
 
 use CipiGui\Livewire\Concerns\InteractsWithCipiServer;
 use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
+use CipiGui\Livewire\Concerns\ManagesAuditTrail;
 use CipiGui\Livewire\Concerns\ManagesBackups;
 use CipiGui\Livewire\Concerns\ManagesMesh;
 use CipiGui\Livewire\Concerns\ManagesServerDomain;
@@ -25,6 +26,7 @@ class ServerManage extends Component
 {
     use InteractsWithCipiServer;
     use ManagesAsyncJobs;
+    use ManagesAuditTrail;
     use ManagesBackups;
     use ManagesMesh;
     use ManagesServerDomain;
@@ -52,13 +54,14 @@ class ServerManage extends Component
         'sync' => 'Transfer',
         'updates' => 'Updates',
         'ip' => 'API access',
+        'audit' => 'Audit trail',
     ];
 
     /** The section column groups TABS under these headings, in this order. */
     public const TAB_GROUPS = [
         'General' => ['overview', 'domain', 'metrics', 'health', 'monitor'],
         'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages'],
-        'Security' => ['ssh', 'firewall', 'zt', 'ip'],
+        'Security' => ['ssh', 'firewall', 'zt', 'ip', 'audit'],
         'Operations' => ['backups', 'sync', 'updates', 'smtp', 'disk'],
     ];
 
@@ -377,6 +380,7 @@ class ServerManage extends Component
             'sync' => fn () => $this->loadSync(),
             'updates' => fn () => $this->loadUpdatePolicy(),
             'ip' => fn () => $this->ipWhitelist = $this->client()->getIpWhitelist(),
+            'audit' => fn () => $this->loadAuditTrail(),
             default => null,
         };
 

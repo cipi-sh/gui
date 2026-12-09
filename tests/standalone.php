@@ -1373,7 +1373,7 @@ namespace {
         && str_contains($traitC, "\$app['webhook_auto'] = ! array_key_exists('webhook_auto', \$app) || \$this->appFlagIsTrue(\$app['webhook_auto']);"), 'edit: the same; the Deploy card says whether pushes deploy — a server that does not say means they do');
     // Previews.
     $pv = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesPreviews.php');
-    $check(str_contains($ad, "'Deploy' => ['deploy', 'previews', 'yml', 'env', 'authjson'],") && str_contains($ad, "return \$this->appType(\$app) !== 'custom'\n            && (string) (\$app['repository'] ?? '') !== ''\n            && \$this->appPreviewOf(\$app) === null;"),
+    $check(str_contains($ad, "'Deploy' => ['deploy', 'previews', 'yml', 'sbom', 'env', 'authjson'],") && str_contains($ad, "return \$this->appType(\$app) !== 'custom'\n            && (string) (\$app['repository'] ?? '') !== ''\n            && \$this->appPreviewOf(\$app) === null;"),
         'Previews: a section of every app deployed from a repository — not of a custom app, not of a preview');
     $check(substr_count($pv, 'if (! $this->canManagePreviews()) {') === 3 && str_contains($pv, "return Access::canManageServer(\$this->panelUser(), (int) (\$this->serverId ?? 0));")
         && str_contains($pv, "if (! in_array(\$name, array_column(\$this->previews, 'name'), true)) {\n            return;") && (bool) preg_match('/#\[Locked\]\s+public array \$previews = \[\];/', $pv),
@@ -1576,6 +1576,31 @@ namespace {
     $check(str_contains($card21, 'data-confirm="Disable these functions') && str_contains($card21, 'proc_open is what Symfony Process'), 'both buttons ask first, and say what proc_open runs');
     $check(! preg_match('/Cipi \d+\.\d+|cipi\/api \d|API \d\.\d+/', $card21), 'no version of Cipi in what the card says');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm21) ? $vm21[1] : '0'), '4.21.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.21.0]'), 'version 4.21.0+ (changelog 4.21.0)');
+    echo "--- 4.22.0: the SBOM of an app, the audit trail of the API, who is signed in\n";
+    $ad22 = $read('src/Livewire/AppDetail.php');
+    $cl22 = $read('src/Services/CipiApiClient.php');
+    $sb22 = $read('src/Livewire/Concerns/ManagesSbom.php');
+    $at22 = $read('src/Livewire/Concerns/ManagesAuditTrail.php');
+    $sm22 = $read('src/Livewire/ServerManage.php');
+    $sbv22 = (string) file_get_contents($root.'/resources/views/partials/app-sbom.blade.php');
+    $smv22 = $read('resources/views/livewire/server-manage.blade.php');
+    $check(str_contains($cl22, "\$actor = self::actor();") && str_contains($cl22, "\$request->withHeaders(['X-Cipi-Actor' => \$actor])") && str_contains($cl22, "preg_replace('/[\\x00-\\x1F\\x7F]/', '', \$email)") && str_contains($cl22, 'mb_substr($email, 0, 190)'),
+        'every call says who is signed in (X-Cipi-Actor): one line, at most 190 characters, nothing outside a request');
+    $check(str_contains($cl22, '$this->get("/apps/{$name}/sbom", array_filter([\'format\' => $format') && str_contains($cl22, "return \$this->get('/audit-log', array_filter(\$filters") && str_contains($cl22, "\$this->get('/audit-log/verify', [], 120)['data']")
+        && ! preg_match('/(post|put|delete)\(\'\/audit-log/', $cl22), 'the client reads the SBOM and the trail; nothing writes or deletes a record');
+    $check(str_contains($ad22, "\$tabs['sbom'] = 'SBOM';") && str_contains($ad22, "'sbom' => \$this->loadSbom(),") && substr_count($ad22, "'sbom' => \$this->loadSbom(),") === 2 && str_contains($ad22, 'use ManagesSbom;'),
+        'App → SBOM: a section of its own (who may view the app), read when opened and again after a deploy');
+    $check(str_contains($sb22, "in_array(\$format, ['cyclonedx', 'spdx'], true) || ! \$this->allowed('view')") && str_contains($sb22, 'response()->streamDownload(') && str_contains($sb22, "'.cdx.json'") && str_contains($sb22, "'.spdx.json'"),
+        'the document handed over as a file: CycloneDX or SPDX, to who may view the app');
+    $check(str_contains($sbv22, 'wire:model.live="sbomDev"') && str_contains($sbv22, "wire:click=\"downloadSbom('cyclonedx')\"") && str_contains($sbv22, "wire:click=\"downloadSbom('spdx')\"") && str_contains($sbv22, 'sudo cipi app sbom') && ! preg_match('/Cipi \d+\.\d+|cipi\/api \d|API \d\.\d+/', $sbv22),
+        'the section: development dependencies, the two downloads, the command for the server — and no version of Cipi');
+    $check(str_contains($sm22, "'audit' => 'Audit trail',") && str_contains($sm22, "'Security' => ['ssh', 'firewall', 'zt', 'ip', 'audit'],") && str_contains($sm22, "'audit' => fn () => \$this->loadAuditTrail(),") && str_contains($sm22, 'use ManagesAuditTrail;'),
+        'Server → Audit trail, under Security');
+    $check(str_contains($at22, "'per_page' => 50,") && str_contains($at22, "'auditApp' => ['nullable', 'regex:/^([a-z][a-z0-9]{2,31})?\$/']") && str_contains($at22, 'public function verifyAuditTrail(): void') && ! str_contains($at22, 'delete'),
+        'the trail: filtered, paged, its chain verified — read-only');
+    $check(str_contains($smv22, 'wire:click="verifyAuditTrail"') && str_contains($smv22, 'data-audit-chain=') && str_contains($smv22, '/var/log/cipi/audit.log') && str_contains($smv22, "(ability <code>audit-view</code>"),
+        'the view: the chain, root\'s copy on the server, and the ability a token needs');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm22) ? $vm22[1] : '0'), '4.22.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.22.0]'), 'version 4.22.0+ (changelog 4.22.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

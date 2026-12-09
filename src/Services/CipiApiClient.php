@@ -276,6 +276,38 @@ class CipiApiClient
         return $this->post("/apps/{$name}/basicauth/disable")['data'] ?? [];
     }
 
+    /**
+     * The SBOM of an app (API 1.57+ / Cipi ≥ 5.29.0): `summary` is the panel's
+     * {app, release, commit, counts, components…}; `cyclonedx` and `spdx` the
+     * document itself, to hand over as a file.
+     *
+     * @return array<string, mixed>
+     */
+    public function appSbom(string $name, string $format = 'summary', bool $dev = false): array
+    {
+        $doc = $this->get("/apps/{$name}/sbom", array_filter(['format' => $format, 'dev' => $dev ? 1 : null], fn ($v) => $v !== null), 120);
+
+        return $format === 'summary' ? (array) ($doc['data'] ?? []) : $doc;
+    }
+
+    /**
+     * The audit trail of the API (1.57+, ability audit-view), newest first:
+     * {data: [records], meta: {page, per_page, total, days}}.
+     *
+     * @param  array<string, scalar|null>  $filters  days, app, token, event, method, status, actor, ip, page, per_page
+     * @return array<string, mixed>
+     */
+    public function auditLog(array $filters = []): array
+    {
+        return $this->get('/audit-log', array_filter($filters, fn ($v) => $v !== null && $v !== ''));
+    }
+
+    /** The hash chain of the trail: {records, first_seq, last_seq, chain: ok|broken|empty, broken_at, reason}. */
+    public function auditLogVerify(): array
+    {
+        return $this->get('/audit-log/verify', [], 120)['data'] ?? [];
+    }
+
     /** PHP functions disabled in the app's PHP-FPM pool (API 1.56+ / Cipi 5.28.1+): {app, php, functions, suggested}. */
     public function disableFunctions(string $name): array
     {
@@ -2175,12 +2207,35 @@ class CipiApiClient
             $request = $request->withHeaders($access);
         }
 
+        // Who is signed in to the panel: the API's audit trail (1.57+) keeps it
+        // next to the token, as the person the panel acted for.
+        $actor = self::actor();
+        if ($actor !== null) {
+            $request = $request->withHeaders(['X-Cipi-Actor' => $actor]);
+        }
+
         return $request
             ->withToken((string) $server->token)
             ->acceptJson()
             ->withUserAgent('cipi-gui/'.\CipiGui\Support\Theme::VERSION)
             ->timeout((int) config('cipi-gui.http_timeout', 30))
             ->connectTimeout((int) config('cipi-gui.http_connect_timeout', 10));
+    }
+
+    /** The signed-in user's e-mail, one printable line of at most 190 characters; null outside a request. */
+    public static function actor(): ?string
+    {
+        try {
+            $email = \Illuminate\Support\Facades\Auth::user()?->email;
+        } catch (\Throwable) {
+            return null;
+        }
+        if (! is_string($email)) {
+            return null;
+        }
+        $email = trim((string) preg_replace('/[\x00-\x1F\x7F]/', '', $email));
+
+        return $email === '' ? null : mb_substr($email, 0, 190);
     }
 
     protected function handle(Response $response): array
