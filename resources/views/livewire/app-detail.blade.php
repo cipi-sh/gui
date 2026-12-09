@@ -2445,6 +2445,10 @@
         @elseif($activeTab === 'health')
             @include('cipi-gui::partials.app-status')
 
+        {{-- ═══ SBOM ═══ --}}
+        @elseif($activeTab === 'sbom')
+            @include('cipi-gui::partials.app-sbom')
+
         {{-- ═══ Metrics ═══ --}}
         @elseif($activeTab === 'metrics')
             @livewire('cipi-gui.metrics', ['serverId' => $serverId, 'app' => $appName], key('metrics-'.$appName))

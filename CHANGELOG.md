@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.22.0] — 2026-12-09
+
+**What an app is made of, and who did what.** A section of an app lists every component of its live release — Composer, Cargo, Go, npm, WordPress core, plugins and themes — and hands it over as CycloneDX or SPDX. The server has an **Audit trail**: what was changed, read or refused through the panel, the API and MCP, by which token, from which address, and for whom — the panel now tells the server who is signed in.
+
+### Added
+
+- **App → SBOM** (Deploy, for who may view the app): the components of the live release, read on the server from the files its package managers left in it — nothing is fetched — by ecosystem, with versions and licenses; filtered as you type; development dependencies at a click. **CycloneDX** and **SPDX** downloads, `<app>-<release>.cdx.json` / `.spdx.json`, for Dependency-Track, OSV-Scanner, Grype, a customer or an auditor. What the server warns about (a `composer.json` without its lock file, a `yarn.lock` it does not read) is said. Read again after a deploy.
+- **Server → Audit trail** (Security): every request that changed something, read a secret (an app's `.env`, its `auth.json`, the backup key) or was refused, and every MCP tool call — newest first, with the token, the address, the person the client acted for, the app and the result; filtered by days, app and kind (changes, secrets read, MCP, refused), paged. **Verify the chain** walks its hash chain: each record carries the hash of the one before it, so a record changed or taken out shows. The view says where root keeps its own copy on the server, and the ability a token needs (`audit-view`).
+- **Every call to a server says who is signed in**: the panel sends the e-mail of the user as `X-Cipi-Actor`; the server's audit trail keeps it next to the panel's token. One line, at most 190 characters; nothing is sent outside a request (a job, a command).
+
+### Notes
+
+- Both need the server's Cipi and API up to date; a token made before the audit trail existed has no `audit-view`: create a new one from Connections. A server that cannot answer yet says why in the section.
+- `tests/standalone.php`: the Deploy group of an app's sections now lists `sbom` after `yml`.
+
 ## [4.21.0] — 2026-12-09
 
 ### Added
