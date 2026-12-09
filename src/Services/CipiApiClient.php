@@ -276,6 +276,23 @@ class CipiApiClient
         return $this->post("/apps/{$name}/basicauth/disable")['data'] ?? [];
     }
 
+    /** PHP functions disabled in the app's PHP-FPM pool (API 1.56+ / Cipi 5.28.1+): {app, php, functions, suggested}. */
+    public function disableFunctions(string $name): array
+    {
+        return $this->get("/apps/{$name}/disable-functions")['data'] ?? [];
+    }
+
+    /**
+     * Add functions to the app's list — an async job (it restarts the app's
+     * PHP-FPM). Nothing in the API takes one off: that is the server's shell.
+     *
+     * @param  list<string>  $functions
+     */
+    public function addDisableFunctions(string $name, array $functions): array
+    {
+        return $this->post("/apps/{$name}/disable-functions", ['functions' => array_values($functions)]);
+    }
+
     /** cipi/agent routes left out of basic auth (API 1.41+): {mode, public, prefix}. */
     public function basicAuthAgent(string $name): array
     {

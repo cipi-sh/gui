@@ -2400,6 +2400,47 @@
                 @endif
             </div>
 
+            {{-- PHP functions disabled for this app --}}
+            <div class="card max-w-xl mt-6" data-disable-functions>
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="shield" /> PHP functions disabled</h2>
+                        <p class="card-subtitle">Turned off in this app's PHP-FPM pool, for web requests. Queue workers, artisan and cron run on PHP's CLI and keep them.</p>
+                    </div>
+                    @if($disableFunctions !== null)
+                        @php $dfCount = count($disableFunctions['functions'] ?? []); @endphp
+                        <span class="badge {{ $dfCount > 0 ? 'badge-green' : 'badge-gray' }}">{{ $dfCount > 0 ? $dfCount.' disabled' : 'None' }}</span>
+                    @endif
+                </div>
+                @if($disableFunctionsError !== null)
+                    <p class="text-sm text-muted">{{ $disableFunctionsError }}</p>
+                @elseif($disableFunctions === null)
+                    <div class="skeleton h-20 w-full"></div>
+                @else
+                    @if(! empty($disableFunctions['functions']))
+                        <p class="text-sm text-muted mb-4">Disabled: <span class="font-mono text-strong">{{ implode(', ', $disableFunctions['functions']) }}</span></p>
+                    @else
+                        <p class="text-sm text-muted mb-4">Nothing is disabled: the app can call any function PHP has.</p>
+                    @endif
+                    @if($can['edit'] ?? false)
+                        <form wire:submit="addDisableFunctions" class="space-y-4">
+                            <div>
+                                <label for="df-input">Functions to disable</label>
+                                <input id="df-input" type="text" wire:model="disableFunctionsInput" placeholder="exec, shell_exec, system" autocomplete="off" class="font-mono">
+                                @error('disableFunctionsInput') <p class="field-error">{{ $message }}</p> @enderror
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="submit" data-confirm="Disable these functions for this app? PHP-FPM restarts: every app on its PHP version is interrupted for a moment." class="btn btn-primary">Disable</button>
+                                @if(! empty($disableFunctions['suggested']) && array_diff($disableFunctions['suggested'], $disableFunctions['functions'] ?? []) !== [])
+                                    <button type="button" wire:click="addDisableFunctions(true)" data-confirm="Disable {{ implode(', ', $disableFunctions['suggested']) }}? proc_open is what Symfony Process and Laravel's Process facade run on (Browsershot, image optimizers, sendmail): an app that uses them stops working." class="btn btn-secondary">Disable what Cipi's webhook pools do</button>
+                                @endif
+                            </div>
+                        </form>
+                    @endif
+                    <p class="text-xs text-muted mt-4">The panel adds to this list and never takes a function off it. To enable one again, on the server: <code>sudo cipi ini disable remove &lt;function&gt; --app={{ $appName }}</code></p>
+                @endif
+            </div>
+
         {{-- ═══ Health ═══ --}}
         @elseif($activeTab === 'health')
             @include('cipi-gui::partials.app-status')

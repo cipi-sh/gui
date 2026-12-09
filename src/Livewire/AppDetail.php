@@ -156,6 +156,14 @@ class AppDetail extends Component
 
     public ?string $generatedPassword = null;
 
+    // PHP functions disabled for this app (API 1.56+, Cipi 5.28.1+): {app, php, functions, suggested}
+    public ?array $disableFunctions = null;
+
+    /** Why the list could not be read (an older API or core, an app with no PHP-FPM pool). */
+    public ?string $disableFunctionsError = null;
+
+    public string $disableFunctionsInput = '';
+
     // .env (Laravel apps — API 1.14+)
     /** @var array<int, array{key: string, value: string}> */
     public array $envRows = [];
@@ -745,7 +753,7 @@ class AppDetail extends Component
             'env' => $this->loadEnv(),
             'authjson' => $this->loadAuthJson(),
             'run' => $this->loadRunCommands(),
-            'access' => $this->loadBasicAuth(),
+            'access' => [$this->loadBasicAuth(), $this->loadDisableFunctions()],
             default => null,
         };
     }
@@ -2683,6 +2691,54 @@ class AppDetail extends Component
         }
     }
 
+    // ── Access: PHP functions disabled (Cipi 5.28.1) ──────────────────
+
+    public function loadDisableFunctions(): void
+    {
+        try {
+            $this->disableFunctions = $this->client()->disableFunctions($this->appName);
+            $this->disableFunctionsError = null;
+        } catch (CipiApiException $e) {
+            // An API before 1.56 or a core before 5.28.1, or an app with no
+            // PHP-FPM pool: said in the card, not as an error of the page.
+            $this->disableFunctions = null;
+            $this->disableFunctionsError = $e->getMessage();
+        }
+    }
+
+    /**
+     * Add to the app's list — what is typed, or (with $suggested) what Cipi's
+     * webhook pools disable. An async job: it restarts the app's PHP-FPM. The
+     * panel never takes a function off the list.
+     */
+    public function addDisableFunctions(bool $suggested = false): void
+    {
+        if (! $this->allowed('edit')) {
+            return;
+        }
+
+        $names = $suggested
+            ? array_map('strval', (array) ($this->disableFunctions['suggested'] ?? []))
+            : (preg_split('/[\s,]+/', strtolower(trim($this->disableFunctionsInput)), -1, PREG_SPLIT_NO_EMPTY) ?: []);
+        $names = array_values(array_unique($names));
+        foreach ($names as $name) {
+            if (! preg_match('/^[a-z_][a-z0-9_]{0,63}$/', $name)) {
+                $this->addError('disableFunctionsInput', "Not a PHP function name: {$name}");
+
+                return;
+            }
+        }
+        if ($names === [] || count($names) > 100) {
+            $this->addError('disableFunctionsInput', $names === [] ? 'Name at least one function.' : 'At most 100 functions.');
+
+            return;
+        }
+
+        if ($this->startJob('Disable PHP functions', fn (CipiApiClient $api) => $api->addDisableFunctions($this->appName, $names))) {
+            $this->disableFunctionsInput = '';
+        }
+    }
+
     // ── .env ──────────────────────────────────────────────────────────
 
     public function loadEnv(): void
@@ -3382,6 +3438,7 @@ class AppDetail extends Component
             'deploy' => $this->loadDeployTab(),
             'previews' => $this->loadPreviews(),   // one was created, or deleted
             'yml' => $this->loadYml(),
+            'access' => $this->loadDisableFunctions(),   // functions were disabled
             default => null,
         };
 

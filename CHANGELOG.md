@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.21.0] — 2026-12-09
+
+### Added
+
+- **PHP functions disabled for one app**, in the Access tab of an app ([cipi-sh/cipi#617](https://github.com/cipi-sh/cipi/issues/617)): what is turned off in the app's PHP-FPM pool, for web requests (queue workers, artisan and cron run on PHP's CLI). Who edits the app adds functions — typed, or what Cipi's webhook pools disable in one click; both ask first, as PHP-FPM restarts and every app on its PHP version is interrupted for a moment. An async job, over `POST /api/apps/{name}/disable-functions`; the list is read again when it ends.
+- **The panel never takes a function off the list**: the card says the command for the server, `sudo cipi ini disable remove <function> --app=<app>`. The client has no call for it, and neither has the API.
+- An API or a server that cannot answer yet says why in the card, not as an error of the page.
+
 ## [4.20.0] — 2026-12-08
 
 ### Changed

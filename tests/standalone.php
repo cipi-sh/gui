@@ -1563,6 +1563,19 @@ namespace {
     $new19 = $st19.$cl19.$as19.substr($adV19, (int) strpos($adV19, '@if($showCloneModal)'), 5000);
     $check(! preg_match('/Cipi \d+\.\d+|cipi\/api \d|API \d\.\d+/', $new19), 'no version of Cipi in what the new parts say');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm19) ? $vm19[1] : '0'), '4.19.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.19.0]'), 'version 4.19.0+ (changelog 4.19.0)');
+    echo "--- 4.21.0: PHP functions disabled for one app\n";
+    $ad21 = $read('src/Livewire/AppDetail.php');
+    $cl21 = $read('src/Services/CipiApiClient.php');
+    $v21 = $read('resources/views/livewire/app-detail.blade.php');
+    $card21 = substr($v21, (int) strpos($v21, 'data-disable-functions'), 4000);
+    $check(str_contains($cl21, 'return $this->get("/apps/{$name}/disable-functions")[\'data\'] ?? [];') && str_contains($cl21, 'return $this->post("/apps/{$name}/disable-functions", [\'functions\' => array_values($functions)]);')
+        && ! preg_match('/(delete|put)\("\/apps\/\{\$name\}\/disable-functions/', $cl21), 'the client reads and adds; nothing takes a function off');
+    $check(str_contains($ad21, "'access' => [\$this->loadBasicAuth(), \$this->loadDisableFunctions()],") && str_contains($ad21, "'access' => \$this->loadDisableFunctions(),"), 'the Access tab loads the list, and reads it again when the job ends');
+    $check(str_contains($ad21, "if (! \$this->allowed('edit')) {") && str_contains($ad21, "preg_match('/^[a-z_][a-z0-9_]{0,63}\$/', \$name)") && str_contains($ad21, "\$this->startJob('Disable PHP functions'"), 'adding needs edit, takes function names alone, and is a job');
+    $check(str_contains($card21, "@if(\$can['edit'] ?? false)") && str_contains($card21, 'wire:submit="addDisableFunctions"') && str_contains($card21, 'wire:click="addDisableFunctions(true)"') && str_contains($card21, 'sudo cipi ini disable remove'), 'the card: a form for who edits, the webhook pools\' list in one click, and where a function is enabled again');
+    $check(str_contains($card21, 'data-confirm="Disable these functions') && str_contains($card21, 'proc_open is what Symfony Process'), 'both buttons ask first, and say what proc_open runs');
+    $check(! preg_match('/Cipi \d+\.\d+|cipi\/api \d|API \d\.\d+/', $card21), 'no version of Cipi in what the card says');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm21) ? $vm21[1] : '0'), '4.21.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.21.0]'), 'version 4.21.0+ (changelog 4.21.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }
