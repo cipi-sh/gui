@@ -22,7 +22,7 @@ class AwsDataTest extends TestCase
     private CipiServer $server;
 
     /** @var array<string, mixed> GET /api/apps/shop */
-    private array $app = [];
+    private array $appInfo = [];
 
     /** @var array<string, mixed> GET /api/apps/shop/aws */
     private array $aws = [];
@@ -31,7 +31,7 @@ class AwsDataTest extends TestCase
     {
         parent::setUp();
 
-        $this->app = [
+        $this->appInfo = [
             'app' => 'shop', 'domain' => 'shop.example.com', 'php' => '8.5', 'engine' => 'mariadb', 'node' => false, 'aliases' => [],
             'repository' => 'git@github.com:acme/shop.git', 'branch' => 'main',
         ];
@@ -42,7 +42,7 @@ class AwsDataTest extends TestCase
             $job = Http::response(['job_id' => 'job-1', 'status' => 'pending'], 202);
 
             return match (true) {
-                $path === '/api/apps/shop' => Http::response(['data' => $this->app]),
+                $path === '/api/apps/shop' => Http::response(['data' => $this->appInfo]),
                 $path === '/api/apps/shop/aws' && $request->method() === 'GET' => Http::response(['data' => $this->aws]),
                 in_array($path, ['/api/apps/shop/aws/database', '/api/apps/shop/aws/cache', '/api/apps/shop/aws/queues'], true) => $job,
                 $path === '/api/aws' => Http::response(['data' => $this->serverAws()]),
@@ -213,7 +213,7 @@ class AwsDataTest extends TestCase
     #[Test]
     public function a_wordpress_app_has_its_database_on_rds_and_no_cache_or_queues(): void
     {
-        $this->app['framework'] = 'wordpress';
+        $this->appInfo['framework'] = 'wordpress';
         $this->aws = $this->appAws(['target' => 'wp-config', 'database' => null, 'cache' => null, 'queues' => null]);
 
         $this->awsTab()
