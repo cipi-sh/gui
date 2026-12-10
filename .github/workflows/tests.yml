@@ -37,10 +37,26 @@ jobs:
           extensions: pdo_sqlite, sqlite3, mbstring, iconv
           coverage: none
 
+      # Composer blocks every version that has a security advisory. When
+      # Laravel publishes one before the release that fixes it, every 12.x and
+      # 13.x is blocked and no job can install. Here, in CI only (nothing is
+      # committed to composer.json), laravel/framework alone is exempt from
+      # blocking: the next step still reports its advisories, and every other
+      # package is still blocked.
       - name: Install dependencies
         run: |
           composer require "laravel/framework:^${{ matrix.laravel }}.0" "livewire/livewire:^${{ matrix.livewire }}.0" "orchestra/testbench:${{ matrix.testbench }}" --no-update --no-interaction
+          php -r '$f = "composer.json"; $j = json_decode(file_get_contents($f), true); $j["config"]["policy"]["advisories"]["ignore"]["laravel/framework"] = ["on-audit" => false, "reason" => "CI tests the latest framework, fixed or not; the audit step reports it"]; file_put_contents($f, json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");'
           composer update --prefer-dist --no-interaction --no-progress
+
+      - name: Security advisories (reported, never failing)
+        run: |
+          if out=$(composer audit --format=plain 2>&1); then
+            echo "$out"
+          else
+            echo "$out"
+            echo "::warning title=Security advisories in the installed packages::composer audit found advisories (see the step 'Security advisories'): the release that fixes them is not out yet, or a dependency should be updated."
+          fi
 
       - name: Run tests
         run: vendor/bin/phpunit
