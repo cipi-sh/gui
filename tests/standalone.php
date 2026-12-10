@@ -1626,6 +1626,57 @@ namespace {
         'an older server says why the SSH changes are missing, and what to run — naming no version');
     $check(str_contains($at23, "'ssh' => ['SSH', 'badge-amber'],") && str_contains($at23, "'cli.action' => ['on the server', 'badge-accent'],"), 'badges: SSH, cron, timer, the panel; a change on the server');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm23) ? $vm23[1] : '0'), '4.23.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.23.0]'), 'version 4.23.0+ (changelog 4.23.0)');
+    echo "--- 4.23.0: AWS — mail through SES and files on S3 for an app, from the panel\n";
+    require_once $root.'/src/Livewire/Concerns/ManagesAppAws.php';
+    $aws = new class { use \CipiGui\Livewire\Concerns\ManagesAppAws; };
+    $A = $aws::class;
+    $check($A::awsDomainOk('example.com') && $A::awsDomainOk('mail.example.co.uk') && ! $A::awsDomainOk('example') && ! $A::awsDomainOk("example.com';id") && ! $A::awsDomainOk('-x.com') && ! $A::awsDomainOk('Example.com'),
+        'the domain: a domain name, lower case (the form lower-cases it first)');
+    $check($A::awsPrefixes('avatars/, media/public/ avatars/') === ['avatars/', 'media/public/'] && $A::awsPrefixes('') === [] && $A::awsPrefixes('none') === [],
+        'public prefixes: split on commas and spaces, once each, in order; nothing or none: private');
+    $check(is_string($A::awsPrefixes('avatars')) && is_string($A::awsPrefixes('/abs/')) && is_string($A::awsPrefixes('a/../b/')) && is_string($A::awsPrefixes('a//b/')) && is_string($A::awsPrefixes('Media/'))
+        && $A::awsPrefixes(implode(',', array_map(fn ($c) => $c.'/', range('a', 'k')))) === 'At most 10 public prefixes.', 'a prefix that is not one is said, and at most 10, as the server takes them');
+    $cl23a = $read('src/Services/CipiApiClient.php');
+    $awsCalls = (string) (preg_match('/\/\/ ── AWS: SES and S3.*?public function appAwsRotateKey.*?\n    \}/s', $cl23a, $acm) ? $acm[0] : '');
+    $check($awsCalls !== '' && str_contains($awsCalls, "\$this->get('/aws')") && str_contains($awsCalls, "\$this->get('/aws/policy')") && str_contains($awsCalls, "\$this->post('/aws/install')")
+        && str_contains($awsCalls, '$this->delete("/apps/{$name}/aws/mail")') && str_contains($awsCalls, '$this->delete("/apps/{$name}/aws/storage")') && str_contains($awsCalls, '$this->post("/apps/{$name}/aws/storage/sync"')
+        && substr_count($awsCalls, '$this->delete(') === 2 && ! preg_match('/destroy|uninstall/i', preg_replace('/^\s*\/\/.*$/m', '', $awsCalls)),
+        'the client: the server, the policies, the set-up, an app\'s state and checks, mail and files on and off, the copy, the key — the only DELETEs turn things off; nothing destroys');
+    $sm23a = $read('src/Livewire/ServerManage.php');
+    $sa23 = $read('src/Livewire/Concerns/ManagesServerAws.php');
+    $check(str_contains($sm23a, "'aws' => 'AWS',") && str_contains($sm23a, "'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages', 'aws'],") && str_contains($sm23a, "'aws' => fn () => \$this->loadAws(),") && str_contains($sm23a, 'use ManagesServerAws;'),
+        'Server → AWS, under Stack');
+    $check(str_contains($sa23, "if (! \$this->serverAllowed(Access::MANAGE, (int) \$this->serverId)) {") && str_contains($sa23, "\$this->startJob('Set up AWS'") && ! str_contains($sa23, 'uninstall()'),
+        'setting AWS up needs Manage on the server and is a job; nothing removes it');
+    $ad23a = $read('src/Livewire/AppDetail.php');
+    $aa23 = $read('src/Livewire/Concerns/ManagesAppAws.php');
+    $check(str_contains($ad23a, "\$tabs['aws'] = 'AWS';") && str_contains($ad23a, "in_array(\$this->appType(\$app), ['laravel', 'symfony', 'wordpress', 'custom'], true)") && str_contains($ad23a, "'Services' => ['aws'],")
+        && substr_count($ad23a, "'aws' => \$this->loadAppAws(),") === 2 && str_contains($ad23a, 'use ManagesAppAws;'),
+        'App → AWS: for Laravel, Symfony, WordPress (and a custom app, which the server tells), read when opened and again when a job ends');
+    $actions = ['awsMailOn', 'awsMailOff', 'awsStorageOn', 'awsStorageOff', 'awsSync', 'awsRotateKey'];
+    $guarded = true;
+    foreach ($actions as $act) {
+        $body = (string) (preg_match('/public function '.$act.'\(\): void\s*\{(.*?)\n    \}/s', $aa23, $bm) ? $bm[1] : '');
+        $guarded = $guarded && str_contains($body, "if (! \$this->allowed('edit')) {") && str_contains($body, '$this->startJob(');
+    }
+    $check($guarded && ! preg_match('/function \w*(destroy|delete|remove|uninstall)\w*\(/i', $aa23), 'every change needs edit on the app and is a job; nothing deletes an identity or a bucket');
+    $av23 = (string) file_get_contents($root.'/resources/views/partials/app-aws.blade.php');
+    $sv23 = (string) file_get_contents($root.'/resources/views/partials/server-aws.blade.php');
+    $buttons = 0; $confirmed = 0;
+    foreach ([$av23, $sv23] as $v) {
+        preg_match_all('/<button[^>]*wire:click="(aws\w+|installAws)"[^>]*>|<button type="submit"[^>]*>/', $v, $bm23);
+        foreach ($bm23[0] as $b) { $buttons++; $confirmed += str_contains($b, 'data-confirm=') ? 1 : 0; }
+    }
+    $check($buttons >= 7 && $buttons === $confirmed, "every button that changes something asks first ({$confirmed} of {$buttons})");
+    $check(str_contains($av23, "@if(\$aaEdit)") && str_contains($av23, 'wire:submit="awsMailOn"') && str_contains($av23, 'wire:submit="awsStorageOn"') && str_contains($av23, 'wire:submit="awsSync"') && str_contains($av23, 'wire:click="checkAppAws"')
+        && str_contains($av23, 'data-app-aws-dkim') && str_contains($av23, 'data-app-aws-sandbox') && str_contains($av23, "route('cipi-gui.server-manage', ['serverId' => \$serverId, 'tab' => 'aws'])"),
+        'the section: forms for who edits, the DKIM records, the sandbox, the checks, and the way to Server → AWS when it is not set up');
+    $check(str_contains($av23, 'sudo cipi aws mail {{ $appName }} destroy') && str_contains($sv23, 'sudo cipi aws uninstall') && ! preg_match('/wire:click="[^"]*(destroy|uninstall)/i', $av23.$sv23),
+        'deleting is said as the command for the server, never a button');
+    $check(! preg_match('/\b(Cipi|API|cipi\/api) v?[0-9]+\.[0-9]+/', $av23.$sv23.preg_replace('/^\s*(\*|\/\/).*$/m', '', $aa23.$sa23)), 'no version of Cipi or of its API in what the panel says');
+    $check(str_contains($sv23, 'wire:click="loadAwsPolicy"') && str_contains($sv23, '<x-cipi::copy :value="$this->awsPolicyJson($pDoc)"') && str_contains($sv23, "@if(\$canManage)") && str_contains($sv23, 'data-aws-guard='),
+        'Server → AWS: the two policies to copy, the set-up for who manages the server, who may use the role');
+
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

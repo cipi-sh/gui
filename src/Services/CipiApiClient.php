@@ -1845,6 +1845,74 @@ class CipiApiClient
         return $this->put('/self-update/policy', $payload)['data'] ?? [];
     }
 
+    // ── AWS: SES and S3 for an app, on a server on EC2 (API 1.58+) ────
+    // Reads need aws-view, changes aws-manage and are jobs. Nothing here
+    // deletes: an identity, a bucket and AWS itself are the server's shell.
+
+    /** {installed, ec2, account, region, role, installed_at, guard, boundary_policy, suggested_role, apps}. */
+    public function aws(): array
+    {
+        return $this->get('/aws')['data'] ?? [];
+    }
+
+    /** The two IAM policies to create: {account, region, boundary_name, role_name, boundary_policy, server_policy}. */
+    public function awsPolicy(): array
+    {
+        return $this->get('/aws/policy')['data'] ?? [];
+    }
+
+    /** The role checked, the metadata guard on: a job. */
+    public function awsInstall(): array
+    {
+        return $this->post('/aws/install');
+    }
+
+    /** {app, target, region, user, key_id, mail, storage} — the key id, never the secret. SES is asked: up to a minute. */
+    public function appAws(string $name): array
+    {
+        return $this->get("/apps/{$name}/aws", [], 60)['data'] ?? [];
+    }
+
+    /** {app, target, ok, checks: [{status, item, hint}]}: what the app's code still needs. */
+    public function appAwsDoctor(string $name): array
+    {
+        return $this->get("/apps/{$name}/aws/doctor", [], 60)['data'] ?? [];
+    }
+
+    public function appAwsMailOn(string $name, string $domain, bool $force = false): array
+    {
+        return $this->post("/apps/{$name}/aws/mail", ['domain' => $domain] + ($force ? ['force' => true] : []));
+    }
+
+    /** The app's earlier mail settings back; the identity stays. */
+    public function appAwsMailOff(string $name): array
+    {
+        return $this->delete("/apps/{$name}/aws/mail");
+    }
+
+    /** @param  list<string>  $public  the prefixes anyone may read; they replace the bucket's */
+    public function appAwsStorageOn(string $name, array $public, bool $force = false): array
+    {
+        return $this->post("/apps/{$name}/aws/storage", ['public' => array_values($public)] + ($force ? ['force' => true] : []));
+    }
+
+    /** Back to the server's disk; the bucket and its files stay. */
+    public function appAwsStorageOff(string $name): array
+    {
+        return $this->delete("/apps/{$name}/aws/storage");
+    }
+
+    /** Copy a folder of ~/shared to the bucket; nothing is deleted. */
+    public function appAwsSync(string $name, ?string $from, ?string $to): array
+    {
+        return $this->post("/apps/{$name}/aws/storage/sync", array_filter(['from' => $from, 'to' => $to], fn ($v) => $v !== null && $v !== ''));
+    }
+
+    public function appAwsRotateKey(string $name): array
+    {
+        return $this->post("/apps/{$name}/aws/keys/rotate");
+    }
+
     public function backupDatabase(string $name, ?string $engine = null): array
     {
         $payload = [];
