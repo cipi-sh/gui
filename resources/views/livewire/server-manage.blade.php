@@ -1303,6 +1303,8 @@
             @include('cipi-gui::partials.server-domain')
         @elseif($activeTab === 'updates')
             @include('cipi-gui::partials.server-updates')
+        @elseif($activeTab === 'aws')
+            @include('cipi-gui::partials.server-aws')
         @elseif($activeTab === 'sync')
             @include('cipi-gui::partials.server-sync')
 
