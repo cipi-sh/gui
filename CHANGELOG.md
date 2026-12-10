@@ -1,5 +1,22 @@
 # Changelog
 
+## [4.23.0] — 2026-12-10
+
+**The audit trail shows what was done on the server too, and where people were.** Changes made with `sudo cipi` over SSH, by cron or by a timer are in the list next to the panel's, with the user who logged in, the SSH key and the address of the session. A panel record shows the address of the person signed in, not only the panel's own. The row of filters lines up.
+
+### Added
+
+- **Changes made on the server** (with a server whose API reads them): `sudo cipi …` over SSH, cron, timers — newest first among the panel's records, with a badge for where they came from (SSH, cron, timer, console), **who** (the user who logged in, and the SSH key of the session by its name in `authorized_keys`, its fingerprint on hover), **from** (the address of the SSH session), **what** (what Cipi did) and the command, without its secrets. Their numbers start with S: they are the server's own ledger.
+- **Where**: everywhere (the default), this panel, the API and MCP, or the server alone — the server alone lists what the panel itself ran there too. **Kind**: *changes on the server* next to changes through the API, secrets read, MCP tools and refused requests.
+- **Who opened this page**: unticked by default — opening the trail is a read of it and is recorded, but no longer fills the list; tick it to see who looked.
+- **Verify the chains**: the panel's and API's trail, and the server's ledger, each said on its own line — intact, empty, broken (with where to compare on the server) or not available on this server, and why.
+- A server whose API does not read the server's changes yet says so above the list, with the commands to update it.
+
+### Changed
+
+- **From**: every call to a server carries the address of the browser of who is signed in (`X-Cipi-Actor-Ip`), next to `X-Cipi-Actor`. The panel calls the API from its own machine — `127.0.0.1` when they share it — so the list shows the person's address, *via* the panel's below it. Like the person, it is what the panel says: the server keeps it apart from what it saw. Never sent from a job or a command.
+- **The row of filters**: a label over each field, and **Show** on the line of the inputs (`field-action`, as the other rows of the panel) instead of the line of the labels.
+
 ## [4.22.0] — 2026-12-09
 
 **What an app is made of, and who did what.** A section of an app lists every component of its live release — Composer, Cargo, Go, npm, WordPress core, plugins and themes — and hands it over as CycloneDX or SPDX. The server has an **Audit trail**: what was changed, read or refused through the panel, the API and MCP, by which token, from which address, and for whom — the panel now tells the server who is signed in.
