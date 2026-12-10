@@ -2,7 +2,7 @@
 
 ## [4.24.0] — 2026-12-10
 
-**A Laravel app on AWS Lambda too, from the panel.** A few routes on a function and the rest on the server, or the whole app behind CloudFront with the server as the fallback: turned on, deployed, checked and cut over from the app's page.
+**A Laravel app on AWS Lambda too, from the panel.** A few routes on a function and the rest on the server, or the whole app behind CloudFront with the server as the fallback: turned on, deployed, checked and cut over from the app's page. And in the Firewall, one ban lifted at a time — the repeat offenders' week (recidive) without the rest.
 
 ### Added — Lambda
 
@@ -20,6 +20,13 @@ On a server set up for AWS (Server → AWS), with the third IAM policy attached 
   - **A serverless.yml for plain Bref** shows the same function and settings, to copy, in case the app leaves Cipi.
   - Turning Lambda on, changing its settings and turning it off need Edit. Turning it off is not offered while the app is cut over. Every change runs as a job and asks first.
 - **Server → AWS** shows the third policy, `cipi-server-lambda`, when the server gives it. The set-up steps say it goes on the same role.
+
+### Changed — Firewall: one ban lifted at a time
+
+- **Banned now** shows, for each address, every ban it has: `sshd · failed SSH logins`, `recidive · repeat offenders` (amber: banned again and again within a day, kept out for a week), `CrowdSec`. Each comes with what is left of it ("6d 23h left", "for good").
+- **×** on one of them lifts that ban only, and the address's other bans stay. It asks first. This is `fail2ban-client set recidive unbanip <IP>` from the panel, without a shell. **Lift** (one ban) or **Lift all** (several) takes away every ban of the address, as *Unban* did, and asks first too.
+- On a server whose API cannot lift one ban at a time, the × is not offered: the API there would lift them all.
+- Numbered steps (Server → AWS, Lambda, Zero Trust) show their numbers again: the base CSS took the marker off every list, and the utilities those lists name were missing.
 
 ### Not in the panel
 
