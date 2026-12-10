@@ -34,7 +34,10 @@ On a server set up for AWS (Server → AWS), with the third IAM policy attached 
 
 ### CI
 
-- **The test matrix installs again when Laravel has an advisory with no fixed release yet.** Composer (2.9+) blocks every version with a security advisory. On 2026-12-10 one came out for every `laravel/framework` 12.x and 13.x before its fix, so no PHPUnit job could install. The workflow now exempts `laravel/framework` alone from blocking. This applies in CI only; `composer.json` is unchanged, so the apps that install the panel still block as before.
+- **The test matrix installs again when Laravel has an advisory with no fixed release yet.** Composer (2.9+) blocks every version with a security advisory. On 2026-12-10, `laravel/framework`'s advisories blocked every version, so no PHPUnit job could install:
+  - every 12.x, including 12.76.0, the latest, because some ranges, such as `<12.76.0|<13.46.0`, take in the whole 12.x series;
+  - every 13.x as well, for about an hour.
+- The workflow now exempts `laravel/framework` alone from blocking. This applies in CI only; `composer.json` is unchanged, so the apps that install the panel still block as before.
 - A new step, **Security advisories**, runs `composer audit` and shows what it finds as a warning, without failing the job.
 - The panel's code is the same: nothing changed for who installs it.
 
