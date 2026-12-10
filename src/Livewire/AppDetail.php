@@ -3507,6 +3507,10 @@ class AppDetail extends Component
             $this->loadApp();
             $this->loadOctane();
         }
+        if ($this->activeTab === 'aws') {
+            // A database or cache move that stopped part way (an instance still being created, a copy refused) is shown as it is.
+            $this->loadAppAws();
+        }
 
         $this->pollDeployStatus(true);
 

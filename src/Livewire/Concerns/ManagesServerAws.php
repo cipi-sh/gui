@@ -9,14 +9,18 @@ use Livewire\Attributes\Locked;
 
 /**
  * Server → AWS: SES mail and S3 storage for the apps of a server that runs on
- * EC2 (`cipi aws`). What the server knows — EC2 or not, set up or not, the
- * account, the role, whether only root may use it — the IAM policies the
- * account owner creates once (a third one when apps go on Lambda: Server →
- * Lambda), and the set-up itself, as a job.
+ * EC2 (`cipi aws`) — and, on a server that knows them, their databases on
+ * RDS, caches on ElastiCache and jobs on SQS. What the server knows — EC2 or
+ * not, set up or not, the account, the role, whether only root may use it,
+ * the RDS and ElastiCache instances and the apps on each — the IAM policies
+ * the account owner creates once (a third one when apps go on Lambda: Server
+ * → Lambda; a fourth for RDS, ElastiCache and SQS), and the set-up itself,
+ * as a job.
  *
- * Nothing here deletes: removing AWS from the server is the server's shell
- * (`sudo cipi aws uninstall`). No credential is ever typed into the panel —
- * the server uses the role attached to its instance.
+ * Nothing here deletes: an instance, and removing AWS from the server, are
+ * the server's shell (`sudo cipi aws instances destroy`, `sudo cipi aws
+ * uninstall`). No credential is ever typed into the panel — the server uses
+ * the role attached to its instance.
  */
 trait ManagesServerAws
 {
@@ -28,7 +32,7 @@ trait ManagesServerAws
     #[Locked]
     public ?string $awsUnavailable = null;
 
-    /** The IAM policies, read when asked for: two, three on a server that knows Lambda. */
+    /** The IAM policies, read when asked for: two, three on a server that knows Lambda, four on one that knows RDS, ElastiCache and SQS. */
     #[Locked]
     public ?array $awsPolicy = null;
 

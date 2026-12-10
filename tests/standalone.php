@@ -1627,6 +1627,7 @@ namespace {
     $check(str_contains($at23, "'ssh' => ['SSH', 'badge-amber'],") && str_contains($at23, "'cli.action' => ['on the server', 'badge-accent'],"), 'badges: SSH, cron, timer, the panel; a change on the server');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm23) ? $vm23[1] : '0'), '4.23.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.23.0]'), 'version 4.23.0+ (changelog 4.23.0)');
     echo "--- 4.23.0: AWS — mail through SES and files on S3 for an app, from the panel\n";
+    require_once $root.'/src/Support/AwsData.php';
     require_once $root.'/src/Livewire/Concerns/ManagesAppAws.php';
     $aws = new class { use \CipiGui\Livewire\Concerns\ManagesAppAws; };
     $A = $aws::class;
@@ -1818,6 +1819,119 @@ namespace {
     $css24 = (string) file_get_contents($root.'/resources/css/cipi-gui.css');
     $check(str_contains($css24, '.list-decimal { list-style: decimal; }') && str_contains($css24, '.pl-5 { padding-left: 1.25rem; }') && str_contains($css24, '.gap-y-3 { row-gap: 0.75rem; }') && str_contains($css24, '.h-32 { height: 8rem; }') && str_contains($css24, '.leading-none { line-height: 1; }'),
         'the utilities the views name: numbered steps show their numbers again (the base takes the marker off ol)');
+
+    echo "--- 4.25.0: AWS — an app's database on RDS, its cache on ElastiCache, its jobs on SQS, from the panel\n";
+    require_once $root.'/src/Support/AwsData.php';
+    $D = \CipiGui\Support\AwsData::class;
+    $check($D::dbOptions(false, false, ' DB.T4G.Micro ', '20', 'copy', false) === ['dedicated' => false, 'class' => 'db.t4g.micro', 'storage' => 20, 'copy' => true]
+        && $D::dbOptions(false, true, 'db.m7g.large', '100', 'none', true) === ['dedicated' => true, 'class' => 'db.m7g.large', 'storage' => 100, 'copy' => false],
+        'the database on RDS: an instance created now gets its kind, class and storage; not copying sends copy false — and no force, with nothing to copy');
+    $check($D::dbOptions(true, true, 'anything', 'x', 'replace', false) === ['copy' => true, 'replace' => true] && $D::dbOptions(true, false, '', '', 'copy', true) === ['copy' => true, 'force' => true],
+        'an app that has an instance keeps it: kind, class and storage are not sent; replace copies over what RDS holds; force when asked');
+    $e1 = $D::dbOptions(false, false, 'm5.large', '10', 'copy', false);
+    $e2 = $D::dbOptions(false, false, "db.t4g.micro';id", '6001', 'move', false);
+    $check(isset($e1['errors']['awsDbClass'], $e1['errors']['awsDbStorage']) && isset($e2['errors']['awsDbClass'], $e2['errors']['awsDbStorage'], $e2['errors']['awsDbCopy'])
+        && ! isset($D::dbOptions(false, false, 'db.t4g.micro', '6000', 'copy', false)['errors']),
+        'what the server would refuse is said by the field: the class (db.*), storage 20 to 6000 GB, how to copy');
+    $check($D::cacheOptions(false, false, 'cache.t4g.small', true) === ['dedicated' => false, 'class' => 'cache.t4g.small', 'sessions' => true]
+        && $D::cacheOptions(true, true, 'x', null) === [] && $D::cacheOptions(true, false, '', false) === ['sessions' => false]
+        && isset($D::cacheOptions(false, false, 'db.t4g.micro', null)['errors']['awsCacheClass']),
+        'the cache: kind and node type for an instance created now, sessions only when asked (Laravel), a node type that is not one refused');
+    $check($D::queueList('default, PDF  default,mail_out') === ['default', 'pdf', 'mail_out'] && is_string($D::queueList('')) && is_string($D::queueList('-x'))
+        && is_string($D::queueList(str_repeat('a', 37))) && is_string($D::queueList("q';id")) && is_string($D::queueList(implode(',', range('a', 'k'))))
+        && $D::queueList(implode(',', range('a', 'j'))) === range('a', 'j'),
+        'queues: once each, in order, lower case; 1 to 10 names of up to 36 letters, digits, - and _');
+    $check($D::engineLabel('mariadb', '11.4.5') === 'MariaDB 11.4.5' && $D::engineLabel('postgres', '17.2') === 'PostgreSQL 17.2' && $D::engineLabel('valkey', null) === 'Valkey' && $D::engineLabel(null, null) === '',
+        'an engine in words: MariaDB, MySQL, PostgreSQL, Valkey');
+
+    $dataT = new class {
+        use \CipiGui\Livewire\Concerns\ManagesAppAws;
+        public string $appName = 'shop';
+        public array $abilities = ['view', 'edit'];
+        public array $jobs = [];
+        public array $errs = [];
+        protected function allowed(string $a): bool { return in_array($a, $this->abilities, true); }
+        protected function startJob(string $label, callable $request): bool { $this->jobs[] = [$label, (new \ReflectionFunction(\Closure::fromCallable($request)))->getClosureUsedVariables()]; return true; }
+        protected function resetErrorBag($f = null): void { $this->errs = []; }
+        protected function addError(string $f, string $m): void { $this->errs[$f] = $m; }
+    };
+    $dataT->appAws = ['target' => 'laravel', 'database' => null, 'cache' => null, 'queues' => null];
+    $dataT->awsDbDedicated = true; $dataT->awsDbForce = true;
+    $dataT->awsDatabaseOn();
+    $check(count($dataT->jobs) === 1 && $dataT->jobs[0][0] === 'Database on RDS' && $dataT->jobs[0][1]['options'] === ['dedicated' => true, 'class' => 'db.t4g.micro', 'storage' => 20, 'copy' => true],
+        'moving the database is a job with the form; a Laravel app is put in maintenance by the server, so force is never sent for it');
+    $dataT->jobs = []; $dataT->appAws['target'] = 'symfony'; $dataT->awsDbForce = true; $dataT->awsDbCopy = 'copy';
+    $dataT->awsDatabaseOn();
+    $check(($dataT->jobs[0][1]['options']['force'] ?? null) === true && $dataT->awsDbForce === false && $dataT->awsDbCopy === 'copy', 'a Symfony or WordPress app: force when ticked, and the form starts over');
+    $dataT->jobs = []; $dataT->awsDbStorage = '5';
+    $dataT->awsDatabaseOn();
+    $check($dataT->jobs === [] && isset($dataT->errs['awsDbStorage']), 'storage out of range: no job, the error under the field');
+    $dataT->awsDbStorage = '20'; $dataT->jobs = []; $dataT->appAws['target'] = 'laravel'; $dataT->awsCacheSessions = true;
+    $dataT->awsCacheOn();
+    $dataT->appAws['target'] = 'symfony';
+    $dataT->awsCacheOn();
+    $check(array_column($dataT->jobs, 0) === ['Cache on ElastiCache', 'Cache on ElastiCache'] && ($dataT->jobs[0][1]['options']['sessions'] ?? null) === true && ! array_key_exists('sessions', $dataT->jobs[1][1]['options']),
+        'the cache: sessions for Laravel only');
+    $dataT->jobs = []; $dataT->awsQueueNames = 'default, pdf';
+    $dataT->awsQueuesOn();
+    $dataT->awsQueueNames = 'Bad Name!';
+    $dataT->awsQueuesOn();
+    $check(count($dataT->jobs) === 1 && $dataT->jobs[0][1]['names'] === ['default', 'pdf'] && isset($dataT->errs['awsQueueNames']), 'the queues: the names of the form, a bad one said under the field');
+    $dataT->jobs = []; $dataT->abilities = ['view'];
+    foreach (['awsDatabaseOn', 'awsDatabaseOff', 'awsCacheOn', 'awsCacheOff', 'awsQueuesOn', 'awsQueuesOff'] as $act) { $dataT->{$act}(); }
+    $check($dataT->jobs === [], 'who may only view changes nothing: every change asks Edit first');
+    $dataT->abilities = ['view', 'edit'];
+    $dataT->awsDatabaseOff(); $dataT->awsCacheOff(); $dataT->awsQueuesOff();
+    $check(array_column($dataT->jobs, 0) === ['Database back on the server', 'Cache back on the server', 'Jobs back on the app\'s queue'], 'turning each one off is a job');
+
+    $dataT2 = new class {
+        use \CipiGui\Livewire\Concerns\ManagesAppAws;
+        public string $appName = 'shop';
+        public array $data = [];
+        protected function client(): object { return new class($this->data) { public function __construct(private array $d) {} public function appAws(string $n): array { return $this->d; } }; }
+    };
+    $dataT2->data = ['target' => 'laravel', 'database' => ['instance' => 'cipi-shop-1a2b', 'shared' => false, 'class' => 'db.t4g.small'], 'cache' => ['instance' => 'x', 'shared' => true, 'class' => 'cache.t4g.micro', 'sessions' => true], 'queues' => ['names' => ['default', 'pdf']]];
+    $dataT2->loadAppAws();
+    $check($dataT2->awsDbDedicated === true && $dataT2->awsDbClass === 'db.t4g.small' && $dataT2->awsCacheDedicated === false && $dataT2->awsCacheSessions === true && $dataT2->awsQueueNames === 'default, pdf',
+        'the forms start from what the app has: its instances, the sessions, its queues');
+
+    $cl25 = $read('src/Services/CipiApiClient.php');
+    $dataCalls = (string) (preg_match('/\/\/ ── AWS: an app\'s database on RDS.*?public function appAwsQueuesOff.*?\n    \}/s', $cl25, $dcm) ? $dcm[0] : '');
+    $check($dataCalls !== '' && str_contains($dataCalls, "\$this->get('/aws/instances', [], 60)") && str_contains($dataCalls, '$this->post("/apps/{$name}/aws/database", $options)')
+        && str_contains($dataCalls, '$this->request(\'delete\', "/apps/{$name}/aws/database", data: [\'yes\' => true])') && str_contains($dataCalls, '$this->post("/apps/{$name}/aws/cache", $options)')
+        && str_contains($dataCalls, '$this->delete("/apps/{$name}/aws/cache")') && str_contains($dataCalls, '$this->post("/apps/{$name}/aws/queues", [\'names\' => array_values($names)])')
+        && str_contains($dataCalls, '$this->delete("/apps/{$name}/aws/queues")') && ! preg_match('/destroy/i', preg_replace('/^\s*(\/\/|\/?\*).*$/m', '', $dataCalls)),
+        'the client: the instances, each on and off — the database off says yes, as the API asks; nothing deletes');
+    $aa25 = $read('src/Livewire/Concerns/ManagesAppAws.php');
+    $gOk25 = true;
+    foreach (['awsDatabaseOn', 'awsDatabaseOff', 'awsCacheOn', 'awsCacheOff', 'awsQueuesOn', 'awsQueuesOff'] as $fn) {
+        $body = (string) (preg_match('/public function '.$fn.'\(\): void\s*\{(.*?)\n    \}/s', $aa25, $bm) ? $bm[1] : '');
+        $gOk25 = $gOk25 && str_contains($body, "if (! \$this->allowed('edit')) {");
+    }
+    $check($gOk25 && ! preg_match('/function \w*(destroy|Destroy)\w*\(/', $aa25), 'each action asks Edit; nothing deletes');
+    $ad25 = $read('src/Livewire/AppDetail.php');
+    $check(str_contains($ad25, "if (\$this->activeTab === 'aws') {") && substr_count($ad25, "\$this->loadAppAws();") >= 1, 'a job that failed part way: App → AWS is read again, to show where it stopped');
+
+    $av25 = (string) file_get_contents($root.'/resources/views/partials/app-aws.blade.php');
+    $sv25 = (string) file_get_contents($root.'/resources/views/partials/server-aws.blade.php');
+    preg_match_all('/<button[^>]*wire:click="aws(Database|Cache|Queues)\w*"[^>]*>|<button type="submit"[^>]*>/', $av25, $bm25, PREG_SET_ORDER);
+    $conf25 = count(array_filter($bm25, fn ($m) => str_contains($m[0], 'data-confirm=')));
+    $check(count($bm25) >= 9 && count($bm25) === $conf25, 'every button that changes something asks first ('.$conf25.' of '.count($bm25).')');
+    $check(str_contains($av25, "\$aaData = is_array(\$aa) && array_key_exists('database', \$aa);") && str_contains($av25, '@if($aaData)') && str_contains($av25, '@if($aaJobs)')
+        && str_contains($av25, "\$aaJobs = in_array(\$aaTarget, ['laravel', 'symfony'], true);") && str_contains($av25, 'data-app-aws-data-unavailable'),
+        'the sections show on a server that knows them (an older one says what to run); cache and jobs for Laravel and Symfony, the database for WordPress too');
+    $check(str_contains($av25, 'wire:submit="awsDatabaseOn"') && str_contains($av25, 'wire:click="awsDatabaseOff"') && str_contains($av25, 'wire:submit="awsCacheOn"') && str_contains($av25, 'wire:click="awsCacheOff"')
+        && str_contains($av25, 'wire:submit="awsQueuesOn"') && str_contains($av25, 'wire:click="awsQueuesOff"') && str_contains($av25, 'data-app-aws-database-pending') && str_contains($av25, 'data-app-aws-queues-table')
+        && str_contains($av25, 'value="replace"') && str_contains($av25, 'data-app-aws-database-force'),
+        'the forms: on and off for each, the database waiting for its instance, the queues with their jobs, copy over, copy without maintenance');
+    $check(str_contains($av25, 'sudo cipi aws database {{ $appName }} destroy --confirm={{ $appName }}') && str_contains($av25, 'sudo cipi aws queues {{ $appName }} destroy')
+        && str_contains($sv25, 'sudo cipi aws instances destroy &lt;id&gt; --confirm=&lt;id&gt;') && ! preg_match('/wire:click="[^"]*(destroy|Destroy)/', $av25.$sv25),
+        'deleting a database, a cache, queues or an instance: said as the command for the server, never a button');
+    $check(str_contains($sv25, "if (! empty(\$awsPolicy['server_data_policy'])) {") && str_contains($sv25, "\$awsPolicy['server_data_policy_name'] ?? \$awDataPolicy") && str_contains($sv25, '<code>{{ $awDataPolicy }}</code>')
+        && str_contains($sv25, 'data-aws-instances') && str_contains($sv25, 'data-aws-app-data') && str_contains($sv25, "\$awData = array_key_exists('instances', \$aw);"),
+        'Server → AWS: the fourth policy when the server gives it, the step that says where it goes, the instances and the apps on each');
+    $check(! preg_match('/\b(Cipi|API|cipi\/api) v?[0-9]+\.[0-9]+/', $av25.$sv25.preg_replace('/^\s*(\*|\/\/).*$/m', '', $aa25.$read('src/Support/AwsData.php'))), 'no version of Cipi or of its API in what the panel says');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm25) ? $vm25[1] : '0'), '4.25.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.25.0]'), 'version 4.25.0+ (changelog 4.25.0)');
 
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);

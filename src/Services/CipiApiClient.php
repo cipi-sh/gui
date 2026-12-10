@@ -1858,7 +1858,7 @@ class CipiApiClient
         return $this->get('/aws')['data'] ?? [];
     }
 
-    /** The IAM policies to create: {account, region, boundary_name, role_name, boundary_policy, server_policy} — and server_lambda_policy(_name) on a server that knows Lambda. */
+    /** The IAM policies to create: {account, region, boundary_name, role_name, boundary_policy, server_policy} — and server_lambda_policy(_name) on a server that knows Lambda, server_data_policy(_name) on one that knows RDS, ElastiCache and SQS. */
     public function awsPolicy(): array
     {
         return $this->get('/aws/policy')['data'] ?? [];
@@ -1870,7 +1870,7 @@ class CipiApiClient
         return $this->post('/aws/install');
     }
 
-    /** {app, target, region, user, key_id, mail, storage} — the key id, never the secret. SES is asked: up to a minute. */
+    /** {app, target, region, user, key_id, mail, storage} — and database, cache, queues on a server that knows them; the key id, never a secret. SES is asked: up to a minute. */
     public function appAws(string $name): array
     {
         return $this->get("/apps/{$name}/aws", [], 60)['data'] ?? [];
@@ -1914,6 +1914,58 @@ class CipiApiClient
     public function appAwsRotateKey(string $name): array
     {
         return $this->post("/apps/{$name}/aws/keys/rotate");
+    }
+
+    // ── AWS: an app's database on RDS, its cache on ElastiCache, its jobs on SQS (API 1.60+) ────
+    // Reads need aws-view, changes aws-manage and are jobs: creating an
+    // instance and copying a database are followed for up to two hours.
+    // Nothing here deletes: a database, a cache or queues on AWS, and an
+    // instance, are the server's shell.
+
+    /** {network, instances: [{id, kind, engine, version, class, shared, app, endpoint, port, status, created_at, apps}]}. AWS is asked: up to a minute. */
+    public function awsInstances(): array
+    {
+        return $this->get('/aws/instances', [], 60)['data'] ?? [];
+    }
+
+    /**
+     * The app's database copied to RDS and used there: a job.
+     *
+     * @param  array{dedicated?: bool, class?: string, storage?: int, copy?: bool, replace?: bool, force?: bool}  $options  what is left out keeps the server's default
+     */
+    public function appAwsDatabaseOn(string $name, array $options = []): array
+    {
+        return $this->post("/apps/{$name}/aws/database", $options);
+    }
+
+    /** Back to the database on the server, as it was; the one on RDS stays. The API asks for yes: the app leaves what it wrote on RDS. */
+    public function appAwsDatabaseOff(string $name): array
+    {
+        return $this->request('delete', "/apps/{$name}/aws/database", data: ['yes' => true]);
+    }
+
+    /** @param  array{dedicated?: bool, class?: string, sessions?: bool}  $options  sessions left out keeps what the app has */
+    public function appAwsCacheOn(string $name, array $options = []): array
+    {
+        return $this->post("/apps/{$name}/aws/cache", $options);
+    }
+
+    /** Back to Valkey on the server; the cache on ElastiCache stays. */
+    public function appAwsCacheOff(string $name): array
+    {
+        return $this->delete("/apps/{$name}/aws/cache");
+    }
+
+    /** @param  list<string>  $names  1 to 10, the first is the default queue */
+    public function appAwsQueuesOn(string $name, array $names): array
+    {
+        return $this->post("/apps/{$name}/aws/queues", ['names' => array_values($names)]);
+    }
+
+    /** Back to the app's own queue connection; the queues and their jobs stay. */
+    public function appAwsQueuesOff(string $name): array
+    {
+        return $this->delete("/apps/{$name}/aws/queues");
     }
 
     // ── Lambda: a Laravel app on AWS Lambda too, on a server set up for AWS (API 1.59+) ────
