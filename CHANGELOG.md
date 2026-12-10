@@ -1,5 +1,37 @@
 # Changelog
 
+## [4.24.0] — 2026-12-10
+
+**A Laravel app on AWS Lambda too, from the panel.** A few routes on a function and the rest on the server, or the whole app behind CloudFront with the server as the fallback: turned on, deployed, checked and cut over from the app's page. And in the Firewall, one ban lifted at a time — the repeat offenders' week (recidive) without the rest.
+
+### Added — Lambda
+
+On a server set up for AWS (Server → AWS), with the third IAM policy attached to its role.
+
+- **Server → Lambda** (Stack, next to AWS): what the server set up for the functions — their private subnet, the server's private address, their way out to the internet (through the server, or a NAT gateway), the proxy that nginx sends offloaded routes to, the bucket of the packages, and the ports open to the functions alone, with what each is for. It lists the apps on Lambda, each with its mode and live version, linked to the app. **Set up Lambda**, with the choice of the way out, is for who manages the server and runs as a job; run again, it puts back what is missing. When AWS is not set up yet, the section says so and links to Server → AWS.
+- **App → Lambda** (Services; Laravel apps):
+  - **Offload**: the URL prefixes the function answers (up to 10), sent there by nginx with the app's basic auth.
+  - **Primary**: the whole app behind CloudFront and API Gateway. The section shows the certificate's DNS records (copied with a click) until AWS issues it, then the CloudFront address to try before moving the DNS. **Cutover** and **Failback** run as jobs, and the job's output gives the DNS records to change: Cipi never changes the DNS itself.
+  - **Settings**: memory, timeout (at most 28 seconds in primary mode), concurrency, the files of `public/` served from S3, and the prefixes kept on the server. Wrong values are refused under their field, as the server would refuse them.
+  - **What is live**: the version and release, when it was deployed, and the environment (how many secrets are in SSM and how many settings are inline). A warning appears when the server runs a release Lambda does not have yet.
+  - **Deploy on Lambda** and **Sync the environment** need Deploy.
+  - **What the app needs** checks Bref and its bridge, PHP, sessions, cache and database, the sizes, and the live version.
+  - **The function's logs** (web or artisan, from 15 minutes to a week) need Logs.
+  - **A serverless.yml for plain Bref** shows the same function and settings, to copy, in case the app leaves Cipi.
+  - Turning Lambda on, changing its settings and turning it off need Edit. Turning it off is not offered while the app is cut over. Every change runs as a job and asks first.
+- **Server → AWS** shows the third policy, `cipi-server-lambda`, when the server gives it. The set-up steps say it goes on the same role.
+
+### Changed — Firewall: one ban lifted at a time
+
+- **Banned now** shows, for each address, every ban it has: `sshd · failed SSH logins`, `recidive · repeat offenders` (amber: banned again and again within a day, kept out for a week), `CrowdSec`. Each comes with what is left of it ("6d 23h left", "for good").
+- **×** on one of them lifts that ban only, and the address's other bans stay. It asks first. This is `fail2ban-client set recidive unbanip <IP>` from the panel, without a shell. **Lift** (one ban) or **Lift all** (several) takes away every ban of the address, as *Unban* did, and asks first too.
+- On a server whose API cannot lift one ban at a time, the × is not offered: the API there would lift them all.
+- Numbered steps (Server → AWS, Lambda, Zero Trust) show their numbers again: the base CSS took the marker off every list, and the utilities those lists name were missing.
+
+### Not in the panel
+
+- Artisan on Lambda (`sudo cipi serverless run <app> -- …`) and removing Lambda from the server (`sudo cipi serverless uninstall`) are the server's shell. Both sections give the command.
+
 ## [4.23.0] — 2026-12-10
 
 **The audit trail shows what was done on the server too, and where people were.** Changes made with `sudo cipi` over SSH, by cron or by a timer are in the list next to the panel's, with the user who logged in, the SSH key and the address of the session. A panel record shows the address of the person signed in, not only the panel's own. The row of filters lines up.

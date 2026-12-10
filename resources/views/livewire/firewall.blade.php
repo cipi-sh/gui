@@ -207,7 +207,7 @@
                     <div class="card-header p-5 mb-0">
                         <div>
                             <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="warning" /> Banned now</h2>
-                            <p class="card-subtitle">Banned for a while by fail2ban (failed SSH logins, repeat offenders){{ ! empty($cs['running']) ? ' and CrowdSec (its scenarios)' : '' }}. Unban lifts every ban of the address.</p>
+                            <p class="card-subtitle">Banned for a while by fail2ban — <strong>sshd</strong> after failed SSH logins, <strong>recidive</strong> for a week when an address is banned again and again within a day{{ ! empty($cs['running']) ? ' — and by CrowdSec (its scenarios)' : '' }}. <strong>Lift</strong> takes away every ban of the address; <strong>×</strong> on one of them lifts that one only. A lifted ban starts short again next time.</p>
                         </div>
                         <span class="badge {{ count($bans) ? 'badge-amber' : 'badge-green' }}">{{ count($bans) }}</span>
                     </div>
@@ -218,11 +218,22 @@
                                 @forelse($bans as $ban)
                                     <tr wire:key="fw-ban-{{ $ban['ip'] }}">
                                         <td class="font-mono text-strong">{{ $ban['ip'] }}</td>
-                                        <td class="text-xs at-md" data-label="By">{{ implode(', ', $ban['by']) }}</td>
+                                        <td class="text-xs at-md" data-label="By" data-ban-sources>
+                                            <span class="flex flex-wrap gap-1">
+                                                @foreach($ban['sources'] as $src)
+                                                    <span class="badge {{ $src['repeat'] ? 'badge-amber' : 'badge-gray' }} inline-flex items-center gap-1" wire:key="fw-ban-{{ $ban['ip'] }}-{{ $src['from'] }}" data-ban-source="{{ $src['from'] }}">
+                                                        {{ $src['label'] }}@if($src['left'] !== '')<span class="text-subtle font-normal">· {{ $src['left'] }}</span>@endif
+                                                        @if($canManage && $src['liftable'] && count($ban['sources']) > 1)
+                                                            <button type="button" wire:click="unban(@js($ban['ip']), @js($src['from']))" data-confirm="Lift the {{ $src['label'] }} ban of {{ $ban['ip'] }}? Its other bans stay." class="btn btn-ghost btn-icon btn-xs leading-none" title="Lift this ban only" aria-label="Lift the {{ $src['label'] }} ban of {{ $ban['ip'] }}" wire:loading.attr="disabled" wire:target="unban">×</button>
+                                                        @endif
+                                                    </span>
+                                                @endforeach
+                                            </span>
+                                        </td>
                                         <td class="text-xs text-muted at-md" data-label="Reason">{{ $ban['reason'] ?: '—' }}@if($ban['duration'] !== '')<span class="block text-2xs text-subtle">{{ $ban['duration'] }} left</span>@endif</td>
                                         <td class="text-right cell-actions">
                                             @if($canManage)
-                                                <button type="button" wire:click="unban(@js($ban['ip']))" data-confirm="Unban {{ $ban['ip'] }}?" class="btn btn-ghost btn-sm" wire:loading.attr="disabled" wire:target="unban">Unban</button>
+                                                <button type="button" wire:click="unban(@js($ban['ip']))" data-confirm="{{ count($ban['sources']) > 1 ? 'Lift every ban of '.$ban['ip'].' ('.implode(', ', array_column($ban['sources'], 'from')).')?' : 'Lift the ban of '.$ban['ip'].'?' }}" class="btn btn-ghost btn-sm" wire:loading.attr="disabled" wire:target="unban">{{ count($ban['sources']) > 1 ? 'Lift all' : 'Lift' }}</button>
                                             @endif
                                         </td>
                                     </tr>

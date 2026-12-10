@@ -310,16 +310,34 @@ final class Firewall
     public static function bans(array $firewall): array
     {
         $rows = [];
+        // A server whose API lifts one ban at a time (cipi/api 1.59, Cipi 5.31) gives each jail its
+        // `bans`; an older one does not, and would take `from` for nothing and lift every ban.
+        $one = self::liftsOneBan($firewall);
         foreach ((array) ($firewall['fail2ban']['jails'] ?? []) as $jail) {
             if (! is_array($jail)) {
                 continue;
+            }
+            $name = (string) ($jail['jail'] ?? '');
+            $times = [];
+            foreach ((array) ($jail['bans'] ?? []) as $b) {
+                if (is_array($b) && is_string($b['ip'] ?? null)) {
+                    $times[$b['ip']] = $b;
+                }
             }
             foreach ((array) ($jail['banned'] ?? []) as $ip) {
                 if (! is_string($ip) || $ip === '') {
                     continue;
                 }
-                $rows[$ip] ??= ['ip' => $ip, 'by' => [], 'reason' => '', 'duration' => ''];
-                $rows[$ip]['by'][] = 'fail2ban · '.(string) ($jail['jail'] ?? '');
+                $rows[$ip] ??= ['ip' => $ip, 'by' => [], 'reason' => '', 'duration' => '', 'sources' => []];
+                $rows[$ip]['by'][] = 'fail2ban · '.$name;
+                $t = $times[$ip] ?? [];
+                $rows[$ip]['sources'][] = [
+                    'from' => $name,
+                    'label' => self::jailLabel($name),
+                    'left' => self::banLeft($t['left'] ?? null, (bool) ($t['permanent'] ?? false)),
+                    'repeat' => (bool) ($jail['repeat_offenders'] ?? ($name === 'recidive')),
+                    'liftable' => $one && preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $name) === 1,
+                ];
             }
         }
         foreach ((array) ($firewall['crowdsec']['decisions'] ?? []) as $d) {
@@ -327,13 +345,56 @@ final class Firewall
             if ($ip === '') {
                 continue;
             }
-            $rows[$ip] ??= ['ip' => $ip, 'by' => [], 'reason' => '', 'duration' => ''];
+            $rows[$ip] ??= ['ip' => $ip, 'by' => [], 'reason' => '', 'duration' => '', 'sources' => []];
             $rows[$ip]['by'][] = 'CrowdSec';
             $rows[$ip]['reason'] = (string) ($d['reason'] ?? '');
             $rows[$ip]['duration'] = (string) ($d['duration'] ?? '');
+            $rows[$ip]['sources'][] = ['from' => 'crowdsec', 'label' => 'CrowdSec', 'left' => (string) ($d['duration'] ?? '') !== '' ? $d['duration'].' left' : '', 'repeat' => false, 'liftable' => $one];
         }
 
         return array_values($rows);
+    }
+
+    /** The server lifts one ban at a time: each jail comes with its `bans` (cipi/api 1.59+). */
+    public static function liftsOneBan(array $firewall): bool
+    {
+        foreach ((array) ($firewall['fail2ban']['jails'] ?? []) as $jail) {
+            if (is_array($jail) && array_key_exists('bans', $jail)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** What a jail Cipi sets up is for. */
+    public static function jailLabel(string $jail): string
+    {
+        return match ($jail) {
+            'sshd' => 'sshd · failed SSH logins',
+            'recidive' => 'recidive · repeat offenders',
+            default => $jail,
+        };
+    }
+
+    /** 6d 23h left, for good, or nothing when the server does not say. */
+    public static function banLeft(mixed $left, bool $permanent = false): string
+    {
+        if ($permanent) {
+            return 'for good';
+        }
+        if (! is_numeric($left)) {
+            return '';
+        }
+        $s = max(0, (int) $left);
+        [$d, $h, $m] = [intdiv($s, 86400), intdiv($s % 86400, 3600), intdiv($s % 3600, 60)];
+
+        return match (true) {
+            $d > 0 => $d.'d'.($h > 0 ? ' '.$h.'h' : '').' left',
+            $h > 0 => $h.'h'.($m > 0 ? ' '.$m.'m' : '').' left',
+            $m > 0 => $m.'m left',
+            default => $s.'s left',
+        };
     }
 
     /**

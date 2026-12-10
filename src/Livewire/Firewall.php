@@ -251,8 +251,12 @@ class Firewall extends Component
         $this->change(fn (CipiApiClient $api) => $api->firewallAttempts(null), 'Back to the default threshold.');
     }
 
-    /** An address the page lists as banned — by fail2ban, CrowdSec or both. */
-    public function unban(string $ip): void
+    /**
+     * Lift the bans of an address the page lists as banned — by fail2ban, CrowdSec or both: every
+     * one, or with $from the one of a source the page lists for it (a jail such as recidive, or
+     * crowdsec), on a server that lifts one ban at a time.
+     */
+    public function unban(string $ip, ?string $from = null): void
     {
         if (! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
             return;
@@ -262,7 +266,18 @@ class Firewall extends Component
             return;
         }
 
-        $this->change(fn (CipiApiClient $api) => $api->firewallUnban($ip), 'Unbanned '.$ip.'.');
+        if ($from !== null) {
+            $row = collect(F::bans($this->firewall))->firstWhere('ip', $ip);
+            $source = collect((array) ($row['sources'] ?? []))->firstWhere('from', $from);
+            if (! is_array($source) || ! ($source['liftable'] ?? false)) {
+                return;
+            }
+            $this->change(fn (CipiApiClient $api) => $api->firewallUnban($ip, $from), 'The '.$source['label'].' ban of '.$ip.' lifted; its other bans stay.');
+
+            return;
+        }
+
+        $this->change(fn (CipiApiClient $api) => $api->firewallUnban($ip), 'Every ban of '.$ip.' lifted.');
     }
 
     // ── The visitor's address behind Cloudflare ───────────────────────

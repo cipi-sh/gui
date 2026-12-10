@@ -8,6 +8,7 @@ use CipiGui\Livewire\Concerns\ManagesAuditTrail;
 use CipiGui\Livewire\Concerns\ManagesBackups;
 use CipiGui\Livewire\Concerns\ManagesMesh;
 use CipiGui\Livewire\Concerns\ManagesServerAws;
+use CipiGui\Livewire\Concerns\ManagesServerServerless;
 use CipiGui\Livewire\Concerns\ManagesServerDomain;
 use CipiGui\Livewire\Concerns\ManagesSync;
 use CipiGui\Livewire\Concerns\ManagesUpdatePolicy;
@@ -31,6 +32,7 @@ class ServerManage extends Component
     use ManagesBackups;
     use ManagesMesh;
     use ManagesServerAws;
+    use ManagesServerServerless;
     use ManagesServerDomain;
     use ManagesSync;
     use ManagesUpdatePolicy;
@@ -53,6 +55,7 @@ class ServerManage extends Component
         'search' => 'Search',
         'packages' => 'Packages',
         'aws' => 'AWS',
+        'serverless' => 'Lambda',
         'zt' => 'Zero Trust',
         'sync' => 'Transfer',
         'updates' => 'Updates',
@@ -63,7 +66,7 @@ class ServerManage extends Component
     /** The section column groups TABS under these headings, in this order. */
     public const TAB_GROUPS = [
         'General' => ['overview', 'domain', 'metrics', 'health', 'monitor'],
-        'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages', 'aws'],
+        'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages', 'aws', 'serverless'],
         'Security' => ['ssh', 'firewall', 'zt', 'ip', 'audit'],
         'Operations' => ['backups', 'sync', 'updates', 'smtp', 'disk'],
     ];
@@ -383,6 +386,8 @@ class ServerManage extends Component
             'sync' => fn () => $this->loadSync(),
             'updates' => fn () => $this->loadUpdatePolicy(),
             'aws' => fn () => $this->loadAws(),
+            // Whether AWS itself is set up, then what Lambda has on this server.
+            'serverless' => fn () => [$this->loadAws(), $this->loadServerless()],
             'ip' => fn () => $this->ipWhitelist = $this->client()->getIpWhitelist(),
             'audit' => fn () => $this->loadAuditTrail(),
             default => null,

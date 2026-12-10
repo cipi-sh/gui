@@ -6,6 +6,7 @@
     $awEc2 = (bool) ($aw['ec2'] ?? false);
     $awBoundary = (string) ($aw['boundary_policy'] ?? 'cipi-app-boundary');
     $awRole = (string) ($aw['suggested_role'] ?? 'cipi-server');
+    $awLambda = 'cipi-server-lambda';
 @endphp
 <div class="grid grid-cols-1 lg:grid-cols-5 gap-4" data-server-aws>
     <div class="lg:col-span-3 space-y-4">
@@ -33,9 +34,10 @@
                         <li>IAM → Roles → Create role → AWS service: EC2 → attach <code>{{ $awRole }}</code>, named <code>{{ $awRole }}</code>.</li>
                         <li>EC2 → this instance → Actions → Security → Modify IAM role → <code>{{ $awRole }}</code>.</li>
                         <li>Then set it up here.</li>
+                        <li>For Laravel apps on Lambda as well (Server → Lambda): IAM → Policies → Create policy with the third document, named <code>{{ $awLambda }}</code>, and attach it to the same role. Without it, SES and S3 work all the same.</li>
                     </ol>
                     <div class="flex flex-wrap gap-2">
-                        <button type="button" class="btn btn-secondary" wire:click="loadAwsPolicy" wire:loading.attr="disabled" wire:target="loadAwsPolicy"><x-cipi::icon name="document" /> Show the two policies</button>
+                        <button type="button" class="btn btn-secondary" wire:click="loadAwsPolicy" wire:loading.attr="disabled" wire:target="loadAwsPolicy"><x-cipi::icon name="document" /> Show the policies</button>
                         @if($canManage)
                             <button type="button" class="btn btn-primary" wire:click="installAws" data-confirm="Set up AWS on this server? The role of the instance is checked, and a firewall rule lets only root reach the instance metadata." @disabled($jobRunning)><x-cipi::icon name="shield" /> Set up AWS</button>
                         @endif
@@ -61,7 +63,7 @@
                     <x-cipi::alert type="warning" class="mt-4">The firewall rule that keeps the role for root is not working: any user of the server could use it. Set AWS up again to put it back.</x-cipi::alert>
                 @endif
                 <div class="flex flex-wrap gap-2 mt-4">
-                    <button type="button" class="btn btn-secondary btn-sm" wire:click="loadAwsPolicy" wire:loading.attr="disabled" wire:target="loadAwsPolicy"><x-cipi::icon name="document" /> The two policies</button>
+                    <button type="button" class="btn btn-secondary btn-sm" wire:click="loadAwsPolicy" wire:loading.attr="disabled" wire:target="loadAwsPolicy"><x-cipi::icon name="document" /> The policies</button>
                     @if($canManage)
                         <button type="button" class="btn btn-secondary btn-sm" wire:click="installAws" data-confirm="Set AWS up again? The role is checked again and the firewall rule written again." @disabled($jobRunning)><x-cipi::icon name="refresh" /> Set up again</button>
                     @endif
@@ -72,7 +74,17 @@
         @if($awsPolicyError)
             <x-cipi::alert type="warning">{{ $awsPolicyError }}</x-cipi::alert>
         @elseif($awsPolicy)
-            @foreach([[$awsPolicy['boundary_name'] ?? $awBoundary, $awsPolicy['boundary_policy'] ?? [], 'The most any app can ever do: SES sending, and its own bucket.'], [$awsPolicy['role_name'] ?? $awRole, $awsPolicy['server_policy'] ?? [], 'For the role of the instance: users only under /cipi/ and only with the boundary above, which it cannot change or remove.']] as [$pName, $pDoc, $pWhat])
+            @php
+                $awPolicies = [
+                    [$awsPolicy['boundary_name'] ?? $awBoundary, $awsPolicy['boundary_policy'] ?? [], 'The most any app can ever do: SES sending, its own bucket — and, for an app on Lambda, its function\'s logs, the subnet and its own parameters.'],
+                    [$awsPolicy['role_name'] ?? $awRole, $awsPolicy['server_policy'] ?? [], 'For the role of the instance: users only under /cipi/ and only with the boundary above, which it cannot change or remove.'],
+                ];
+                if (! empty($awsPolicy['server_lambda_policy'])) {
+                    // A server whose API knows Lambda: the third policy, for the same role.
+                    $awPolicies[] = [$awsPolicy['server_lambda_policy_name'] ?? $awLambda, $awsPolicy['server_lambda_policy'], 'For Lambda, attached to the same role: functions, roles and parameters only under cipi-, every role with the boundary above; the subnet, API Gateway, the certificate and CloudFront of an app in primary mode.'];
+                }
+            @endphp
+            @foreach($awPolicies as [$pName, $pDoc, $pWhat])
                 <div class="card" data-aws-policy="{{ $pName }}" wire:key="aws-policy-{{ $pName }}">
                     <div class="card-header">
                         <div>

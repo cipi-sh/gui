@@ -1364,10 +1364,13 @@ class CipiApiClient
         return $this->firewallChange('put', '/firewall/attempts', ['attempts' => $attempts]);
     }
 
-    /** fail2ban's jails and CrowdSec's decisions alike. */
-    public function firewallUnban(string $ip): array
+    /**
+     * fail2ban's jails and CrowdSec's decisions alike; with $from one source only — a jail
+     * (recidive, sshd, …) or crowdsec (API 1.59+, Cipi 5.31+).
+     */
+    public function firewallUnban(string $ip, ?string $from = null): array
     {
-        return $this->firewallChange('delete', '/firewall/bans', ['ip' => $ip]);
+        return $this->firewallChange('delete', '/firewall/bans', ['ip' => $ip, 'from' => $from]);
     }
 
     public function crowdsecAllow(string $address): array
@@ -1855,7 +1858,7 @@ class CipiApiClient
         return $this->get('/aws')['data'] ?? [];
     }
 
-    /** The two IAM policies to create: {account, region, boundary_name, role_name, boundary_policy, server_policy}. */
+    /** The IAM policies to create: {account, region, boundary_name, role_name, boundary_policy, server_policy} — and server_lambda_policy(_name) on a server that knows Lambda. */
     public function awsPolicy(): array
     {
         return $this->get('/aws/policy')['data'] ?? [];
@@ -1911,6 +1914,92 @@ class CipiApiClient
     public function appAwsRotateKey(string $name): array
     {
         return $this->post("/apps/{$name}/aws/keys/rotate");
+    }
+
+    // ── Lambda: a Laravel app on AWS Lambda too, on a server set up for AWS (API 1.59+) ────
+    // Reads need serverless-view, changes serverless-manage and are jobs.
+    // Never from here: artisan on Lambda (`serverless run`) and removing
+    // Lambda from the server (`serverless uninstall`) — the server's shell.
+
+    /** {setup, nat, vpc, subnet, cidr, private_ip, bucket, proxy, ports, setup_at, apps: [{app, mode, version, routes, live}]}. */
+    public function serverless(): array
+    {
+        return $this->get('/serverless', [], 60)['data'] ?? [];
+    }
+
+    /** The functions' private subnet, the NAT, the proxy, the bucket: a job. */
+    public function serverlessSetup(?string $nat = null): array
+    {
+        return $this->post('/serverless/setup', $nat !== null ? ['nat' => $nat] : []);
+    }
+
+    /**
+     * {app, enabled, mode, memory, timeout, concurrency, concurrency_reserved, routes, version, alias_version,
+     * release, release_on_ec2, in_sync, deployed_at, php, arch, functions, env, primary} — no secret.
+     * In primary mode ACM is asked about the certificate: up to a minute.
+     */
+    public function appServerless(string $name): array
+    {
+        return $this->get("/apps/{$name}/serverless", [], 60)['data'] ?? [];
+    }
+
+    /** {app, mode, ok, checks: [{status, item, hint}]}: what the app still needs to run on Lambda. */
+    public function appServerlessDoctor(string $name, bool $primary = false): array
+    {
+        return $this->get("/apps/{$name}/serverless/doctor", $primary ? ['mode' => 'primary'] : [], 90)['data'] ?? [];
+    }
+
+    /** {app, function, since, lines}: what CloudWatch has, the last 2000 lines. */
+    public function appServerlessLogs(string $name, string $since = '1h', string $function = 'web'): array
+    {
+        return $this->get("/apps/{$name}/serverless/logs", ['since' => $since, 'function' => $function], 90)['data'] ?? [];
+    }
+
+    /** {app, filename, yaml}: a serverless.yml for plain Bref, with what Cipi made. */
+    public function appServerlessEject(string $name): array
+    {
+        return $this->get("/apps/{$name}/serverless/eject", [], 60)['data'] ?? [];
+    }
+
+    /**
+     * Turn Lambda on, or change its settings: a job. What is left out keeps its value;
+     * routes_vps as [] means none.
+     *
+     * @param  array{mode: string, routes?: list<string>, memory?: int, timeout?: int, concurrency?: int, assets?: list<string>, routes_vps?: list<string>, origin?: string}  $settings
+     */
+    public function appServerlessEnable(string $name, array $settings): array
+    {
+        return $this->post("/apps/{$name}/serverless", $settings);
+    }
+
+    /** Lambda off for the app: what Cipi made on AWS is removed; the app stays on the server. A job. */
+    public function appServerlessDisable(string $name): array
+    {
+        return $this->delete("/apps/{$name}/serverless");
+    }
+
+    /** The release on the server, on Lambda too: a job. */
+    public function appServerlessDeploy(string $name, bool $force = false): array
+    {
+        return $this->post("/apps/{$name}/serverless/deploy", $force ? ['force' => true] : []);
+    }
+
+    /** The app's .env to the function — secrets to SSM: a job. */
+    public function appServerlessEnvSync(string $name): array
+    {
+        return $this->post("/apps/{$name}/serverless/env/sync");
+    }
+
+    /** Primary mode: the checks, then the DNS records that send the domains to CloudFront. A job. */
+    public function appServerlessCutover(string $name): array
+    {
+        return $this->post("/apps/{$name}/serverless/cutover");
+    }
+
+    /** Primary mode: the DNS records that send the domains back to this server. A job. */
+    public function appServerlessFailback(string $name): array
+    {
+        return $this->post("/apps/{$name}/serverless/failback");
     }
 
     public function backupDatabase(string $name, ?string $engine = null): array
