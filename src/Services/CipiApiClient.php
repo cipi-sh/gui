@@ -1364,10 +1364,13 @@ class CipiApiClient
         return $this->firewallChange('put', '/firewall/attempts', ['attempts' => $attempts]);
     }
 
-    /** fail2ban's jails and CrowdSec's decisions alike. */
-    public function firewallUnban(string $ip): array
+    /**
+     * fail2ban's jails and CrowdSec's decisions alike; with $from one source only — a jail
+     * (recidive, sshd, …) or crowdsec (API 1.59+, Cipi 5.31+).
+     */
+    public function firewallUnban(string $ip, ?string $from = null): array
     {
-        return $this->firewallChange('delete', '/firewall/bans', ['ip' => $ip]);
+        return $this->firewallChange('delete', '/firewall/bans', ['ip' => $ip, 'from' => $from]);
     }
 
     public function crowdsecAllow(string $address): array

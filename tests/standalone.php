@@ -1784,6 +1784,41 @@ namespace {
         'Server → AWS: the third policy, for Lambda, when the server gives it; the steps say where it goes');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm24) ? $vm24[1] : '0'), '4.24.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.24.0]'), 'version 4.24.0+ (changelog 4.24.0)');
 
+    echo "--- 4.24.0: one ban lifted at a time (recidive, sshd, CrowdSec), with what is left of each\n";
+    $FWb = \CipiGui\Support\Firewall::class;
+    $fw59 = ['fail2ban' => ['jails' => [
+        ['jail' => 'sshd', 'banned' => ['203.0.113.7', '198.51.100.20'], 'repeat_offenders' => false, 'bans' => [['ip' => '203.0.113.7', 'left' => 82800, 'permanent' => false], ['ip' => '198.51.100.20', 'left' => 600]]],
+        ['jail' => 'recidive', 'banned' => ['203.0.113.7', '11.2.3.45'], 'repeat_offenders' => true, 'bans' => [['ip' => '203.0.113.7', 'left' => 601200], ['ip' => '11.2.3.45', 'left' => null, 'permanent' => true]]],
+    ]], 'crowdsec' => ['decisions' => [['ip' => '203.0.113.7', 'reason' => 'crowdsecurity/ssh-bf', 'duration' => '3h59m']]]];
+    $b59 = $FWb::bans($fw59);
+    $r7 = $b59[0];
+    $check($r7['ip'] === '203.0.113.7' && $r7['by'] === ['fail2ban · sshd', 'fail2ban · recidive', 'CrowdSec']
+        && array_column($r7['sources'], 'from') === ['sshd', 'recidive', 'crowdsec'] && array_column($r7['sources'], 'left') === ['23h left', '6d 23h left', '3h59m left']
+        && $r7['sources'][1]['repeat'] === true && $r7['sources'][1]['label'] === 'recidive · repeat offenders' && $r7['sources'][0]['label'] === 'sshd · failed SSH logins'
+        && array_unique(array_column($r7['sources'], 'liftable')) === [true],
+        'bans: each source of an address — the jail for people, what is left, recidive marked, each one liftable');
+    $r45 = array_values(array_filter($b59, fn ($r) => $r['ip'] === '11.2.3.45'))[0];
+    $check($r45['sources'][0]['left'] === 'for good' && $FWb::banLeft(30) === '30s left' && $FWb::banLeft(3660) === '1h 1m left' && $FWb::banLeft(86400) === '1d left' && $FWb::banLeft(null) === '' && $FWb::banLeft('x') === '',
+        'what is left: for good, seconds, hours and minutes, days; nothing when the server does not say');
+    $old58 = $FWb::bans(['fail2ban' => ['jails' => [['jail' => 'sshd', 'banned' => ['203.0.113.7']], ['jail' => 'recidive', 'banned' => ['203.0.113.7']]]]]);
+    $check(! $FWb::liftsOneBan(['fail2ban' => ['jails' => [['jail' => 'sshd', 'banned' => []]]]]) && $FWb::liftsOneBan($fw59)
+        && array_unique(array_column($old58[0]['sources'], 'liftable')) === [false] && $old58[0]['sources'][1]['repeat'] === true,
+        'an older API (no bans per jail) would lift every ban for one: no source is liftable alone there');
+    $fwc24 = $read('src/Livewire/Firewall.php');
+    $unbanBody = (string) (preg_match('/public function unban\(string \$ip, \?string \$from = null\): void\s*\{(.*?)\n    \}/s', $fwc24, $um) ? $um[1] : '');
+    $check($unbanBody !== '' && str_contains($unbanBody, "if (! \$this->serverAllowed(Access::MANAGE") && str_contains($unbanBody, "in_array(\$ip, array_column(F::bans(\$this->firewall), 'ip'), true)")
+        && str_contains($unbanBody, "! (\$source['liftable'] ?? false)") && str_contains($unbanBody, '$api->firewallUnban($ip, $from)'),
+        'lifting one source: Manage, an address the page lists, a source the page lists for it, on a server that can');
+    $check(str_contains($client, "public function firewallUnban(string \$ip, ?string \$from = null): array") && str_contains($client, "['ip' => \$ip, 'from' => \$from]"),
+        'the client: DELETE /firewall/bans with from, left out when null');
+    $fwv24 = (string) file_get_contents($root.'/resources/views/livewire/firewall.blade.php');
+    $check(str_contains($fwv24, "@if(\$canManage && \$src['liftable'] && count(\$ban['sources']) > 1)") && str_contains($fwv24, "wire:click=\"unban(@js(\$ban['ip']), @js(\$src['from']))\" data-confirm=\"Lift the {{ \$src['label'] }} ban of {{ \$ban['ip'] }}? Its other bans stay.\"")
+        && str_contains($fwv24, "wire:click=\"unban(@js(\$ban['ip']))\" data-confirm=") && str_contains($fwv24, "'Lift all' : 'Lift'") && ! str_contains($fwv24, '>Unban<'),
+        'the page: × on one source when there are several (asks first), Lift or Lift all for every ban (asks first)');
+    $css24 = (string) file_get_contents($root.'/resources/css/cipi-gui.css');
+    $check(str_contains($css24, '.list-decimal { list-style: decimal; }') && str_contains($css24, '.pl-5 { padding-left: 1.25rem; }') && str_contains($css24, '.gap-y-3 { row-gap: 0.75rem; }') && str_contains($css24, '.h-32 { height: 8rem; }') && str_contains($css24, '.leading-none { line-height: 1; }'),
+        'the utilities the views name: numbered steps show their numbers again (the base takes the marker off ol)');
+
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }
