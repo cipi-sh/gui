@@ -1601,6 +1601,31 @@ namespace {
     $check(str_contains($smv22, 'wire:click="verifyAuditTrail"') && str_contains($smv22, 'data-audit-chain=') && str_contains($smv22, '/var/log/cipi/audit.log') && str_contains($smv22, "(ability <code>audit-view</code>"),
         'the view: the chain, root\'s copy on the server, and the ability a token needs');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm22) ? $vm22[1] : '0'), '4.22.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.22.0]'), 'version 4.22.0+ (changelog 4.22.0)');
+    echo "--- 4.23.0: the audit trail — changes made over SSH, where the person is, a row of filters that lines up\n";
+    $cl23 = $read('src/Services/CipiApiClient.php');
+    $at23 = $read('src/Livewire/Concerns/ManagesAuditTrail.php');
+    $smv23 = $read('resources/views/livewire/server-manage.blade.php');
+    $form23 = (string) (preg_match('/<form wire:submit="filterAuditTrail".*?<\/form>/s', $smv23, $fm23) ? $fm23[0] : '');
+    $check(str_contains($cl23, "\$request->withHeaders(['X-Cipi-Actor-Ip' => \$ip])") && str_contains($cl23, 'if (app()->runningInConsole()) {') && str_contains($cl23, 'filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : null')
+        && strpos($cl23, "'X-Cipi-Actor-Ip'") > strpos($cl23, "\$actor = self::actor();"),
+        'with who is signed in, where the browser is (X-Cipi-Actor-Ip): one IP address, never from a job or a command');
+    $check(str_contains($at23, "'source' => \$this->auditSource,") && str_contains($at23, "'include_audit_reads' => \$this->auditShowReads ? 1 : 0,") && str_contains($at23, "public bool \$auditShowReads = false;")
+        && str_contains($at23, "'auditSource' => 'required|in:all,api,server',") && str_contains($at23, 'in:api.request,api.read,mcp.call,auth.denied,cli.action'),
+        'the list asks for both sources by default, and leaves out who opened this page unless asked');
+    $check($form23 !== '' && str_contains($form23, '<button type="submit" class="btn btn-primary field-action">Show</button>') && str_contains($form23, '<label class="check field-action"><input type="checkbox" wire:model="auditShowReads">')
+        && substr_count($form23, '<label for="audit-') === 4 && ! str_contains($form23, 'btn-sm') && ! str_contains($form23, 'items-end'),
+        'the row of filters: a label over each field, Show on the line of the inputs (field-action)');
+    $check(str_contains($form23, '<option value="server">the server (sudo cipi)</option>') && str_contains($form23, '<option value="cli.action">changes on the server</option>'), 'filters: where (everywhere, the panel, the server) and the server\'s changes');
+    $check(str_contains($smv23, "\$isServer = (\$r['source'] ?? 'api') === 'server';") && str_contains($smv23, 'data-audit-source=') && str_contains($smv23, "\$this->auditOriginBadge(\$r['origin'] ?? null)")
+        && str_contains($smv23, "key {{ \$r['key'] }}") && str_contains($smv23, "{{ \$r['command'] }}"),
+        'a change made on the server: who logged in, the SSH key, the address, what and the command');
+    $check(str_contains($smv23, "@elseif(\$actorIp !== '' && \$actorIp !== \$seenIp)") && str_contains($smv23, 'via {{ $seenIp }}'), 'a panel record: the browser\'s address, via the address the API saw');
+    $check(str_contains($smv23, "\$chains[] = ['The server', \$auditChain['server'], 'sudo cipi audit verify'];") && str_contains($smv23, "@elseif(\$chain === 'unavailable')"), 'Verify: both chains, the server\'s when the API has it');
+    $aud23 = ($ai23 = strrpos($smv23, "@elseif(\$activeTab === 'audit')")) !== false ? substr($smv23, $ai23, (int) strpos($smv23, "@elseif(\$activeTab === 'ip')", $ai23) - $ai23) : '';
+    $check($aud23 !== '' && str_contains($aud23, 'data-audit-server-missing') && str_contains($aud23, 'sudo cipi self-update && sudo cipi api update') && ! preg_match('/\b(Cipi|API) [0-9]+\.[0-9]+/', $aud23),
+        'an older server says why the SSH changes are missing, and what to run — naming no version');
+    $check(str_contains($at23, "'ssh' => ['SSH', 'badge-amber'],") && str_contains($at23, "'cli.action' => ['on the server', 'badge-accent'],"), 'badges: SSH, cron, timer, the panel; a change on the server');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm23) ? $vm23[1] : '0'), '4.23.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.23.0]'), 'version 4.23.0+ (changelog 4.23.0)');
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

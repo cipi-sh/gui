@@ -302,7 +302,10 @@ class CipiApiClient
         return $this->get('/audit-log', array_filter($filters, fn ($v) => $v !== null && $v !== ''));
     }
 
-    /** The hash chain of the trail: {records, first_seq, last_seq, chain: ok|broken|empty, broken_at, reason}. */
+    /**
+     * The hash chain of the trail: {records, first_seq, last_seq, chain: ok|broken|empty, broken_at, reason}
+     * and, from API 1.58 on, the server's ledger under `server` (chain: ok|broken|empty|unavailable).
+     */
     public function auditLogVerify(): array
     {
         return $this->get('/audit-log/verify', [], 120)['data'] ?? [];
@@ -2212,6 +2215,13 @@ class CipiApiClient
         $actor = self::actor();
         if ($actor !== null) {
             $request = $request->withHeaders(['X-Cipi-Actor' => $actor]);
+            // …and where that person is (API 1.58+): the panel calls the API
+            // from its own server, which is all the API sees — 127.0.0.1 when
+            // both are on one machine.
+            $ip = self::actorIp();
+            if ($ip !== null) {
+                $request = $request->withHeaders(['X-Cipi-Actor-Ip' => $ip]);
+            }
         }
 
         return $request
@@ -2220,6 +2230,25 @@ class CipiApiClient
             ->withUserAgent('cipi-gui/'.\CipiGui\Support\Theme::VERSION)
             ->timeout((int) config('cipi-gui.http_timeout', 30))
             ->connectTimeout((int) config('cipi-gui.http_connect_timeout', 10));
+    }
+
+    /**
+     * The address of the browser of who is signed in, as this panel sees it
+     * (behind a proxy: what the app's trusted proxies resolve); null in a
+     * queue job or a command, and for anything that is not one IP address.
+     */
+    public static function actorIp(): ?string
+    {
+        try {
+            if (app()->runningInConsole()) {
+                return null;
+            }
+            $ip = request()->ip();
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : null;
     }
 
     /** The signed-in user's e-mail, one printable line of at most 190 characters; null outside a request. */

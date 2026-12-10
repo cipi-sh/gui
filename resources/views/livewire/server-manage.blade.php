@@ -1313,47 +1313,84 @@
                 $total = (int) ($meta['total'] ?? 0);
                 $perPage = max(1, (int) ($meta['per_page'] ?? 50));
                 $pages = (int) ceil($total / $perPage);
+                $srvSide = is_array($meta['sources']['server'] ?? null) ? $meta['sources']['server'] : null;
+                $hasSources = is_array($meta['sources'] ?? null);
             @endphp
             <div class="space-y-4" data-audit-trail>
                 <div class="card">
                     <div class="card-header">
                         <div>
                             <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="shield" /> Audit trail</h2>
-                            <p class="card-subtitle">What was changed, read (an app's <code>.env</code>, the backup key) or refused through this panel, the API and MCP — by which token, from which address, for whom. The panel tells the API who is signed in; the API records it next to the token.</p>
+                            <p class="card-subtitle">Who changed what on this server: through this panel, the API and MCP — by which token, for whom, from where — and on the server itself with <code>sudo cipi</code> over SSH, by cron or by a timer — the user who logged in, the SSH key and address of the session, the command without its secrets. Reads of a secret (an app's <code>.env</code>, the backup key) and refused requests too.</p>
                         </div>
-                        <button type="button" wire:click="verifyAuditTrail" wire:loading.attr="disabled" wire:target="verifyAuditTrail" class="btn btn-secondary btn-sm"><x-cipi::icon name="shield" /> Verify the chain</button>
+                        <button type="button" wire:click="verifyAuditTrail" wire:loading.attr="disabled" wire:target="verifyAuditTrail" class="btn btn-secondary btn-sm"><x-cipi::icon name="shield" /> Verify the chains</button>
                     </div>
                     @if($auditChain !== null)
-                        @php $chain = (string) ($auditChain['chain'] ?? ''); @endphp
-                        <div class="px-5 pb-4" data-audit-chain="{{ $chain }}">
-                            @if($chain === 'ok')
-                                <x-cipi::alert type="success">Intact: {{ (int) ($auditChain['records'] ?? 0) }} records, #{{ $auditChain['first_seq'] ?? '?' }} to #{{ $auditChain['last_seq'] ?? '?' }}. Each one carries the hash of the one before it.</x-cipi::alert>
-                            @elseif($chain === 'empty')
-                                <x-cipi::alert type="info">Nothing recorded yet.</x-cipi::alert>
-                            @elseif($chain === 'broken')
-                                <x-cipi::alert type="danger" title="The chain is broken at record #{{ $auditChain['broken_at'] ?? '?' }}">{{ $auditChain['reason'] ?? '' }}. The copy kept by root on the server is the one to read: <code>sudo cipi compliance</code>.</x-cipi::alert>
-                            @else
-                                <x-cipi::alert type="warn">The chain could not be checked: {{ $auditChain['reason'] ?? '' }}</x-cipi::alert>
-                            @endif
+                        @php
+                            $chains = [['The panel and the API', $auditChain, 'sudo cipi compliance']];
+                            if (is_array($auditChain['server'] ?? null)) {
+                                $chains[] = ['The server', $auditChain['server'], 'sudo cipi audit verify'];
+                            }
+                        @endphp
+                        <div class="px-5 pb-4 space-y-2">
+                            @foreach($chains as [$chainName, $ch, $chainCmd])
+                                @php $chain = (string) ($ch['chain'] ?? ''); @endphp
+                                <div data-audit-chain="{{ $chain }}">
+                                    @if($chain === 'ok')
+                                        <x-cipi::alert type="success">{{ $chainName }}: intact — {{ (int) ($ch['records'] ?? 0) }} records, #{{ $ch['first_seq'] ?? '?' }} to #{{ $ch['last_seq'] ?? '?' }}. Each one carries the hash of the one before it.</x-cipi::alert>
+                                    @elseif($chain === 'empty')
+                                        <x-cipi::alert type="info">{{ $chainName }}: nothing recorded yet.</x-cipi::alert>
+                                    @elseif($chain === 'broken')
+                                        <x-cipi::alert type="danger" title="{{ $chainName }}: the chain is broken at record #{{ $ch['broken_at'] ?? '?' }}">{{ $ch['reason'] ?? '' }}. Compare it with root's copy on the server: <code>{{ $chainCmd }}</code>.</x-cipi::alert>
+                                    @elseif($chain === 'unavailable')
+                                        <x-cipi::alert type="info">{{ $chainName }}: {{ $ch['reason'] ?? 'not available here' }}</x-cipi::alert>
+                                    @else
+                                        <x-cipi::alert type="warn">{{ $chainName }}: the chain could not be checked — {{ $ch['reason'] ?? '' }}</x-cipi::alert>
+                                    @endif
+                                </div>
+                            @endforeach
                         </div>
                     @endif
-                    <form wire:submit="filterAuditTrail" class="px-5 pb-5 flex flex-wrap items-start gap-3">
-                        <label class="text-sm">Days <input type="number" min="1" max="3650" wire:model="auditDays" class="w-24"></label>
-                        <label class="text-sm">App <input type="text" wire:model="auditApp" placeholder="any" class="w-40 font-mono"></label>
-                        <label class="text-sm">Kind
-                            <select wire:model="auditEvent">
+                    <form wire:submit="filterAuditTrail" class="px-5 pb-5 flex flex-wrap items-start gap-3" data-audit-filters>
+                        <div class="w-24">
+                            <label for="audit-days">Days</label>
+                            <input id="audit-days" type="number" min="1" max="3650" wire:model="auditDays">
+                            @error('auditDays') <p class="field-error">{{ $message }}</p> @enderror
+                        </div>
+                        <div class="w-40">
+                            <label for="audit-app">App</label>
+                            <input id="audit-app" type="text" wire:model="auditApp" placeholder="any" class="font-mono">
+                            @error('auditApp') <p class="field-error">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label for="audit-source">Where</label>
+                            <select id="audit-source" wire:model="auditSource">
+                                <option value="all">everywhere</option>
+                                <option value="api">this panel, the API, MCP</option>
+                                <option value="server">the server (sudo cipi)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="audit-kind">Kind</label>
+                            <select id="audit-kind" wire:model="auditEvent">
                                 <option value="">everything</option>
-                                <option value="api.request">changes</option>
+                                <option value="cli.action">changes on the server</option>
+                                <option value="api.request">changes through the API</option>
                                 <option value="api.read">secrets read</option>
                                 <option value="mcp.call">MCP tools</option>
                                 <option value="auth.denied">refused</option>
                             </select>
-                        </label>
-                        <button type="submit" class="btn btn-primary btn-sm">Show</button>
-                        @error('auditDays') <p class="field-error">{{ $message }}</p> @enderror
-                        @error('auditApp') <p class="field-error">{{ $message }}</p> @enderror
+                        </div>
+                        <label class="check field-action"><input type="checkbox" wire:model="auditShowReads"> Who opened this page</label>
+                        <button type="submit" class="btn btn-primary field-action">Show</button>
                     </form>
                 </div>
+
+                @if($srvSide !== null && ($srvSide['available'] ?? true) === false && ! empty($srvSide['reason']))
+                    <x-cipi::alert type="info" data-audit-server-missing>Changes made on the server over SSH are not in this list. {{ $srvSide['reason'] }}</x-cipi::alert>
+                @elseif($auditTrail !== [] && ! $hasSources && $auditSource !== 'api')
+                    <x-cipi::alert type="info" data-audit-server-missing>Changes made on the server over SSH are not in this list: this server's API does not read them yet. On the server: <code>sudo cipi self-update && sudo cipi api update</code>.</x-cipi::alert>
+                @endif
 
                 <div class="card">
                     @if($records === [])
@@ -1365,28 +1402,54 @@
                                 <tbody>
                                     @foreach($records as $r)
                                         @php
-                                            [$evLabel, $evClass] = $this->auditEventBadge($r['event'] ?? null);
+                                            $isServer = ($r['source'] ?? 'api') === 'server';
+                                            [$evLabel, $evClass] = $isServer ? $this->auditOriginBadge($r['origin'] ?? null) : $this->auditEventBadge($r['event'] ?? null);
                                             $when = \CipiGui\Support\Clock::local($r['ts'] ?? null);
                                             $st = (int) ($r['status'] ?? 0);
+                                            $actorIp = (string) ($r['actor_ip'] ?? '');
+                                            $seenIp = (string) ($r['ip'] ?? '');
                                         @endphp
-                                        <tr wire:key="audit-{{ $r['seq'] ?? $loop->index }}" data-audit-seq="{{ $r['seq'] ?? '' }}">
-                                            <td data-label="#" class="tabular-nums text-xs text-muted">{{ $r['seq'] ?? '' }}</td>
+                                        <tr wire:key="audit-{{ $isServer ? 's' : 'a' }}-{{ $r['seq'] ?? $loop->index }}" data-audit-seq="{{ $r['seq'] ?? '' }}" data-audit-source="{{ $isServer ? 'server' : 'api' }}">
+                                            <td data-label="#" class="tabular-nums text-xs text-muted" title="{{ $isServer ? 'The server\'s ledger' : 'The API\'s trail' }}">{{ $isServer ? 'S' : '' }}{{ $r['seq'] ?? '' }}</td>
                                             <td data-label="When" class="text-xs whitespace-nowrap" title="{{ $r['ts'] ?? '' }}">{{ $when ? $when->format('Y-m-d H:i:s') : ($r['ts'] ?? '') }}</td>
                                             <td data-label="Who" class="text-xs">
-                                                <span class="font-mono">{{ $r['token']['name'] ?? '—' }}</span>
-                                                @if(!empty($r['actor']))<div class="text-muted">{{ $r['actor'] }}</div>@endif
+                                                @if($isServer)
+                                                    <span class="font-mono">{{ ($r['operator'] ?? '') !== '' ? $r['operator'] : (($r['sudo_user'] ?? '') !== '' ? $r['sudo_user'] : 'root') }}</span>
+                                                    @if(!empty($r['key']))<div class="text-muted" title="{{ $r['key_fp'] ?? '' }}">key {{ $r['key'] }}</div>@elseif(!empty($r['key_fp']))<div class="text-muted font-mono">{{ $r['key_fp'] }}</div>@endif
+                                                @else
+                                                    <span class="font-mono">{{ $r['token']['name'] ?? '—' }}</span>
+                                                    @if(!empty($r['actor']))<div class="text-muted">{{ $r['actor'] }}</div>@endif
+                                                @endif
                                             </td>
-                                            <td data-label="From" class="font-mono text-xs">{{ $r['ip'] ?? '' }}</td>
+                                            <td data-label="From" class="font-mono text-xs">
+                                                @if($isServer)
+                                                    {{ $seenIp !== '' ? $seenIp : '—' }}
+                                                @elseif($actorIp !== '' && $actorIp !== $seenIp)
+                                                    <span title="The address the panel saw for the person signed in">{{ $actorIp }}</span>
+                                                    <div class="text-muted" title="The address the API saw: the panel">via {{ $seenIp }}</div>
+                                                @else
+                                                    {{ $seenIp }}
+                                                @endif
+                                            </td>
                                             <td data-label="What" class="text-xs">
                                                 <span class="badge {{ $evClass }}">{{ $evLabel }}</span>
-                                                @if(!empty($r['tool']))
+                                                @if($isServer)
+                                                    <span>{{ $r['action'] ?? '' }}</span>
+                                                    @if(!empty($r['command']))<div class="text-muted font-mono">{{ $r['command'] }}</div>@endif
+                                                @elseif(!empty($r['tool']))
                                                     <span class="font-mono">{{ $r['tool'] }}</span>
                                                 @else
                                                     <span class="font-mono">{{ $r['method'] ?? '' }} {{ $r['path'] ?? '' }}</span>
                                                 @endif
-                                                @if(!empty($r['app']))<span class="text-muted"> · {{ $r['app'] }}</span>@endif
+                                                @if(!empty($r['app']) && ! $isServer)<span class="text-muted"> · {{ $r['app'] }}</span>@endif
                                             </td>
-                                            <td data-label="Result"><span class="badge {{ $st >= 400 ? 'badge-red' : ($st >= 300 ? 'badge-amber' : 'badge-green') }}">{{ $st }}</span></td>
+                                            <td data-label="Result">
+                                                @if($isServer)
+                                                    <span class="badge badge-green">done</span>
+                                                @else
+                                                    <span class="badge {{ $st >= 400 ? 'badge-red' : ($st >= 300 ? 'badge-amber' : 'badge-green') }}">{{ $st }}</span>
+                                                @endif
+                                            </td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -1401,8 +1464,9 @@
                                 </span>
                             </div>
                         @endif
+                        @if(!empty($meta['truncated']))<p class="field-hint mt-2">{{ $meta['truncated'] }}</p>@endif
                     @endif
-                    <p class="field-hint mt-3">The person next to a token is the one the client says it acts for. On the server, root keeps its own copy in <code>/var/log/cipi/audit.log</code>, sealed every night: <code>sudo cipi compliance</code> matches the two.</p>
+                    <p class="field-hint mt-3">The person next to a token, and the address next to the panel's, are what the panel says: the API records them as claimed. Who did something on the server is read by the server itself — the user who logged in, the SSH key of the session — and kept by root in <code>/var/log/cipi/actions.jsonl</code>; everything is copied to <code>/var/log/cipi/audit.log</code>, sealed every night. On the server: <code>sudo cipi audit</code>.</p>
                 </div>
             </div>
         @elseif($activeTab === 'ip')
