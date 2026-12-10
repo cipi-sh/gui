@@ -2449,6 +2449,10 @@
         @elseif($activeTab === 'sbom')
             @include('cipi-gui::partials.app-sbom')
 
+        {{-- ═══ AWS ═══ --}}
+        @elseif($activeTab === 'aws')
+            @include('cipi-gui::partials.app-aws')
+
         {{-- ═══ Metrics ═══ --}}
         @elseif($activeTab === 'metrics')
             @livewire('cipi-gui.metrics', ['serverId' => $serverId, 'app' => $appName], key('metrics-'.$appName))

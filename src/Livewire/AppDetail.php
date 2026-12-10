@@ -5,6 +5,7 @@ namespace CipiGui\Livewire;
 use CipiGui\Livewire\Concerns\InteractsWithCipiServer;
 use CipiGui\Livewire\Concerns\ManagesAppStatus;
 use CipiGui\Livewire\Concerns\ManagesSbom;
+use CipiGui\Livewire\Concerns\ManagesAppAws;
 use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
 use CipiGui\Livewire\Concerns\ManagesClone;
 use CipiGui\Livewire\Concerns\ManagesPreviews;
@@ -43,6 +44,7 @@ class AppDetail extends Component
     use ManagesClone;
     use ManagesAppStatus;
     use ManagesSbom;
+    use ManagesAppAws;
     use ManagesCustomCertificate;
     use ManagesWebhook;
 
@@ -56,6 +58,7 @@ class AppDetail extends Component
         'General' => ['overview', 'health', 'metrics', 'logs'],
         'Web' => ['domains', 'routing', 'cache', 'octane', 'access'],
         'Deploy' => ['deploy', 'previews', 'yml', 'sbom', 'env', 'authjson'],
+        'Services' => ['aws'],
         'Tools' => ['artisan', 'run'],
     ];
 
@@ -652,6 +655,11 @@ class AppDetail extends Component
         if (! $isNode && $can('env')) {
             $tabs['authjson'] = 'Composer auth';
         }
+        if ($can('view') && in_array($this->appType($app), ['laravel', 'symfony', 'wordpress', 'custom'], true)) {
+            // Mail through SES and files on S3, on a server on EC2: Laravel, Symfony, WordPress
+            // (a custom app is one when it has a wp-config.php — the server says).
+            $tabs['aws'] = 'AWS';
+        }
         if ($isLaravel && $can('run')) {
             $tabs['artisan'] = 'Artisan';
         }
@@ -761,6 +769,7 @@ class AppDetail extends Component
             'authjson' => $this->loadAuthJson(),
             'run' => $this->loadRunCommands(),
             'access' => [$this->loadBasicAuth(), $this->loadDisableFunctions()],
+            'aws' => $this->loadAppAws(),
             default => null,
         };
     }
@@ -3448,6 +3457,7 @@ class AppDetail extends Component
             'previews' => $this->loadPreviews(),   // one was created, or deleted
             'yml' => $this->loadYml(),
             'access' => $this->loadDisableFunctions(),   // functions were disabled
+            'aws' => $this->loadAppAws(),   // mail or files turned on or off, a key rotated
             default => null,
         };
 

@@ -17,6 +17,14 @@
 - **From**: every call to a server carries the address of the browser of who is signed in (`X-Cipi-Actor-Ip`), next to `X-Cipi-Actor`. The panel calls the API from its own machine — `127.0.0.1` when they share it — so the list shows the person's address, *via* the panel's below it. Like the person, it is what the panel says: the server keeps it apart from what it saw. Never sent from a job or a command.
 - **The row of filters**: a label over each field, and **Show** on the line of the inputs (`field-action`, as the other rows of the panel) instead of the line of the labels.
 
+### Added — AWS: mail through SES and files on S3
+
+On a server that runs on EC2. Nothing is typed in: the server uses the role of its instance and gives each app an IAM user of its own.
+
+- **Server → AWS** (Stack): whether the server is on EC2 and set up, the account, the role, and whether only root may use it. It also lists the apps that use SES or S3. Before the set-up, the steps in the AWS console come with the two IAM policies to copy, filled in with the server's account. **Set up AWS** is for who manages the server and runs as a job.
+- **App → AWS** (Services; Laravel, Symfony and WordPress): **Mail through SES** from a domain, with the three DKIM records to add at the DNS (copied with a click), a warning while the account is still in the SES sandbox, and its daily quota. **Files on S3**: a bucket of the app's own, readable only under the public prefixes given, which can be changed later; existing files are copied from a folder of `~/shared`, and nothing is deleted. **What the app's code needs** checks the packages or WordPress plugins, the firewall rule and the domain. **Rotate the access key.** Who may view the app sees all of it; who may edit it turns things on and off. Every change runs as a job and asks first.
+- **Off is not delete**: the app's earlier settings come back, and the identity, the bucket and its files stay. The panel has no button to delete them; both sections give the command to run on the server.
+
 ## [4.22.0] — 2026-12-09
 
 **What an app is made of, and who did what.** A section of an app lists every component of its live release — Composer, Cargo, Go, npm, WordPress core, plugins and themes — and hands it over as CycloneDX or SPDX. The server has an **Audit trail**: what was changed, read or refused through the panel, the API and MCP, by which token, from which address, and for whom — the panel now tells the server who is signed in.
