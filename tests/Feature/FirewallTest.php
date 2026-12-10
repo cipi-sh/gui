@@ -109,7 +109,7 @@ class FirewallTest extends TestCase
             ->assertSee('10.0.0.0/8')
             ->assertSee('192.0.2.66')
             ->assertSee('198.51.100.20')
-            ->assertSee('fail2ban · sshd')
+            ->assertSee('sshd · failed SSH logins')
             ->assertSee('22, 80, 443')
             ->assertSee('Enable CrowdSec')
             ->assertSet('attempts', '3');
@@ -164,6 +164,48 @@ class FirewallTest extends TestCase
         $this->assertNull($this->sent('DELETE', '/api/firewall/bans'));
         $tab->call('unban', '198.51.100.20');
         $this->assertSame(['ip' => '198.51.100.20'], $this->sent('DELETE', '/api/firewall/bans')?->data());
+    }
+
+    #[Test]
+    public function one_ban_of_an_address_is_lifted_and_its_other_bans_stay(): void
+    {
+        $fw = $this->firewall();
+        $fw['fail2ban']['jails'] = [
+            ['jail' => 'sshd', 'banned' => ['198.51.100.20'], 'count' => 1, 'total' => 9, 'failed' => 2, 'repeat_offenders' => false,
+                'bans' => [['ip' => '198.51.100.20', 'since' => '2026-12-10 10:00:00', 'until' => '2026-12-11 10:00:00', 'bantime' => 86400, 'left' => 82800, 'permanent' => false]]],
+            ['jail' => 'recidive', 'banned' => ['198.51.100.20'], 'count' => 1, 'total' => 1, 'failed' => 0, 'repeat_offenders' => true,
+                'bans' => [['ip' => '198.51.100.20', 'since' => '2026-12-10 10:00:00', 'until' => '2026-12-17 10:00:00', 'bantime' => 604800, 'left' => 601200, 'permanent' => false]]],
+        ];
+        $this->answers['GET /api/firewall'] = [['data' => $fw], 200];
+
+        $tab = $this->tab()
+            ->assertSee('recidive · repeat offenders')
+            ->assertSee('6d 23h left')
+            ->assertSee('Lift all')
+            ->assertSeeHtml('data-ban-source="recidive"')
+            ->assertSeeHtml('title="Lift this ban only"');
+
+        $tab->call('unban', '198.51.100.20', 'crowdsec');           // not a source of this address
+        $tab->call('unban', '198.51.100.20', 'postfix');            // not a jail of the server
+        $this->assertNull($this->sent('DELETE', '/api/firewall/bans'));
+
+        $tab->call('unban', '198.51.100.20', 'recidive');
+        $this->assertSame(['ip' => '198.51.100.20', 'from' => 'recidive'], $this->sent('DELETE', '/api/firewall/bans')?->data());
+
+        $tab->call('unban', '198.51.100.20');
+        $this->assertSame(['ip' => '198.51.100.20'], $this->sent('DELETE', '/api/firewall/bans')?->data());
+    }
+
+    #[Test]
+    public function an_older_api_lifts_every_ban_and_offers_no_single_lift(): void
+    {
+        $fw = $this->firewall();
+        $fw['fail2ban']['jails'][] = ['jail' => 'recidive', 'banned' => ['198.51.100.20'], 'count' => 1, 'total' => 1, 'failed' => 0];
+        $this->answers['GET /api/firewall'] = [['data' => $fw], 200];
+
+        $tab = $this->tab()->assertSee('Lift all')->assertDontSeeHtml('title="Lift this ban only"');
+        $tab->call('unban', '198.51.100.20', 'recidive');
+        $this->assertNull($this->sent('DELETE', '/api/firewall/bans'));
     }
 
     #[Test]
