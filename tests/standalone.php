@@ -1931,6 +1931,29 @@ namespace {
         && str_contains($sv25, 'data-aws-instances') && str_contains($sv25, 'data-aws-app-data') && str_contains($sv25, "\$awData = array_key_exists('instances', \$aw);"),
         'Server → AWS: the fourth policy when the server gives it, the step that says where it goes, the instances and the apps on each');
     $check(! preg_match('/\b(Cipi|API|cipi\/api) v?[0-9]+\.[0-9]+/', $av25.$sv25.preg_replace('/^\s*(\*|\/\/).*$/m', '', $aa25.$read('src/Support/AwsData.php'))), 'no version of Cipi or of its API in what the panel says');
+    echo "--- 4.25.0: CrowdSec without its rescue listener (cipi-sh/cipi#627)\n";
+    $FWr = \CipiGui\Support\Firewall::class;
+    $fwOld = ['crowdsec' => ['installed' => true, 'rescue' => 'listening']];
+    $fwNew = ['crowdsec' => ['installed' => true, 'rescue' => 'off', 'rescue_off' => true, 'recovery' => [['kind' => 'mesh', 'detail' => 'Tailscale: SSH'], ['kind' => 'x', 'detail' => 'y'], 'junk', ['kind' => 'allowlist']]]];
+    $check(! $FWr::knowsRescueChoice($fwOld) && $FWr::knowsRescueChoice($fwNew) && ! $FWr::knowsRescueChoice(null)
+        && $FWr::recovery($fwNew) === [['kind' => 'mesh', 'detail' => 'Tailscale: SSH'], ['kind' => 'allowlist', 'detail' => '']] && $FWr::recovery($fwOld) === [],
+        'the rescue choice: only on a server that reports it; the ways back typed, an unknown kind dropped');
+    $cl25r = $read('src/Services/CipiApiClient.php');
+    $check(str_contains($cl25r, 'public function crowdsecEnable(?bool $rescue = null, bool $consoleAccess = false): array')
+        && str_contains($cl25r, "\$body = \$rescue === null ? [] : ['rescue' => \$rescue] + (\$rescue === false && \$consoleAccess ? ['console_access' => true] : []);")
+        && str_contains($cl25r, "return \$this->firewallChange('post', '/firewall/crowdsec/rescue', ['enabled' => \$enabled] + (! \$enabled && \$consoleAccess ? ['console_access' => true] : []));"),
+        'the client: enable sends a rescue choice only when there is one, console access only with no rescue; the rescue on or off');
+    $fwc25 = $read('src/Livewire/Firewall.php');
+    $gOkR = true;
+    foreach (['crowdsecRescueOff', 'crowdsecRescueOn'] as $fn) {
+        $body = (string) (preg_match('/public function '.$fn.'\(\): void\s*\{(.*?)\n    \}/s', $fwc25, $bm) ? $bm[1] : '');
+        $gOkR = $gOkR && str_contains($body, "if (! \$this->serverAllowed(Access::MANAGE, (int) \$this->serverId) || ! F::knowsRescueChoice(\$this->firewall)) {");
+    }
+    $check($gOkR && str_contains($fwc25, '$rescue = $knows && $this->csNoRescue ? false : null;'), 'the rescue: Manage on the server, a server that knows the choice; an older one is never sent one');
+    $fwv25 = (string) file_get_contents($root.'/resources/views/livewire/firewall.blade.php');
+    $check(str_contains($fwv25, 'data-crowdsec-no-rescue') && str_contains($fwv25, 'data-crowdsec-rescue-switch') && str_contains($fwv25, 'wire:click="crowdsecRescueOff" data-confirm=')
+        && str_contains($fwv25, 'wire:click="crowdsecRescueOn" data-confirm=') && ! str_contains($fwv25, 'rescue token" wire:') && str_contains($fwv25, '<code>sudo cipi crowdsec rescue token</code>'),
+        'the tab: without the rescue at enable, off and on again (each asks first); the token stays at the server');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm25) ? $vm25[1] : '0'), '4.25.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.25.0]'), 'version 4.25.0+ (changelog 4.25.0)');
 
     echo "\n=== {$pass} passed, {$fail} failed ===\n";

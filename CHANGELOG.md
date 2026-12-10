@@ -2,7 +2,7 @@
 
 ## [4.25.0] — 2026-12-10
 
-**An app's database on RDS, its cache on ElastiCache and its jobs on SQS, from the panel.** On a server set up for AWS, App → AWS moves the database to RDS with the server's own engine and version, keeps the cache on Valkey on ElastiCache and runs the jobs on SQS queues of the app's own. Each one can go on an instance the server's apps share, or on one of the app's own.
+**An app's database on RDS, its cache on ElastiCache and its jobs on SQS, from the panel** — and CrowdSec without its rescue listener. On a server set up for AWS, App → AWS moves the database to RDS with the server's own engine and version, keeps the cache on Valkey on ElastiCache and runs the jobs on SQS queues of the app's own. Each one can go on an instance the server's apps share, or on one of the app's own.
 
 ### Added — App → AWS: database, cache, jobs
 
@@ -36,8 +36,22 @@ On a server set up for AWS (Server → AWS), with the fourth IAM policy attached
 - The **Apps** list gets a *Data* column: RDS, ElastiCache and SQS for each app, grey when turned off.
 - The fourth policy, `cipi-server-data`, is shown when the server gives it, and the set-up steps say it goes on the same role. The boundary's description names the apps' SQS queues.
 
+### Added — Firewall: CrowdSec without its rescue listener
+
+On a server that reports it (cipi-sh/cipi#627):
+
+- **Enable CrowdSec** offers *Without the rescue listener*. The rescue listener is the extra port, and the one-shot link in the notification mailbox, that lifts a ban.
+  - With the option ticked, the tab lists the ways back after a ban that the server finds: a mesh network, SSH through the Cloudflare Tunnel, addresses on the allowlist.
+  - It also lists the panel itself: the panel's address goes on the allowlist, and from another server the panel can lift a ban.
+  - *The provider's console is my way back too* can be ticked as well.
+- **Where CrowdSec runs**, *Rescue* says whether the listener is off by your choice, and how you get back after a ban.
+  - **Turn the rescue off** asks first, and the server refuses when there is no way back. *The provider's console is my way back* is offered when the server finds none.
+  - **Turn the rescue on** asks first. The server then mails the new link.
+- A server that does not report the choice is never sent one, since it would start the listener all the same.
+
 ### Not in the panel
 
+- Reading or rotating the rescue token stays at the server (`sudo cipi crowdsec rescue token|rotate`).
 - Deleting a database, a cache or queues on AWS, and deleting an instance, are the server's shell. The sections give the commands: `sudo cipi aws database|cache|queues <app> destroy --confirm=<app>` and `sudo cipi aws instances destroy <id> --confirm=<id>`.
 - On a server that does not know RDS, ElastiCache and SQS yet, App → AWS says what to run to update it.
 

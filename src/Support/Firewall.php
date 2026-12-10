@@ -10,6 +10,30 @@ namespace CipiGui\Support;
  */
 final class Firewall
 {
+    /** A server whose firewall status reports the rescue choice (Cipi 5.32.0+). */
+    public static function knowsRescueChoice(?array $firewall): bool
+    {
+        return is_array($firewall['crowdsec'] ?? null) && array_key_exists('rescue_off', $firewall['crowdsec']) && array_key_exists('recovery', $firewall['crowdsec']);
+    }
+
+    /**
+     * The ways back after a CrowdSec ban other than the rescue, as the server
+     * finds them: [{kind: mesh|cloudflare-ssh|allowlist, detail}].
+     *
+     * @return list<array{kind: string, detail: string}>
+     */
+    public static function recovery(?array $firewall): array
+    {
+        $out = [];
+        foreach ((array) ($firewall['crowdsec']['recovery'] ?? []) as $r) {
+            if (is_array($r) && in_array($r['kind'] ?? null, ['mesh', 'cloudflare-ssh', 'allowlist'], true)) {
+                $out[] = ['kind' => (string) $r['kind'], 'detail' => (string) ($r['detail'] ?? '')];
+            }
+        }
+
+        return $out;
+    }
+
     /** A port (1–65535) or a range (8000:8100), without leading zeros; null when it is neither. */
     public static function normalizePort(string $port): ?string
     {

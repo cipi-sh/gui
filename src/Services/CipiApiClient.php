@@ -1415,10 +1415,27 @@ class CipiApiClient
         return $this->firewallChange($on ? 'put' : 'delete', '/firewall/'.$protocol, []);
     }
 
-    /** Async job (`crowdsec-enable`): the panel's address goes on CrowdSec's allowlist. */
-    public function crowdsecEnable(): array
+    /**
+     * Async job (`crowdsec-enable`): the panel's address goes on CrowdSec's allowlist.
+     * $rescue (API 1.60+, Cipi 5.32+): false leaves the rescue listener off —
+     * $consoleAccess saying the provider's console is the way back after a ban —,
+     * true starts it, null keeps the server's choice (and is not sent).
+     */
+    public function crowdsecEnable(?bool $rescue = null, bool $consoleAccess = false): array
     {
-        return $this->post('/firewall/crowdsec/enable');
+        $body = $rescue === null ? [] : ['rescue' => $rescue] + ($rescue === false && $consoleAccess ? ['console_access' => true] : []);
+
+        return $this->post('/firewall/crowdsec/enable', $body);
+    }
+
+    /**
+     * CrowdSec's rescue listener on (a new token, mailed by the server) or off:
+     * no port, no token (API 1.60+, Cipi 5.32+). Off without another way back
+     * after a ban, and without $consoleAccess, is the server's refusal (422).
+     */
+    public function crowdsecRescue(bool $enabled, bool $consoleAccess = false): array
+    {
+        return $this->firewallChange('post', '/firewall/crowdsec/rescue', ['enabled' => $enabled] + (! $enabled && $consoleAccess ? ['console_access' => true] : []));
     }
 
     /** Async job (`crowdsec-disable`); fail2ban stays. */

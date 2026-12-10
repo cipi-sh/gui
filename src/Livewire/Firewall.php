@@ -18,7 +18,8 @@ use Livewire\Component;
  *    what the panel or `cipi firewall allow` opened, blocking an address;
  *  - fail2ban: failed SSH logins before a ban, the banned addresses, unban;
  *  - CrowdSec: on/off (jobs), its allowlist, its decisions (unbanned with the
- *    same button as fail2ban's);
+ *    same button as fail2ban's), and its rescue listener left off or turned on
+ *    again (Cipi 5.32.0) — with the ways back after a ban the server finds;
  *  - the visitor's address behind Cloudflare (`cipi nginx real-ip`): on,
  *    Cloudflare's ranges fetched again, off — what fail2ban and CrowdSec ban;
  *  - HTTP/2 and HTTP/3 (`cipi nginx http2|http3`): each on or off for the
@@ -66,6 +67,12 @@ class Firewall extends Component
     public string $attempts = '';
 
     public string $allowAddress = '';
+
+    /** Enable CrowdSec without the rescue listener (Cipi 5.32.0+). */
+    public bool $csNoRescue = false;
+
+    /** Without the rescue: the provider's console is the way back after a ban. */
+    public bool $csConsoleAccess = false;
 
     public function mount(?int $serverId = null): void
     {
@@ -367,7 +374,32 @@ class Firewall extends Component
             return;
         }
 
-        $this->startJob('Enable CrowdSec', fn (CipiApiClient $api) => $api->crowdsecEnable());
+        // A server that does not report the rescue choice is not sent one: it would start the listener all the same.
+        $knows = F::knowsRescueChoice($this->firewall);
+        $rescue = $knows && $this->csNoRescue ? false : null;
+        $console = $rescue === false && $this->csConsoleAccess;
+        $this->startJob($rescue === false ? 'Enable CrowdSec without the rescue' : 'Enable CrowdSec', fn (CipiApiClient $api) => $api->crowdsecEnable($rescue, $console));
+    }
+
+    /** The rescue listener off: no port, no token. The server refuses without another way back. */
+    public function crowdsecRescueOff(): void
+    {
+        if (! $this->serverAllowed(Access::MANAGE, (int) $this->serverId) || ! F::knowsRescueChoice($this->firewall)) {
+            return;
+        }
+        $console = $this->csConsoleAccess && F::recovery($this->firewall) === [];
+        if ($this->change(fn (CipiApiClient $api) => $api->crowdsecRescue(false, $console), 'The rescue is off: no port, no token. The rescue link in earlier mails no longer works.')) {
+            $this->csConsoleAccess = false;
+        }
+    }
+
+    /** The rescue listener on again: the server mails its new link. */
+    public function crowdsecRescueOn(): void
+    {
+        if (! $this->serverAllowed(Access::MANAGE, (int) $this->serverId) || ! F::knowsRescueChoice($this->firewall)) {
+            return;
+        }
+        $this->change(fn (CipiApiClient $api) => $api->crowdsecRescue(true), 'The rescue is on: its new link went to the server\'s notification address.');
     }
 
     public function disableCrowdsec(): void
