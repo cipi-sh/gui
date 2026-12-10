@@ -6,6 +6,7 @@ use CipiGui\Livewire\Concerns\InteractsWithCipiServer;
 use CipiGui\Livewire\Concerns\ManagesAppStatus;
 use CipiGui\Livewire\Concerns\ManagesSbom;
 use CipiGui\Livewire\Concerns\ManagesAppAws;
+use CipiGui\Livewire\Concerns\ManagesAppServerless;
 use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
 use CipiGui\Livewire\Concerns\ManagesClone;
 use CipiGui\Livewire\Concerns\ManagesPreviews;
@@ -45,6 +46,7 @@ class AppDetail extends Component
     use ManagesAppStatus;
     use ManagesSbom;
     use ManagesAppAws;
+    use ManagesAppServerless;
     use ManagesCustomCertificate;
     use ManagesWebhook;
 
@@ -58,7 +60,7 @@ class AppDetail extends Component
         'General' => ['overview', 'health', 'metrics', 'logs'],
         'Web' => ['domains', 'routing', 'cache', 'octane', 'access'],
         'Deploy' => ['deploy', 'previews', 'yml', 'sbom', 'env', 'authjson'],
-        'Services' => ['aws'],
+        'Services' => ['aws', 'serverless'],
         'Tools' => ['artisan', 'run'],
     ];
 
@@ -660,6 +662,10 @@ class AppDetail extends Component
             // (a custom app is one when it has a wp-config.php — the server says).
             $tabs['aws'] = 'AWS';
         }
+        if ($isLaravel && $can('view')) {
+            // On AWS Lambda too, with Bref: a few routes (offload) or the whole app (primary).
+            $tabs['serverless'] = 'Lambda';
+        }
         if ($isLaravel && $can('run')) {
             $tabs['artisan'] = 'Artisan';
         }
@@ -770,6 +776,7 @@ class AppDetail extends Component
             'run' => $this->loadRunCommands(),
             'access' => [$this->loadBasicAuth(), $this->loadDisableFunctions()],
             'aws' => $this->loadAppAws(),
+            'serverless' => $this->loadAppServerless(),
             default => null,
         };
     }
@@ -2406,6 +2413,8 @@ class AppDetail extends Component
             'yml' => $this->loadYml(),
             // A new release: what it is made of, read again.
             'sbom' => $this->loadSbom(),
+            // A deploy here is a deploy on Lambda too: the live version, read again.
+            'serverless' => $this->loadAppServerless(),
             default => null,
         };
         $this->dispatch('app-job-finished');
@@ -3458,6 +3467,7 @@ class AppDetail extends Component
             'yml' => $this->loadYml(),
             'access' => $this->loadDisableFunctions(),   // functions were disabled
             'aws' => $this->loadAppAws(),   // mail or files turned on or off, a key rotated
+            'serverless' => $this->loadAppServerless(),   // Lambda on or off, deployed, cut over
             default => null,
         };
 

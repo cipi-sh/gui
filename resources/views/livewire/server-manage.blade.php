@@ -1305,6 +1305,8 @@
             @include('cipi-gui::partials.server-updates')
         @elseif($activeTab === 'aws')
             @include('cipi-gui::partials.server-aws')
+        @elseif($activeTab === 'serverless')
+            @include('cipi-gui::partials.server-serverless')
         @elseif($activeTab === 'sync')
             @include('cipi-gui::partials.server-sync')
 

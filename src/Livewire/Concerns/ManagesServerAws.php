@@ -10,8 +10,9 @@ use Livewire\Attributes\Locked;
 /**
  * Server → AWS: SES mail and S3 storage for the apps of a server that runs on
  * EC2 (`cipi aws`). What the server knows — EC2 or not, set up or not, the
- * account, the role, whether only root may use it — the two IAM policies the
- * account owner creates once, and the set-up itself, as a job.
+ * account, the role, whether only root may use it — the IAM policies the
+ * account owner creates once (a third one when apps go on Lambda: Server →
+ * Lambda), and the set-up itself, as a job.
  *
  * Nothing here deletes: removing AWS from the server is the server's shell
  * (`sudo cipi aws uninstall`). No credential is ever typed into the panel —
@@ -27,7 +28,7 @@ trait ManagesServerAws
     #[Locked]
     public ?string $awsUnavailable = null;
 
-    /** The two IAM policies, read when asked for. */
+    /** The IAM policies, read when asked for: two, three on a server that knows Lambda. */
     #[Locked]
     public ?array $awsPolicy = null;
 

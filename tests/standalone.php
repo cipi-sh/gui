@@ -1644,13 +1644,13 @@ namespace {
         'the client: the server, the policies, the set-up, an app\'s state and checks, mail and files on and off, the copy, the key — the only DELETEs turn things off; nothing destroys');
     $sm23a = $read('src/Livewire/ServerManage.php');
     $sa23 = $read('src/Livewire/Concerns/ManagesServerAws.php');
-    $check(str_contains($sm23a, "'aws' => 'AWS',") && str_contains($sm23a, "'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages', 'aws'],") && str_contains($sm23a, "'aws' => fn () => \$this->loadAws(),") && str_contains($sm23a, 'use ManagesServerAws;'),
+    $check(str_contains($sm23a, "'aws' => 'AWS',") && str_contains($sm23a, "'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages', 'aws'") && str_contains($sm23a, "'aws' => fn () => \$this->loadAws(),") && str_contains($sm23a, 'use ManagesServerAws;'),
         'Server → AWS, under Stack');
     $check(str_contains($sa23, "if (! \$this->serverAllowed(Access::MANAGE, (int) \$this->serverId)) {") && str_contains($sa23, "\$this->startJob('Set up AWS'") && ! str_contains($sa23, 'uninstall()'),
         'setting AWS up needs Manage on the server and is a job; nothing removes it');
     $ad23a = $read('src/Livewire/AppDetail.php');
     $aa23 = $read('src/Livewire/Concerns/ManagesAppAws.php');
-    $check(str_contains($ad23a, "\$tabs['aws'] = 'AWS';") && str_contains($ad23a, "in_array(\$this->appType(\$app), ['laravel', 'symfony', 'wordpress', 'custom'], true)") && str_contains($ad23a, "'Services' => ['aws'],")
+    $check(str_contains($ad23a, "\$tabs['aws'] = 'AWS';") && str_contains($ad23a, "in_array(\$this->appType(\$app), ['laravel', 'symfony', 'wordpress', 'custom'], true)") && str_contains($ad23a, "'Services' => ['aws'")
         && substr_count($ad23a, "'aws' => \$this->loadAppAws(),") === 2 && str_contains($ad23a, 'use ManagesAppAws;'),
         'App → AWS: for Laravel, Symfony, WordPress (and a custom app, which the server tells), read when opened and again when a job ends');
     $actions = ['awsMailOn', 'awsMailOff', 'awsStorageOn', 'awsStorageOff', 'awsSync', 'awsRotateKey'];
@@ -1676,6 +1676,113 @@ namespace {
     $check(! preg_match('/\b(Cipi|API|cipi\/api) v?[0-9]+\.[0-9]+/', $av23.$sv23.preg_replace('/^\s*(\*|\/\/).*$/m', '', $aa23.$sa23)), 'no version of Cipi or of its API in what the panel says');
     $check(str_contains($sv23, 'wire:click="loadAwsPolicy"') && str_contains($sv23, '<x-cipi::copy :value="$this->awsPolicyJson($pDoc)"') && str_contains($sv23, "@if(\$canManage)") && str_contains($sv23, 'data-aws-guard='),
         'Server → AWS: the two policies to copy, the set-up for who manages the server, who may use the role');
+
+    echo "--- 4.24.0: Lambda — a Laravel app on AWS Lambda too (offload, primary), from the panel\n";
+    require_once $root.'/src/Livewire/Concerns/ManagesAppServerless.php';
+    require_once $root.'/src/Livewire/Concerns/ManagesServerServerless.php';
+    $slsT = new class {
+        use \CipiGui\Livewire\Concerns\ManagesAppServerless;
+        public string $appName = 'shop';
+        public array $abilities = ['view', 'edit', 'deploy', 'logs'];
+        public array $jobs = [];
+        public array $errs = [];
+        protected function allowed(string $a): bool { return in_array($a, $this->abilities, true); }
+        protected function startJob(string $label, callable $request): bool { $this->jobs[] = [$label, (new \ReflectionFunction(\Closure::fromCallable($request)))->getClosureUsedVariables()]; return true; }
+        protected function resetErrorBag($f = null): void { $this->errs = []; }
+        protected function addError(string $f, string $m): void { $this->errs[$f] = $m; }
+    };
+    $S = $slsT::class;
+    $check($S::slsPrefixOk('/pdf/') && $S::slsPrefixOk('/api/reports/') && $S::slsPrefixOk('/v1.2/x_y~z/') && ! $S::slsPrefixOk('/') && ! $S::slsPrefixOk('/pdf') && ! $S::slsPrefixOk('pdf/')
+        && ! $S::slsPrefixOk('/a/../b/') && ! $S::slsPrefixOk('/a//b/') && ! $S::slsPrefixOk('/a%2f/') && ! $S::slsPrefixOk("/a';id/") && ! $S::slsPrefixOk('/a b/') && ! $S::slsPrefixOk('/a;b/'),
+        'a Lambda route: starts and ends with /, not / alone, no .., //, % or quote — what the server takes');
+    $check($S::slsPrefixes('/pdf/, /exports/ /pdf/', 10) === ['/pdf/', '/exports/'] && $S::slsPrefixes('', 10) === [] && is_string($S::slsPrefixes('/a/,/b/,/c/,/d/,/e/', 4)) && is_string($S::slsPrefixes('/pdf', 10)),
+        'prefixes: split on commas and spaces, once each, in order; at most the limit');
+    $off = $S::slsSettings('offload', '/pdf/, /exports/', '1024', '30', '10', 'build', '/x/', 'origin.example.com');
+    $check($off === ['mode' => 'offload', 'memory' => 1024, 'timeout' => 30, 'concurrency' => 10, 'routes' => ['/pdf/', '/exports/']],
+        'offload: the routes and the sizes — what is for primary is not sent');
+    $pri = $S::slsSettings('primary', '/pdf/', '2048', '28', '20', 'build, favicon.ico', '/exports/', 'Origin.Example.com');
+    $check($pri === ['mode' => 'primary', 'memory' => 2048, 'timeout' => 28, 'concurrency' => 20, 'assets' => ['build', 'favicon.ico'], 'routes_vps' => ['/exports/'], 'origin' => 'origin.example.com'],
+        'primary: assets, the prefixes kept on the server, the origin (lower case) — no routes');
+    $priEmpty = $S::slsSettings('primary', '', '1024', '28', '10', '', '', '');
+    $check(($priEmpty['routes_vps'] ?? null) === [] && ! array_key_exists('assets', $priEmpty) && ! array_key_exists('origin', $priEmpty),
+        'primary: the prefixes kept on the server always sent — emptied means none; assets and origin left out keep what the server finds');
+    $e1 = $S::slsSettings('primary', '', '1024', '30', '10', '', '', '');
+    $e2 = $S::slsSettings('offload', '', '64', '901', '0', '', '', '');
+    $e3 = $S::slsSettings('primary', '', '1024', '28', '10', '../etc', '/.well-known/x/', 'not a host');
+    $check(isset($e1['errors']['slsTimeout']) && str_contains($e1['errors']['slsTimeout'], '28')
+        && isset($e2['errors']['slsRoutes'], $e2['errors']['slsMemory'], $e2['errors']['slsTimeout'], $e2['errors']['slsConcurrency'])
+        && isset($e3['errors']['slsAssets'], $e3['errors']['slsRoutesVps'], $e3['errors']['slsOrigin']) && isset($S::slsSettings('both', '', '1', '1', '1', '', '', '')['errors']['slsMode']),
+        'what the server would refuse is said by the field: 28 s in primary, the sizes, no routes in offload, assets, prefixes, the origin');
+    $check($S::slsSinceOk('15m') && $S::slsSinceOk('1h') && $S::slsSinceOk('7d') && ! $S::slsSinceOk('1y') && ! $S::slsSinceOk("1h';id") && ! $S::slsSinceOk(''), 'logs since: a number and s, m, h, d or w');
+
+    $slsT->slsMode = 'offload'; $slsT->slsRoutes = '/pdf/'; $slsT->slsMemory = '1024'; $slsT->slsTimeout = '30'; $slsT->slsConcurrency = '10';
+    $slsT->enableServerless();
+    $check(count($slsT->jobs) === 1 && $slsT->jobs[0][0] === 'Lambda on (offload)' && ($slsT->jobs[0][1]['settings']['routes'] ?? null) === ['/pdf/'] && $slsT->errs === [],
+        'turning Lambda on is a job with the settings of the form');
+    $slsT->jobs = []; $slsT->slsRoutes = '/pdf';
+    $slsT->enableServerless();
+    $check($slsT->jobs === [] && isset($slsT->errs['slsRoutes']), 'a route that is not one: no job, the error under the field');
+    $slsT->slsMode = 'offload'; $slsT->slsTimeout = '60'; $slsT->updatedSlsMode('primary');
+    $check($slsT->slsTimeout === '28', 'switching to primary brings the timeout within 28 seconds');
+    $slsT->jobs = []; $slsT->abilities = ['view'];
+    foreach (['enableServerless', 'disableServerless', 'deployServerless', 'syncServerlessEnv', 'cutoverServerless', 'failbackServerless'] as $act) { $slsT->{$act}(); }
+    $check($slsT->jobs === [], 'who may only view changes nothing: every change asks the app\'s ability first');
+    $slsT->abilities = ['view', 'deploy'];
+    $slsT->deployServerless(); $slsT->syncServerlessEnv(); $slsT->enableServerless(); $slsT->cutoverServerless();
+    $check(array_column($slsT->jobs, 0) === ['Deploy on Lambda', 'Environment to Lambda'], 'deploy and the environment: Deploy; settings, on, off, cutover and failback: Edit');
+
+    $as24 = $read('src/Livewire/Concerns/ManagesAppServerless.php');
+    $guards = ['enableServerless' => 'edit', 'disableServerless' => 'edit', 'cutoverServerless' => 'edit', 'failbackServerless' => 'edit', 'deployServerless' => 'deploy', 'syncServerlessEnv' => 'deploy', 'readServerlessLogs' => 'logs'];
+    $gOk = true;
+    foreach ($guards as $fn => $ab) {
+        $body = (string) (preg_match('/public function '.$fn.'\(\): void\s*\{(.*?)\n    \}/s', $as24, $bm) ? $bm[1] : '');
+        $gOk = $gOk && str_contains($body, "if (! \$this->allowed('{$ab}')) {");
+    }
+    $check($gOk && ! preg_match('/function \w*(uninstall|run)\w*\(/i', $as24), 'each action asks its ability; nothing runs artisan on Lambda or removes Lambda from the server');
+
+    $cl24 = $read('src/Services/CipiApiClient.php');
+    $slsCalls = (string) (preg_match('/\/\/ ── Lambda: a Laravel app on AWS Lambda.*?public function appServerlessFailback.*?\n    \}/s', $cl24, $scm) ? $scm[0] : '');
+    $check($slsCalls !== '' && str_contains($slsCalls, "\$this->get('/serverless', [], 60)") && str_contains($slsCalls, "\$this->post('/serverless/setup'")
+        && str_contains($slsCalls, '$this->get("/apps/{$name}/serverless", [], 60)') && str_contains($slsCalls, '$this->get("/apps/{$name}/serverless/doctor"') && str_contains($slsCalls, '$this->get("/apps/{$name}/serverless/logs"')
+        && str_contains($slsCalls, '$this->get("/apps/{$name}/serverless/eject"') && str_contains($slsCalls, '$this->post("/apps/{$name}/serverless", $settings)') && str_contains($slsCalls, '$this->delete("/apps/{$name}/serverless")')
+        && str_contains($slsCalls, '$this->post("/apps/{$name}/serverless/deploy"') && str_contains($slsCalls, '$this->post("/apps/{$name}/serverless/env/sync")')
+        && str_contains($slsCalls, '$this->post("/apps/{$name}/serverless/cutover")') && str_contains($slsCalls, '$this->post("/apps/{$name}/serverless/failback")')
+        && substr_count($slsCalls, '$this->delete(') === 1 && ! preg_match('/uninstall|\/run\b/i', preg_replace('/^\s*\/\/.*$/m', '', $slsCalls)),
+        'the client: the server and its set-up, an app\'s state, checks, logs and serverless.yml, on/settings, off, deploy, environment, cutover, failback — nothing runs artisan or uninstalls');
+
+    $sm24 = $read('src/Livewire/ServerManage.php');
+    $ss24 = $read('src/Livewire/Concerns/ManagesServerServerless.php');
+    $check(str_contains($sm24, "'serverless' => 'Lambda',") && str_contains($sm24, "'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages', 'aws', 'serverless'],")
+        && str_contains($sm24, "'serverless' => fn () => [\$this->loadAws(), \$this->loadServerless()],") && str_contains($sm24, 'use ManagesServerServerless;'),
+        'Server → Lambda, under Stack, next to AWS — which it reads too, to say when AWS comes first');
+    $check(str_contains($ss24, "if (! \$this->serverAllowed(Access::MANAGE, (int) \$this->serverId)) {") && str_contains($ss24, "\$this->startJob('Set up Lambda'") && str_contains($ss24, "in_array(\$this->slsNat, ['instance', 'gateway'], true)")
+        && ! preg_match('/uninstall\(/', $ss24), 'setting Lambda up needs Manage on the server, a NAT of the two, and is a job; nothing removes it');
+    $ad24 = $read('src/Livewire/AppDetail.php');
+    $check(str_contains($ad24, "\$tabs['serverless'] = 'Lambda';") && str_contains($ad24, "if (\$isLaravel && \$can('view')) {") && str_contains($ad24, "'Services' => ['aws', 'serverless'],")
+        && substr_count($ad24, "'serverless' => \$this->loadAppServerless(),") === 3 && str_contains($ad24, 'use ManagesAppServerless;'),
+        'App → Lambda: for Laravel apps, read when opened, when a job ends and when a deploy ends');
+
+    $av24 = (string) file_get_contents($root.'/resources/views/partials/app-serverless.blade.php');
+    $sv24 = (string) file_get_contents($root.'/resources/views/partials/server-serverless.blade.php');
+    $btn24 = 0; $conf24 = 0;
+    foreach ([$av24, $sv24] as $v) {
+        preg_match_all('/<button[^>]*wire:click="(\w*[Ss]erverless\w*)"[^>]*>|<button type="submit"[^>]*>/', $v, $bm24, PREG_SET_ORDER);
+        foreach ($bm24 as $m) {
+            if (in_array($m[1] ?? '', ['loadServerless', 'loadAppServerless', 'checkAppServerless', 'ejectServerless'], true) || str_contains($m[0], 'readServerlessLogs')) { continue; }
+            $btn24++; $conf24 += str_contains($m[0], 'data-confirm=') ? 1 : 0;
+        }
+    }
+    $check($btn24 >= 8 && $btn24 === $conf24, "every button that changes something asks first ({$conf24} of {$btn24})");
+    $check(str_contains($av24, '@if($asEdit)') && str_contains($av24, '@if($asDeploy)') && str_contains($av24, '@if($asOn && $asLogs)') && str_contains($av24, 'data-app-serverless-cert') && str_contains($av24, 'data-app-serverless-drift')
+        && str_contains($av24, "route('cipi-gui.server-manage', ['serverId' => \$serverId, 'tab' => 'serverless'])") && str_contains($av24, '@disabled($jobRunning || $asLive)'),
+        'the section: forms by ability, the certificate records, a release that did not reach Lambda, the way to Server → Lambda, no turning off while cut over');
+    $check(str_contains($av24, 'sudo cipi serverless run {{ $appName }}') && str_contains($sv24, 'sudo cipi serverless uninstall') && ! preg_match('/wire:click="[^"]*(uninstall|Run)/', $av24.$sv24),
+        'artisan on Lambda and removing it from the server: said as the command for the server, never a button');
+    $check(! preg_match('/\b(Cipi|API|cipi\/api|Bref) v?[0-9]+\.[0-9]+/', $av24.$sv24.preg_replace('/^\s*(\*|\/\/).*$/m', '', $as24.$ss24)), 'no version of Cipi or of its API in what the panel says');
+    $sa24 = (string) file_get_contents($root.'/resources/views/partials/server-aws.blade.php');
+    $check(str_contains($sa24, "if (! empty(\$awsPolicy['server_lambda_policy'])) {") && str_contains($sa24, "\$awsPolicy['server_lambda_policy_name'] ?? \$awLambda") && str_contains($sa24, '<code>{{ $awLambda }}</code>') && ! str_contains($sa24, 'two policies'),
+        'Server → AWS: the third policy, for Lambda, when the server gives it; the steps say where it goes');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm24) ? $vm24[1] : '0'), '4.24.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.24.0]'), 'version 4.24.0+ (changelog 4.24.0)');
 
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
