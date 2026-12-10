@@ -32,6 +32,15 @@ On a server set up for AWS (Server → AWS), with the third IAM policy attached 
 
 - Artisan on Lambda (`sudo cipi serverless run <app> -- …`) and removing Lambda from the server (`sudo cipi serverless uninstall`) are the server's shell. Both sections give the command.
 
+### CI
+
+- **The test matrix installs again when Laravel has an advisory with no fixed release yet.** Composer (2.9+) blocks every version with a security advisory. On 2026-12-10, `laravel/framework`'s advisories blocked every version, so no PHPUnit job could install:
+  - every 12.x, including 12.76.0, the latest, because some ranges, such as `<12.76.0|<13.46.0`, take in the whole 12.x series;
+  - every 13.x as well, for about an hour.
+- The workflow now exempts `laravel/framework` alone from blocking. This applies in CI only; `composer.json` is unchanged, so the apps that install the panel still block as before.
+- A new step, **Security advisories**, runs `composer audit` and shows what it finds as a warning, without failing the job.
+- The panel's code is the same: nothing changed for who installs it.
+
 ## [4.23.0] — 2026-12-10
 
 **The audit trail shows what was done on the server too, and where people were.** Changes made with `sudo cipi` over SSH, by cron or by a timer are in the list next to the panel's, with the user who logged in, the SSH key and the address of the session. A panel record shows the address of the person signed in, not only the panel's own. The row of filters lines up.
