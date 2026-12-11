@@ -1573,7 +1573,8 @@
                                             <td class="font-mono text-2xs text-subtle at-lg no-stack">—</td>
                                             <td class="whitespace-nowrap">
                                                 <span class="text-strong">{{ $live['started']?->diffForHumans() ?? 'now' }}</span>
-                                                <span class="block text-2xs text-subtle">{{ $live['started']?->format('Y-m-d H:i') ?? '' }}</span>
+                                                {{-- For how long, when the Took column has no room (below). --}}
+                                                <span class="block text-2xs text-subtle">{{ $live['started']?->format('Y-m-d H:i') ?? '' }}@if($live['elapsed'] !== null && $live['state'] === 'running')<span class="below-md tabular-nums" data-audit-took> · {{ \CipiGui\Support\DeployLog::format($live['elapsed']) }} so far</span>@endif</span>
                                             </td>
                                             <td><span class="badge {{ $live['state'] === 'interrupted' ? 'badge-amber' : 'badge-accent' }}">{{ match ($live['state']) { 'queued' => 'queued', 'interrupted' => 'interrupted', default => 'in progress' } }}</span></td>
                                             <td class="font-mono text-xs whitespace-nowrap" data-label="Release">{{ $live['from_release'] !== '' ? $live['from_release'].' → …' : '…' }}</td>
@@ -1597,7 +1598,8 @@
                                             <td class="font-mono text-2xs text-subtle at-lg no-stack">{{ $record['seq'] ?? '' }}</td>
                                             <td class="whitespace-nowrap">
                                                 <span class="text-strong" title="{{ $record['ts'] ?? '' }}">{{ $ts?->diffForHumans() ?? '—' }}</span>
-                                                <span class="block text-2xs text-subtle">{{ $ts?->format('Y-m-d H:i') }}</span>
+                                                {{-- How long it took, when the Took column has no room: said after the date, as the origin and the author are under the event. --}}
+                                                <span class="block text-2xs text-subtle">{{ $ts?->format('Y-m-d H:i') }}@if(isset($auditTook[$loop->index]))<span class="below-md tabular-nums" data-audit-took> · took {{ \CipiGui\Support\DeployLog::format($auditTook[$loop->index]) }}</span>@endif</span>
                                             </td>
                                             <td>
                                                 <span class="badge {{ match ($event) { 'published' => 'badge-green', 'failed' => 'badge-red', 'rollback' => 'badge-amber', default => '' } }}">{{ $event ?: '—' }}</span>

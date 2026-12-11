@@ -1956,6 +1956,18 @@ namespace {
         'the tab: without the rescue at enable, off and on again (each asks first); the token stays at the server');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm25) ? $vm25[1] : '0'), '4.25.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.25.0]'), 'version 4.25.0+ (changelog 4.25.0)');
 
+    echo "--- 4.25.1: how long a deploy took, where its column has no room\n";
+    $ad251 = $read('resources/views/livewire/app-detail.blade.php');
+    $check(str_contains($ad251, "@if(isset(\$auditTook[\$loop->index]))<span class=\"below-md tabular-nums\" data-audit-took> · took {{ \\CipiGui\\Support\\DeployLog::format(\$auditTook[\$loop->index]) }}</span>@endif</span>")
+        && str_contains($ad251, "@if(\$live['elapsed'] !== null && \$live['state'] === 'running')<span class=\"below-md tabular-nums\" data-audit-took> · {{ \\CipiGui\\Support\\DeployLog::format(\$live['elapsed']) }} so far</span>@endif</span>"),
+        'the deploy audit: the time of a deploy after its date (.below-md), for a record and for the run in flight — the Took column is the first to leave');
+    $check(substr_count($ad251, 'at-md" data-label="Took"') === 2 && substr_count($ad251, 'data-audit-took') === 2, '…once for each of the two rows that have a Took cell, and only where there is a time to say');
+    $check(str_contains($css, '@container tbl (max-width: 45.99rem) { .table-scroll:not(.measured) .at-md { display: none !important; } .table-scroll:not(.measured) .below-md { display: revert; } }')
+        && str_contains($css, '.table-scroll:is(.drop-3, .drop-4) .below-md { display: revert; }')
+        && str_contains($css, 'table.table-stack.stack-all :is(.below-xl, .below-lg, .below-md, .below-sm) { display: none; }'),
+        'shown exactly when the column is gone — under its width, or dropped by a measured table — and not twice once the row is a block');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm251) ? $vm251[1] : '0'), '4.25.1', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.25.1]'), 'version 4.25.1+ (changelog 4.25.1)');
+
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

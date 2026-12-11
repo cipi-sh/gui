@@ -60,6 +60,11 @@ class DeployTimesTest extends TestCase
             ->assertSee('Took')
             ->assertSeeInOrder(['31', '1m16s', '30', '40s', '29', '54s', '28'])
             ->assertSeeHtml('tabular-nums text-xs text-subtle at-md" data-label="Took">—') // release 28: no banner left in the log
+            // Where the Took column has no room (.below-md): after the date, in the cell that stays.
+            ->assertSeeHtml('2026-10-26 09:00<span class="below-md tabular-nums" data-audit-took> · took 1m16s</span></span>')
+            ->assertSeeHtml('<span class="below-md tabular-nums" data-audit-took> · took 40s</span>')
+            ->assertSeeHtml('<span class="below-md tabular-nums" data-audit-took> · took 54s</span>')
+            ->assertDontSeeHtml('2026-10-20 08:00<span class="below-md') // release 28: nothing to say, nothing said
             ->assertSee('Last deploy took')->assertSee('1m16s')
             ->assertSee('1m05s')->assertSee('on average over 2 deploys');
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.25.1] — 2026-12-11
+
+### Fixed
+
+- **How long a deploy took was not shown at some widths** (App → Deploy, the audit). *Took* is the first column to leave when the table has no room — under about 46rem of card, or sooner in a table with long branch names or commit titles — and unlike *Origin* and *By*, which are then said under the event, nothing said it in its place. Between that width and the one where each row becomes a block (which shows every cell again), the time of every deploy was gone. It is now after the date, in the cell that stays: `2026-12-11 14:30 · took 9m49s`, and `· 7m24s so far` for a deploy that is running. Where the column is there, nothing is added.
+
 ## [4.25.0] — 2026-12-10
 
 **An app's database on RDS, its cache on ElastiCache and its jobs on SQS, from the panel** — and CrowdSec without its rescue listener. On a server set up for AWS, App → AWS moves the database to RDS with the server's own engine and version, keeps the cache on Valkey on ElastiCache and runs the jobs on SQS queues of the app's own. Each one can go on an instance the server's apps share, or on one of the app's own.
