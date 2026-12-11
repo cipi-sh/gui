@@ -55,18 +55,23 @@ class DeployTimesTest extends TestCase
             '[2026-10-26 09:01:16] ===== deploy OK  app=shop release=31 duration=76s exit=0 =====',
         ];
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
+        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSet('auditTook', [0 => 76, 1 => 40, 2 => 54])
             ->assertSee('Took')
             ->assertSeeInOrder(['31', '1m16s', '30', '40s', '29', '54s', '28'])
             ->assertSeeHtml('tabular-nums text-xs text-subtle at-md" data-label="Took">—') // release 28: no banner left in the log
             // Where the Took column has no room (.below-md): after the date, in the cell that stays.
-            ->assertSeeHtml('2026-10-26 09:00<span class="below-md tabular-nums" data-audit-took> · took 1m16s</span></span>')
-            ->assertSeeHtml('<span class="below-md tabular-nums" data-audit-took> · took 40s</span>')
-            ->assertSeeHtml('<span class="below-md tabular-nums" data-audit-took> · took 54s</span>')
-            ->assertDontSeeHtml('2026-10-20 08:00<span class="below-md') // release 28: nothing to say, nothing said
+            ->assertSeeHtmlInOrder([
+                '2026-10-26 09:00', '<span class="below-md tabular-nums" data-audit-took> · took 1m16s</span>',
+                '2026-10-25 10:00', '<span class="below-md tabular-nums" data-audit-took> · took 40s</span>',
+                '2026-10-24 08:55', '<span class="below-md tabular-nums" data-audit-took> · took 54s</span>',
+                '2026-10-20 08:00',
+            ])
             ->assertSee('Last deploy took')->assertSee('1m16s')
             ->assertSee('1m05s')->assertSee('on average over 2 deploys');
+
+        // Release 28 has no time: nothing is said for it, there either.
+        $this->assertSame(3, substr_count($page->html(), 'data-audit-took'));
 
         Http::assertSent(fn (Request $r) => str_contains($r->url(), '/api/apps/shop/logs?') && str_contains($r->url(), 'per_page=1000'));
     }
