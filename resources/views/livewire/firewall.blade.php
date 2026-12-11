@@ -3,6 +3,9 @@
     $ufw = (array) ($firewall['ufw'] ?? []);
     $f2b = (array) ($firewall['fail2ban'] ?? []);
     $cs = (array) ($firewall['crowdsec'] ?? []);
+    // The rescue listener left off (Cipi 5.32.0+), and the ways back after a ban the server finds.
+    $csKnowsRescue = F::knowsRescueChoice($firewall ?? null);
+    $csRecovery = F::recovery($firewall ?? null);
     $zt = (array) ($firewall['zero_trust'] ?? []);
     $rip = is_array($firewall['real_ip'] ?? null) ? $firewall['real_ip'] : null;
     $protected = (array) ($firewall['protected_ports'] ?? []);
@@ -496,15 +499,51 @@
                         </x-cipi::alert>
                     @endif
                     <p class="text-sm text-soft mb-4">Enabling installs the engine and a firewall bouncer, allowlists private networks, Let's Encrypt, the GitHub/GitLab/Bitbucket webhooks and this panel's address, and starts a rescue listener whose one-shot link is mailed to the server's notification address. It takes a few minutes and about {{ $cs['ram_required_mb'] ?? 512 }} MB of RAM ({{ $cs['ram_available_mb'] ?? '?' }} MB free).</p>
+                    @if($canManage && $csKnowsRescue)
+                        <div class="mb-4 space-y-2" data-crowdsec-no-rescue>
+                            <label class="check"><input type="checkbox" wire:model.live="csNoRescue"> Without the rescue listener — no extra port, no link in the mailbox</label>
+                            @if($csNoRescue)
+                                <div class="text-sm text-soft pl-6 space-y-2">
+                                    <p>A CrowdSec ban drops every packet from an address. Without the rescue, the way back after one is:</p>
+                                    <ul class="list-disc pl-5 space-y-1" data-crowdsec-recovery>
+                                        @foreach($csRecovery as $way)
+                                            <li wire:key="cs-way-{{ $loop->index }}">{{ $way['detail'] }}</li>
+                                        @endforeach
+                                        <li>this panel: its address goes on the allowlist, and from another server it can lift a ban</li>
+                                    </ul>
+                                    <label class="check"><input type="checkbox" wire:model="csConsoleAccess"> The provider's console is my way back too</label>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
                     @if($canManage)
-                        <button type="button" wire:click="enableCrowdsec" data-confirm="Install and enable CrowdSec on this server? It takes a few minutes." class="btn btn-primary" @disabled(! empty($cs['enable_blockers']) || $jobRunning)><x-cipi::icon name="power" /> Enable CrowdSec</button>
+                        <button type="button" wire:click="enableCrowdsec" data-confirm="Install and enable CrowdSec on this server{{ $csNoRescue && $csKnowsRescue ? ', without the rescue listener' : '' }}? It takes a few minutes." class="btn btn-primary" @disabled(! empty($cs['enable_blockers']) || $jobRunning)><x-cipi::icon name="power" /> Enable CrowdSec</button>
                     @endif
                 @else
                     <dl class="kv mb-4">
                         <dt>Bouncer</dt><dd>{{ $cs['bouncer'] ?? '—' }}@if(($cs['mode'] ?? '') !== '') <span class="text-muted">· {{ $cs['mode'] }}</span>@endif</dd>
                         <dt>Decisions</dt><dd>{{ count((array) ($cs['decisions'] ?? [])) }} — in <em>Banned now</em> above</dd>
-                        <dt>Rescue</dt><dd>{{ $cs['rescue'] ?? '—' }}@if(! empty($cs['rescue_port'])) <span class="text-muted">· port {{ $cs['rescue_port'] }}</span>@endif <span class="block text-xs text-muted">Break-glass, at the server only: <code>sudo cipi crowdsec rescue token</code></span></dd>
+                        @if(! empty($cs['rescue_off']))
+                            <dt>Rescue</dt><dd data-crowdsec-rescue="off">Off <span class="text-muted">· no port, no token</span>
+                                <span class="block text-xs text-muted">@if($csRecovery !== [])The way back after a ban: {{ implode('; ', array_column($csRecovery, 'detail')) }}.@elseif(! empty($cs['rescue_console_access']))The way back after a ban: the provider's console.@else<span class="text-warn">No way back after a ban was found: a mesh network, SSH through the tunnel, or an address on the allowlist below.</span>@endif</span></dd>
+                        @else
+                            <dt>Rescue</dt><dd data-crowdsec-rescue="{{ $cs['rescue'] ?? '' }}">{{ $cs['rescue'] ?? '—' }}@if(! empty($cs['rescue_port'])) <span class="text-muted">· port {{ $cs['rescue_port'] }}</span>@endif <span class="block text-xs text-muted">Break-glass, at the server only: <code>sudo cipi crowdsec rescue token</code></span></dd>
+                        @endif
                     </dl>
+                    @if($canManage && $csKnowsRescue)
+                        <div class="mb-4 p-4 rounded-lg bg-raised space-y-2" data-crowdsec-rescue-switch>
+                            @if(! empty($cs['rescue_off']))
+                                <p class="text-sm text-soft">The rescue listener is a TLS port on the server that, with the one-shot link mailed to the notification address, lifts a ban on whoever opens it. It is off by your choice, and stays off through updates.</p>
+                                <button type="button" wire:click="crowdsecRescueOn" data-confirm="Turn the rescue listener on? It opens a port in 47000–47999 and mails a new one-shot link to the server's notification address." class="btn btn-secondary btn-sm" wire:loading.attr="disabled" wire:target="crowdsecRescueOn">Turn the rescue on</button>
+                            @else
+                                <p class="text-sm text-soft">Without the rescue listener the server has no extra port and no link in the mailbox; after a ban you come back another way: @if($csRecovery !== []){{ implode('; ', array_column($csRecovery, 'detail')) }}.@else none was found — a mesh network, SSH through the Cloudflare Tunnel, or an address on the allowlist below would be one.@endif</p>
+                                @if($csRecovery === [])
+                                    <label class="check"><input type="checkbox" wire:model="csConsoleAccess"> The provider's console is my way back</label>
+                                @endif
+                                <button type="button" wire:click="crowdsecRescueOff" data-confirm="Turn the rescue listener off? Its port closes and the link in earlier mails stops working. The server refuses without another way back after a ban." class="btn btn-secondary btn-sm" wire:loading.attr="disabled" wire:target="crowdsecRescueOff">Turn the rescue off</button>
+                            @endif
+                        </div>
+                    @endif
                     @if(! empty($cs['running']) && ($cs['bouncer'] ?? '') !== 'running')
                         <x-cipi::alert type="danger" class="mb-4">The engine is up but the bouncer is not: its decisions are not enforced. Restart <code>crowdsec-firewall-bouncer</code> from the Services tab.</x-cipi::alert>
                     @endif

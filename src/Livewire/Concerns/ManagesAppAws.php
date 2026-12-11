@@ -3,6 +3,7 @@
 namespace CipiGui\Livewire\Concerns;
 
 use CipiGui\Services\CipiApiClient;
+use CipiGui\Support\AwsData;
 use CipiGui\Services\CipiApiException;
 use Livewire\Attributes\Locked;
 
@@ -13,10 +14,16 @@ use Livewire\Attributes\Locked;
  * own and writes its key where the app reads it; the panel never sees the
  * secret.
  *
+ * On a server that knows them, the app's database on RDS (Laravel, Symfony,
+ * WordPress), its cache on ElastiCache for Valkey and its jobs on SQS
+ * (Laravel, Symfony): on an instance the server's apps share, or one of the
+ * app's own. The database keeps the server's engine, so moving it is a copy.
+ *
  * Who may view the app sees the state, the DKIM records and what the code
- * still needs; who may edit it turns mail and storage on and off, copies
- * existing files and rotates the key — each a job. Nothing here deletes an
- * identity or a bucket: that is the server's shell.
+ * still needs; who may edit it turns each one on and off, copies existing
+ * files and rotates the key — each a job. Nothing here deletes an identity,
+ * a bucket, a database, a cache, queues or an instance: that is the
+ * server's shell.
  */
 trait ManagesAppAws
 {
@@ -53,6 +60,30 @@ trait ManagesAppAws
 
     public string $awsSyncTo = '';
 
+    /** RDS: an instance of the app's own instead of the server's shared one. */
+    public bool $awsDbDedicated = false;
+
+    public string $awsDbClass = AwsData::DB_CLASS;
+
+    /** GB, 20 to 6000 — for an instance created now. */
+    public string $awsDbStorage = '20';
+
+    /** copy: the server's database copied; replace: copied over what RDS holds; none: not copied. */
+    public string $awsDbCopy = 'copy';
+
+    /** A Symfony or WordPress app has no maintenance mode: copying it is asked for. */
+    public bool $awsDbForce = false;
+
+    public bool $awsCacheDedicated = false;
+
+    public string $awsCacheClass = AwsData::CACHE_CLASS;
+
+    /** Laravel sessions on ElastiCache too. */
+    public bool $awsCacheSessions = false;
+
+    /** Comma- or space-separated, the first is the default queue. */
+    public string $awsQueueNames = 'default';
+
     public function loadAppAws(): void
     {
         $this->appAwsUnavailable = null;
@@ -67,6 +98,19 @@ trait ManagesAppAws
             }
             if ($storage) {
                 $this->awsPublic = implode(', ', array_map('strval', (array) ($storage['public'] ?? [])));
+            }
+            // What the app has on RDS, ElastiCache and SQS: an instance already given keeps its kind.
+            if (is_array($data['database'] ?? null)) {
+                $this->awsDbDedicated = ($data['database']['shared'] ?? null) === false;
+                $this->awsDbClass = (string) ($data['database']['class'] ?? $this->awsDbClass);
+            }
+            if (is_array($data['cache'] ?? null)) {
+                $this->awsCacheDedicated = ($data['cache']['shared'] ?? null) === false;
+                $this->awsCacheClass = (string) ($data['cache']['class'] ?? $this->awsCacheClass);
+                $this->awsCacheSessions = (bool) ($data['cache']['sessions'] ?? false);
+            }
+            if (is_array($data['queues'] ?? null) && ! empty($data['queues']['names'])) {
+                $this->awsQueueNames = implode(', ', array_map('strval', (array) $data['queues']['names']));
             }
         } catch (CipiApiException $e) {
             $this->appAws = null;
@@ -173,6 +217,86 @@ trait ManagesAppAws
             return;
         }
         $this->startJob('Rotate the AWS key', fn (CipiApiClient $api) => $api->appAwsRotateKey($this->appName));
+    }
+
+    public function awsDatabaseOn(): void
+    {
+        if (! $this->allowed('edit')) {
+            return;
+        }
+        $this->resetErrorBag(['awsDbClass', 'awsDbStorage', 'awsDbCopy']);
+        $given = is_array($this->appAws['database'] ?? null);
+        $options = AwsData::dbOptions($given, $this->awsDbDedicated, $this->awsDbClass, $this->awsDbStorage, $this->awsDbCopy,
+            $this->awsDbForce && ($this->appAws['target'] ?? '') !== 'laravel');
+        if (isset($options['errors'])) {
+            foreach ($options['errors'] as $field => $message) {
+                $this->addError($field, $message);
+            }
+
+            return;
+        }
+        if ($this->startJob('Database on RDS', fn (CipiApiClient $api) => $api->appAwsDatabaseOn($this->appName, $options))) {
+            $this->awsDbForce = false;
+            $this->awsDbCopy = 'copy';
+        }
+    }
+
+    public function awsDatabaseOff(): void
+    {
+        if (! $this->allowed('edit')) {
+            return;
+        }
+        $this->startJob('Database back on the server', fn (CipiApiClient $api) => $api->appAwsDatabaseOff($this->appName));
+    }
+
+    public function awsCacheOn(): void
+    {
+        if (! $this->allowed('edit')) {
+            return;
+        }
+        $this->resetErrorBag('awsCacheClass');
+        $given = is_array($this->appAws['cache'] ?? null);
+        $options = AwsData::cacheOptions($given, $this->awsCacheDedicated, $this->awsCacheClass,
+            ($this->appAws['target'] ?? '') === 'laravel' ? $this->awsCacheSessions : null);
+        if (isset($options['errors'])) {
+            foreach ($options['errors'] as $field => $message) {
+                $this->addError($field, $message);
+            }
+
+            return;
+        }
+        $this->startJob('Cache on ElastiCache', fn (CipiApiClient $api) => $api->appAwsCacheOn($this->appName, $options));
+    }
+
+    public function awsCacheOff(): void
+    {
+        if (! $this->allowed('edit')) {
+            return;
+        }
+        $this->startJob('Cache back on the server', fn (CipiApiClient $api) => $api->appAwsCacheOff($this->appName));
+    }
+
+    public function awsQueuesOn(): void
+    {
+        if (! $this->allowed('edit')) {
+            return;
+        }
+        $this->resetErrorBag('awsQueueNames');
+        $names = AwsData::queueList($this->awsQueueNames);
+        if (is_string($names)) {
+            $this->addError('awsQueueNames', $names);
+
+            return;
+        }
+        $this->startJob('Jobs on SQS', fn (CipiApiClient $api) => $api->appAwsQueuesOn($this->appName, $names));
+    }
+
+    public function awsQueuesOff(): void
+    {
+        if (! $this->allowed('edit')) {
+            return;
+        }
+        $this->startJob('Jobs back on the app\'s queue', fn (CipiApiClient $api) => $api->appAwsQueuesOff($this->appName));
     }
 
     /** How the app is wired, in words. */

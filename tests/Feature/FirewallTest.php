@@ -425,4 +425,59 @@ class FirewallTest extends TestCase
             ->assertSet('error', 'Zero Trust keeps 80/443 to Cloudflare (cipi zt lock http): an allow to everyone would reopen them')
             ->assertSet('rulePort', '443');
     }
+
+    // ── CrowdSec without its rescue listener (4.25.0, API 1.60 / Cipi 5.32.0) ──
+
+    private function knowsRescue(array $crowdsec = []): void
+    {
+        $fw = $this->firewall($crowdsec + ['rescue_off' => false, 'rescue_console_access' => false, 'recovery' => []]);
+        $this->answers['GET /api/firewall'] = [['data' => $fw], 200];
+        $this->answers['POST /api/firewall/crowdsec/rescue'] = [['data' => $fw, 'message' => 'done'], 200];
+    }
+
+    #[Test]
+    public function crowdsec_can_be_enabled_without_the_rescue_and_the_ways_back_are_listed(): void
+    {
+        $this->knowsRescue(['recovery' => [['kind' => 'mesh', 'detail' => 'Tailscale: SSH from any device of the network']]]);
+        $this->tab()
+            ->assertSee('Without the rescue listener')
+            ->set('csNoRescue', true)
+            ->assertSee('Tailscale: SSH from any device of the network')
+            ->assertSee('this panel: its address goes on the allowlist')
+            ->set('csConsoleAccess', true)
+            ->call('enableCrowdsec')
+            ->assertSet('jobLabel', 'Enable CrowdSec without the rescue');
+        $this->assertSame(['rescue' => false, 'console_access' => true], $this->sent('POST', '/api/firewall/crowdsec/enable')?->data());
+    }
+
+    #[Test]
+    public function an_older_server_is_not_sent_a_rescue_choice(): void
+    {
+        $this->tab()->assertDontSee('Without the rescue listener')->set('csNoRescue', true)->call('enableCrowdsec')->assertSet('jobLabel', 'Enable CrowdSec');
+        $this->assertSame([], $this->sent('POST', '/api/firewall/crowdsec/enable')?->data());
+    }
+
+    #[Test]
+    public function the_rescue_is_turned_off_and_on_from_the_tab(): void
+    {
+        $this->knowsRescue(['installed' => true, 'running' => true, 'bouncer' => 'running', 'rescue' => 'listening', 'rescue_port' => 47123]);
+        $this->tab()->assertSee('Turn the rescue off')->assertSee('none was found')->assertSee("The provider's console is my way back", false)
+            ->set('csConsoleAccess', true)->call('crowdsecRescueOff')->assertSet('error', null);
+        $this->assertSame(['enabled' => false, 'console_access' => true], $this->sent('POST', '/api/firewall/crowdsec/rescue')?->data());
+
+        $this->knowsRescue(['installed' => true, 'running' => true, 'bouncer' => 'running', 'rescue' => 'off', 'rescue_off' => true,
+            'recovery' => [['kind' => 'allowlist', 'detail' => '198.51.100.0/24: an address CrowdSec never bans (cipi crowdsec allow)']]]);
+        $this->tab()->assertSee('Turn the rescue on')->assertSee('no port, no token')->assertSee('198.51.100.0/24: an address CrowdSec never bans')
+            ->call('crowdsecRescueOn');
+        $this->assertSame(['enabled' => true], $this->sent('POST', '/api/firewall/crowdsec/rescue')?->data());
+    }
+
+    #[Test]
+    public function the_servers_refusal_to_turn_the_rescue_off_is_shown(): void
+    {
+        $this->knowsRescue(['installed' => true, 'running' => true, 'bouncer' => 'running', 'rescue' => 'listening', 'rescue_port' => 47123]);
+        $this->answers['POST /api/firewall/crowdsec/rescue'] = [['error' => 'No way back after a ban without the rescue: CrowdSec drops every packet from a banned address, the panel\'s too.'], 422];
+        $this->tab()->call('crowdsecRescueOff')
+            ->assertSet('error', 'No way back after a ban without the rescue: CrowdSec drops every packet from a banned address, the panel\'s too.');
+    }
 }
