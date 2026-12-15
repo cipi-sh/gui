@@ -51,7 +51,7 @@ namespace {
     $check($b === [['event' => 'failed', 'release' => '30', 'seconds' => 40], ['event' => 'rollback', 'release' => '29', 'seconds' => 9], ['event' => 'published', 'release' => '31', 'seconds' => 76]],
         'runs become banners: oldest first, the ledger\'s words, runs without a release or a duration left out');
     $check(DeployLog::bannersFromRuns([]) === [], 'no runs, no banners');
-    $check(DeployLog::format(125) === '2m05s', 'durations read like the CLI');
+    $check(DeployLog::format(125) === '2m'."\u{00A0}".'5s', 'durations read like the CLI');
 
     echo "--- dump upload\n";
     $check(Up::iniBytes('64M') === 67108864 && Up::iniBytes('2G') === 2147483648 && Up::iniBytes('8388608') === 8388608 && Up::iniBytes('512k') === 524288, 'php.ini sizes are read (K, M, G, bytes)');
@@ -1594,7 +1594,26 @@ namespace {
         'the document handed over as a file: CycloneDX or SPDX, to who may view the app');
     $check(str_contains($sbv22, 'wire:model.live="sbomDev"') && str_contains($sbv22, "wire:click=\"downloadSbom('cyclonedx')\"") && str_contains($sbv22, "wire:click=\"downloadSbom('spdx')\"") && str_contains($sbv22, 'sudo cipi app sbom') && ! preg_match('/Cipi \d+\.\d+|cipi\/api \d|API \d\.\d+/', $sbv22),
         'the section: development dependencies, the two downloads, the command for the server — and no version of Cipi');
-    $check(str_contains($sm22, "'audit' => 'Audit trail',") && str_contains($sm22, "'Security' => ['ssh', 'firewall', 'zt', 'ip', 'audit'],") && str_contains($sm22, "'audit' => fn () => \$this->loadAuditTrail(),") && str_contains($sm22, 'use ManagesAuditTrail;'),
+    // Server → Certificates (Cipi 5.33.0): the CAs of a private network.
+    $smC = (string) file_get_contents($root.'/src/Livewire/ServerManage.php');
+    $tcC = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesCertificateAuthorities.php');
+    $vC = (string) file_get_contents($root.'/resources/views/partials/server-certificates.blade.php');
+    $apiC = (string) file_get_contents($root.'/src/Services/CipiApiClient.php');
+    $check(str_contains($smC, "'certificates' => 'Certificates',") && str_contains($smC, "'certificates' => fn () => \$this->loadCertificateAuthorities(),") && str_contains($smC, 'use ManagesCertificateAuthorities;'),
+        'Server → Certificates, under Security, read when opened');
+    $check(str_contains($apiC, "\$this->get('/ssl/trust')") && str_contains($apiC, "\$this->post('/ssl/trust', \$payload)") && str_contains($apiC, "\$this->delete('/ssl/trust/'.rawurlencode(\$name))")
+        && str_contains($apiC, "\$this->put('/ssl/acme', \$payload)") && str_contains($apiC, "\$this->delete('/ssl/acme')"), 'the client: /ssl/trust and /ssl/acme');
+    require_once $root.'/src/Livewire/Concerns/ManagesCertificateAuthorities.php';
+    $mgr = new class { use \CipiGui\Livewire\Concerns\ManagesCertificateAuthorities; };
+    $pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+    $check($mgr::caPemError($pem) === null && str_contains((string) $mgr::caPemError($pem.$pem), '2 certificates')
+        && str_contains((string) $mgr::caPemError($pem."-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n"), 'private key') && str_contains((string) $mgr::caPemError('hello'), 'PEM'),
+        'a pasted CA: one certificate, never a key — told before anything is sent');
+    $check(str_contains($tcC, "\$this->acmeEabHmac = '';") && ! str_contains($vC, 'acmeCa[\'eab_hmac\']') && str_contains($vC, 'type="password" wire:model="acmeEabHmac"') && str_contains($vC, 'autocomplete="new-password"'),
+        'the HMAC key: typed in a password field, emptied after a save, never read back');
+    $check(str_contains($vC, 'data-confirm="Stop trusting') && str_contains($vC, 'data-confirm="Ask new certificates of Let') && str_contains($vC, "@if(\$canManage)") && ! preg_match('/Cipi \d+\.\d+|cipi\/api \d|API \d\.\d+/', $vC),
+        'the section: removing asks first, changes need Manage, and no version of Cipi');
+    $check(str_contains($sm22, "'audit' => 'Audit trail',") && str_contains($sm22, "'Security' => ['ssh', 'firewall', 'certificates', 'zt', 'ip', 'audit'],") && str_contains($sm22, "'audit' => fn () => \$this->loadAuditTrail(),") && str_contains($sm22, 'use ManagesAuditTrail;'),
         'Server → Audit trail, under Security');
     $check(str_contains($at22, "'per_page' => 50,") && str_contains($at22, "'auditApp' => ['nullable', 'regex:/^([a-z][a-z0-9]{2,31})?\$/']") && str_contains($at22, 'public function verifyAuditTrail(): void') && ! str_contains($at22, 'delete'),
         'the trail: filtered, paged, its chain verified — read-only');

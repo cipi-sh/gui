@@ -32,7 +32,7 @@
                                   x-data="{ now: Date.now(), timer: null,
                                             init() { this.timer = setInterval(() => { this.now = Date.now(); if (this.$el.dataset.end) clearInterval(this.timer) }, 1000) },
                                             destroy() { clearInterval(this.timer) } }"
-                                  x-text="Math.max(0, Math.round((($el.dataset.end ? Number($el.dataset.end) : now) - Number($el.dataset.start)) / 1000)) + 's'"></span>
+                                  x-text="cipiDuration((($el.dataset.end ? Number($el.dataset.end) : now) - Number($el.dataset.start)) / 1000)"></span>
                         @endif
                         @if($activeJobType)
                             <code class="text-2xs">{{ $activeJobType }}</code>

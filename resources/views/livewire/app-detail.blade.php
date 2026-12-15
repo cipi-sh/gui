@@ -114,7 +114,7 @@
                             <span class="badge badge-neutral tabular-nums" title="Running for"
                                   x-data="{ start: Date.now() - {{ (int) $banner['elapsed'] }} * 1000, now: Date.now() }"
                                   x-init="setInterval(() => now = Date.now(), 1000)"
-                                  x-text="(s => s < 60 ? s + 's' : Math.floor(s / 60) + 'm' + String(s % 60).padStart(2, '0') + 's')(Math.max(0, Math.round((now - start) / 1000)))">{{ \CipiGui\Support\DeployLog::format($banner['elapsed']) }}</span>
+                                  x-text="cipiDuration((now - start) / 1000)">{{ \CipiGui\Support\DeployLog::format($banner['elapsed']) }}</span>
                         @endif
                         @if($banner['branch'] !== '')<span class="badge"><x-cipi::icon name="branch" class="h-3 w-3" /> {{ $banner['branch'] }}</span>@endif
                     </p>

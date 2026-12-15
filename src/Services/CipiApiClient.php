@@ -1555,6 +1555,80 @@ class CipiApiClient
         return $this->post("/apps/{$app}/ssl/force");
     }
 
+    // ── Certificate authorities of a private network ──────────────────
+
+    /**
+     * The CAs of your own the server trusts besides the public ones: name,
+     * subject, issuer, expires, sha256.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function trustedCas(): array
+    {
+        $data = $this->get('/ssl/trust')['data'] ?? [];
+
+        return array_values(array_filter(is_array($data) ? $data : [], 'is_array'));
+    }
+
+    /**
+     * Trust a CA: its PEM certificate, in one synchronous request. A 422 is the
+     * server's refusal in its words (a server's certificate, an expired one…).
+     *
+     * @return array<string, mixed> the CA, with `added` false when it was trusted already
+     */
+    public function trustCa(string $certificate, ?string $name = null): array
+    {
+        $payload = ['certificate' => $certificate];
+        if ($name !== null && $name !== '') {
+            $payload['name'] = $name;
+        }
+        $data = $this->post('/ssl/trust', $payload)['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** @return list<array<string, mixed>> the CAs still trusted */
+    public function untrustCa(string $name): array
+    {
+        $data = $this->delete('/ssl/trust/'.rawurlencode($name))['data'] ?? [];
+
+        return array_values(array_filter(is_array($data) ? $data : [], 'is_array'));
+    }
+
+    /**
+     * Where new certificates are asked for: `ca` (letsencrypt | custom), `server`,
+     * `eab`, `eab_kid`, `reachable`, `error`, `certificates`. Never the HMAC key.
+     *
+     * @return array<string, mixed>
+     */
+    public function acme(): array
+    {
+        $data = $this->get('/ssl/acme')['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** @return array<string, mixed> */
+    public function setAcme(string $server, ?string $eabKid = null, ?string $eabHmac = null): array
+    {
+        $payload = ['server' => $server];
+        if ($eabKid !== null && $eabKid !== '') {
+            $payload['eab_kid'] = $eabKid;
+            $payload['eab_hmac'] = (string) $eabHmac;
+        }
+        $data = $this->put('/ssl/acme', $payload)['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** @return array<string, mixed> */
+    public function removeAcme(): array
+    {
+        $data = $this->delete('/ssl/acme')['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
     // ── Databases ─────────────────────────────────────────────────────
 
     public function listDatabaseEngines(): array

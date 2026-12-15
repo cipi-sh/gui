@@ -65,5 +65,16 @@
         while (text.indexOf(fence) !== -1) fence += '`';
         return fence + 'text\n' + text + (text !== '' ? '\n' : '') + fence;
     };
+
+    // A duration as the panel writes it (DeployLog::format) and Cipi on the server:
+    // 45s, 9m 14s, 1h 5m, with a space that does not break. For the clocks that count here.
+    window.cipiDuration = function (s) {
+        s = Math.max(0, Math.round(Number(s) || 0));
+        var nb = '\u00A0';
+        if (s < 60) return s + 's';
+        if (s < 3600) return Math.floor(s / 60) + 'm' + (s % 60 ? nb + (s % 60) + 's' : '');
+        var m = Math.floor((s % 3600) / 60);
+        return Math.floor(s / 3600) + 'h' + (m ? nb + m + 'm' : '');
+    };
 })();
 </script>

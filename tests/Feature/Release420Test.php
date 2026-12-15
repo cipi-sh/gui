@@ -153,7 +153,7 @@ class Release420Test extends TestCase
             ->assertSeeHtml('data-last-deploy')
             ->assertSee('Last deploy')
             ->assertSee('never')                                            // blog was never deployed
-            ->assertSeeHtml('Deploy OK · release 31 · took 1m16s · by a Git push')
+            ->assertSeeHtml('Deploy OK · release 31 · took 1m'."\u{00A0}".'16s · by a Git push')
             ->assertDontSeeHtml('wire:init="loadLastDeploys"');
         $this->assertSame(1, $this->sent('GET', '/api/deploys/last'));
     }
@@ -187,7 +187,7 @@ class Release420Test extends TestCase
         Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSet('deployHistoryUnsupported', false)
             ->assertSet('auditTook', [0 => 76, 1 => 54, 2 => 41])
-            ->assertSeeInOrder(['31', '1m16s', '29', '54s', '28', '41s']);
+            ->assertSeeHtmlInOrder(['31', '1m'."\u{00A0}".'16s', '29', '54s', '28', '41s']);
 
         $this->assertSame(1, $this->sent('GET', '/api/apps/shop/deploy/history'));
         $this->assertSame(0, $this->sent('GET', '/api/apps/shop/logs'));

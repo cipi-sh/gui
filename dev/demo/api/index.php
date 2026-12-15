@@ -124,6 +124,61 @@ function handle(string $method, string $route, array $body, array $query, string
         return appRoute($method, $sub, $name, $body, $query, $rawBody, $s, $state, $profile);
     }
 
+    // The certificate authorities of a private network: `cipi ssl trust` and `cipi ssl acme`
+    if ($r('/ssl/trust(/[a-z0-9-]+)?')) {
+        $s['ssl_trust'] ??= demoTrustedCas($profile);
+        $name = ltrim((string) $p(1), '/');
+        if ($method === 'GET' && $name === '') {
+            return [200, ['data' => array_values($s['ssl_trust'])]];
+        }
+        if ($method === 'POST' && $name === '') {
+            $pem = (string) ($body['certificate'] ?? '');
+            $n = preg_match_all('/^-----BEGIN CERTIFICATE-----\s*$/m', $pem);
+            if ($n !== 1 || str_contains($pem, 'PRIVATE KEY')) {
+                throw new DemoHttpError(422, $n > 1 ? "'certificate' holds {$n} certificates: one CA per name" : "'certificate' is not a PEM certificate (\"-----BEGIN CERTIFICATE-----\")");
+            }
+            $fp = strtoupper(implode(':', str_split(substr(hash('sha256', $pem), 0, 64), 2)));
+            foreach ($s['ssl_trust'] as $ca) {
+                if ($ca['sha256'] === $fp) {
+                    return [200, ['data' => $ca + ['added' => false], 'message' => "Already trusted, as '{$ca['name']}'"]];
+                }
+            }
+            $new = strtolower(trim((string) ($body['name'] ?? ''))) ?: 'company-ca-'.(count($s['ssl_trust']) + 1);
+            if (isset($s['ssl_trust'][$new])) {
+                throw new DemoHttpError(422, "'{$new}' is another CA already: another name, or remove it first");
+            }
+            $s['ssl_trust'][$new] = ['name' => $new, 'subject' => 'CN='.$new.',O=Example Corp', 'issuer' => 'CN='.$new.',O=Example Corp', 'expires' => '2036-12-15', 'sha256' => $fp, 'ca' => true, 'self_signed' => true];
+
+            return [201, ['data' => $s['ssl_trust'][$new] + ['added' => true], 'message' => "Trusted: {$new}"]];
+        }
+        if ($method === 'DELETE' && $name !== '') {
+            if (! isset($s['ssl_trust'][$name])) {
+                throw new DemoHttpError(404, "No trusted CA named '{$name}'");
+            }
+            unset($s['ssl_trust'][$name]);
+
+            return [200, ['data' => array_values($s['ssl_trust']), 'message' => "No longer trusted: {$name}"]];
+        }
+    }
+    if ($r('/ssl/acme')) {
+        $s['ssl_acme'] ??= demoAcme($profile);
+        if ($method === 'PUT') {
+            $server = trim((string) ($body['server'] ?? ''));
+            if (! preg_match('#^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$#', $server)) {
+                throw new DemoHttpError(422, "'server' is the https:// URL of the ACME directory, e.g. https://ca.internal:9000/acme/acme/directory");
+            }
+            if (! str_ends_with($server, '/directory')) {
+                throw new DemoHttpError(422, "{$server} does not answer as an ACME server: it answers, but not with an ACME directory (no newAccount, newOrder): the URL ends in /directory");
+            }
+            $kid = trim((string) ($body['eab_kid'] ?? ''));
+            $s['ssl_acme'] = ['ca' => 'custom', 'server' => $server, 'eab' => $kid !== '', 'eab_kid' => $kid !== '' ? $kid : null, 'set_at' => gmdate('Y-m-d\TH:i:s\Z'), 'reachable' => true, 'error' => null, 'certificates' => []];
+        } elseif ($method === 'DELETE') {
+            $s['ssl_acme'] = ['ca' => 'letsencrypt', 'server' => null, 'eab' => false, 'eab_kid' => null, 'set_at' => null, 'reachable' => null, 'error' => null, 'certificates' => []];
+        }
+
+        return [200, ['data' => $s['ssl_acme']]];
+    }
+
     // The server's own domain, and the previews of a branch that live under it
     if ($r('/server/domain(/sync)?')) {
         $sub = (string) $p(1);
@@ -3252,3 +3307,28 @@ final class DemoHttpError extends RuntimeException
         parent::__construct($message);
     }
 }
+
+/** The CAs of a private network the demo servers trust: the staging server has the company's. */
+function demoTrustedCas(string $profile): array
+{
+    if ($profile !== 'staging') {
+        return [];
+    }
+
+    return ['example-root-ca-2026' => [
+        'name' => 'example-root-ca-2026', 'subject' => 'CN=Example Root CA 2026,O=Example Corp', 'issuer' => 'CN=Example Root CA 2026,O=Example Corp',
+        'expires' => '2036-12-12', 'sha256' => '3A:1F:7C:92:0B:44:D1:5E:88:C3:21:9A:6F:0D:BE:47:12:E5:93:A8:7B:2C:64:F0:D9:31:5B:8E:A2:C7:06:4D', 'ca' => true, 'self_signed' => true,
+    ]];
+}
+
+/** Where certificates come from on the demo servers: the staging server asks its company's ACME CA. */
+function demoAcme(string $profile): array
+{
+    if ($profile !== 'staging') {
+        return ['ca' => 'letsencrypt', 'server' => null, 'eab' => false, 'eab_kid' => null, 'set_at' => null, 'reachable' => null, 'error' => null, 'certificates' => []];
+    }
+
+    return ['ca' => 'custom', 'server' => 'https://ca.internal.example.com:9000/acme/acme/directory', 'eab' => false, 'eab_kid' => null,
+        'set_at' => '2026-12-15T09:00:00Z', 'reachable' => true, 'error' => null, 'certificates' => ['shopstg.example.net', 'panel.staging.example.net']];
+}
+

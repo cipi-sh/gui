@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.26.0] — 2026-12-15
+
+**Server → Certificates: the certificate authorities of a private network.** For a server the internet cannot reach — in a VPC, on premises — whose apps, panels and Git server have certificates of a CA of the company's own. And durations that read like Cipi's own: `9m 14s`, on one line.
+
+### Added
+
+- **Server → Certificates** (under Security; ability `ssl-manage`):
+  - **Where certificates come from**: Let's Encrypt, or the ACME server of your CA (step-ca, Vault PKI, EJBCA…) — every certificate the server asks for from then on, apps, previews, this panel and the API. The card says whether that server answers, the key id of the account binding when there is one, and the certificates that renew from it. The server asks it for its directory before anything is saved: what it refuses is shown in its words, and nothing changes. The HMAC key is typed in a password field, kept in the server's vault, emptied from the form once saved and never shown again. *Back to Let's Encrypt* asks first.
+  - **Trusted certificate authorities**: the CAs of your own the server trusts besides the public ones — curl and the health check after a deploy, PHP, Git, Composer and certbot then trust what they sign. Paste the CA's certificate (PEM; a private key, or two certificates at once, is told before anything is sent), with a name or the one from the certificate. Each row has its subject, SHA-256 and expiry; *Remove* asks first.
+  - A note on what else works on a private network: a certificate of your own per app and for the panels, Let's Encrypt over Cloudflare DNS, and that the panel trusts what the server it runs on trusts.
+
+### Changed
+
+- **Durations read like Cipi's own**: `45s`, `9m 14s`, `1h 5m` — a zero part left out (`2m`, `1h`) — with a space that does not break, so a duration never ends a line with `9m` and starts the next with `14s`. The deploy banner, the audit's *Took*, the last deploy and its average, the toasts, and the clocks that count while a deploy or a job runs (the job's clock showed seconds alone: `554s`). One helper in the page (`cipiDuration`) for the clocks, `DeployLog::format` for the rest.
+
 ## [4.25.1] — 2026-12-11
 
 ### Fixed

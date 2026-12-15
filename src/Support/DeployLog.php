@@ -233,15 +233,24 @@ final class DeployLog
         return null;
     }
 
-    /** 54s, 1m02s, 1h02m — the CLI's own format (`_deploy_fmt_secs` in lib/deploy.sh). */
+    /** The space between the parts of a duration: one that does not break the line. */
+    public const NBSP = "\u{00A0}";
+
+    /**
+     * 54s, 1m 2s, 9m 14s, 1h 5m — a zero part left out (2m, 1h): what Cipi
+     * writes on the server (`fmt_duration` in lib/common.sh) and in its
+     * notifications, with a space that does not break ("9m 14s" stays on one
+     * line). The clocks that count in the browser use the same (`cipiDuration`).
+     */
     public static function format(int $seconds): string
     {
         $seconds = max(0, $seconds);
+        $join = fn (string $a, string $b): string => $b === '' ? $a : $a.self::NBSP.$b;
 
         return match (true) {
             $seconds < 60 => $seconds.'s',
-            $seconds < 3600 => sprintf('%dm%02ds', intdiv($seconds, 60), $seconds % 60),
-            default => sprintf('%dh%02dm', intdiv($seconds, 3600), intdiv($seconds % 3600, 60)),
+            $seconds < 3600 => $join(intdiv($seconds, 60).'m', $seconds % 60 > 0 ? ($seconds % 60).'s' : ''),
+            default => $join(intdiv($seconds, 3600).'h', intdiv($seconds % 3600, 60) > 0 ? intdiv($seconds % 3600, 60).'m' : ''),
         };
     }
 
