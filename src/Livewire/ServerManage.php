@@ -6,6 +6,7 @@ use CipiGui\Livewire\Concerns\InteractsWithCipiServer;
 use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
 use CipiGui\Livewire\Concerns\ManagesAuditTrail;
 use CipiGui\Livewire\Concerns\ManagesBackups;
+use CipiGui\Livewire\Concerns\ManagesCertificateAuthorities;
 use CipiGui\Livewire\Concerns\ManagesMesh;
 use CipiGui\Livewire\Concerns\ManagesServerAws;
 use CipiGui\Livewire\Concerns\ManagesServerServerless;
@@ -30,6 +31,7 @@ class ServerManage extends Component
     use ManagesAsyncJobs;
     use ManagesAuditTrail;
     use ManagesBackups;
+    use ManagesCertificateAuthorities;
     use ManagesMesh;
     use ManagesServerAws;
     use ManagesServerServerless;
@@ -52,6 +54,7 @@ class ServerManage extends Component
         'smtp' => 'Notifications',
         'ssh' => 'SSH',
         'firewall' => 'Firewall',
+        'certificates' => 'Certificates',
         'search' => 'Search',
         'packages' => 'Packages',
         'aws' => 'AWS',
@@ -67,7 +70,7 @@ class ServerManage extends Component
     public const TAB_GROUPS = [
         'General' => ['overview', 'domain', 'metrics', 'health', 'monitor'],
         'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages', 'aws', 'serverless'],
-        'Security' => ['ssh', 'firewall', 'zt', 'ip', 'audit'],
+        'Security' => ['ssh', 'firewall', 'certificates', 'zt', 'ip', 'audit'],
         'Operations' => ['backups', 'sync', 'updates', 'smtp', 'disk'],
     ];
 
@@ -346,6 +349,7 @@ class ServerManage extends Component
             'backups' => fn () => $this->loadBackups(),
             // The wildcard record of the server: webhooks Cipi answers, a name for the API, previews.
             'domain' => fn () => $this->loadServerDomain(),
+            'certificates' => fn () => $this->loadCertificateAuthorities(),
             'engines' => function () {
                 $this->enginesData = $this->client()->listDatabaseEngines() + ['default' => null, 'engines' => []];
                 $this->rememberEngineServers($this->currentServer()?->id, (array) $this->enginesData['engines']);

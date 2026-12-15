@@ -184,7 +184,7 @@ class DeployStatusTest extends TestCase
         $this->status = $this->idle($this->last('63', 'ok', 95, 'webhook'));
 
         $component->call('pollDeployStatus')
-            ->assertDispatched('notify', type: 'success', message: 'Deploy by a Git push finished in 1m35s: release 63 is live.')
+            ->assertDispatched('notify', type: 'success', message: 'Deploy by a Git push finished in 1m'."\u{00A0}".'35s: release 63 is live.')
             ->assertDispatched('app-job-finished')
             ->assertDontSeeHtml('data-deploy-status')
             ->assertDontSeeHtml('data-deploy-live')

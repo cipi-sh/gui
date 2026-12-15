@@ -185,6 +185,14 @@ try {
     await goto('/server/1?tab=zt'); await ready(); await shoot('server-zero-trust');
     await theme('light'); await shoot('server-zero-trust-light'); await theme('dark');
   }
+  // Certificates: the staging server asks its company's ACME CA for every certificate and trusts that CA's root.
+  if (want('server-certificates', 'server-certificates-light')) {
+    // Taller than the window: a window that holds it, so that the fixed header is not over it.
+    await viewport({ height: 1500 });
+    await goto('/server/3?tab=certificates'); await ready(); await shootElement('server-certificates', '[data-server-certificates]');
+    await theme('light'); await shootElement('server-certificates-light', '[data-server-certificates]'); await theme('dark');
+    await viewport({ height: 900 });
+  }
   if (want('connections')) { await goto('/servers'); await ready(); await shoot('connections'); }
   if (want('team', 'team-invite')) {
     // A pending invite for the Team shot, then the invite dialog itself. The demo host has the admin (and any invited users).

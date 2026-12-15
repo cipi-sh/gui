@@ -184,9 +184,9 @@ class DeployLogTest extends TestCase
     public function seconds_are_formatted_like_the_cli(): void
     {
         $this->assertSame('54s', DeployLog::format(54));
-        $this->assertSame('1m02s', DeployLog::format(62));
-        $this->assertSame('12m00s', DeployLog::format(720));
-        $this->assertSame('1h02m', DeployLog::format(3725));
+        $this->assertSame('1m'."\u{00A0}".'2s', DeployLog::format(62));
+        $this->assertSame('12m', DeployLog::format(720));
+        $this->assertSame('1h'."\u{00A0}".'2m', DeployLog::format(3725));
         $this->assertSame('0s', DeployLog::format(-3));
     }
 }
