@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.26.1] — 2026-12-16
+
+### Changed
+
+- **The sign-in pages are yellow.** Sign in, the two-factor check and its setup, an invitation: the button, the glow behind the card, the ring around the field in use, the links and the lit cell of the logo are yellow where they were the panel's lime. Once signed in, the panel is as it was. In the light theme the button is a yellow with dark text, and what is drawn as a line — the focus ring, the border of the field in use, a link under the pointer — is a deeper yellow, which a bright one is not on paper.
+
 ## [4.26.0] — 2026-12-15
 
 **Server → Certificates: the certificate authorities of a private network.** For a server the internet cannot reach — in a VPC, on premises — whose apps, panels and Git server have certificates of a CA of the company's own. And durations that read like Cipi's own: `9m 14s`, on one line.

@@ -1987,6 +1987,48 @@ namespace {
         'shown exactly when the column is gone — under its width, or dropped by a measured table — and not twice once the row is a block');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm251) ? $vm251[1] : '0'), '4.25.1', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.25.1]'), 'version 4.25.1+ (changelog 4.25.1)');
 
+    echo "--- 4.26.1: the sign-in pages are yellow\n";
+    $css261 = $read('resources/css/cipi-gui.css');
+    // The tokens the rule of a selector sets (the one that sets tokens, not the one that lays the shell out): ['--accent' => '#facc15', …].
+    $tokens261 = function (string $selector) use ($css261): array {
+        $out = [];
+        if (preg_match('/^'.preg_quote($selector, '/').' \{ (--[^}]*)\}/m', $css261, $m)) {
+            preg_match_all('/(--[a-z-]+):\s*([^;]+);/', $m[1], $pairs, PREG_SET_ORDER);
+            foreach ($pairs as $p) { $out[$p[1]] = trim($p[2]); }
+        }
+
+        return $out;
+    };
+    // WCAG contrast of two #rrggbb colors.
+    $contrast261 = function (string $a, string $b): float {
+        $lum = function (string $hex): float {
+            $c = array_map(fn ($i) => hexdec(substr(ltrim($hex, '#'), $i, 2)) / 255, [0, 2, 4]);
+            $c = array_map(fn ($v) => $v <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4, $c);
+
+            return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2];
+        };
+        [$hi, $lo] = [max($lum($a), $lum($b)), min($lum($a), $lum($b))];
+
+        return ($hi + 0.05) / ($lo + 0.05);
+    };
+    $dark261 = $tokens261('.auth-shell');
+    $light261 = $tokens261('[data-theme="light"] .auth-shell');
+    $check(($dark261['--accent'] ?? '') === '#facc15' && ($light261['--accent'] ?? '') === '#eab308'
+        && array_diff(['--accent', '--accent-strong', '--accent-soft', '--accent-line', '--focus', '--link-hover'], array_keys($dark261)) === []
+        && array_diff(['--accent', '--accent-strong', '--accent-fg', '--accent-soft', '--accent-line', '--focus', '--link-hover'], array_keys($light261)) === [],
+        'the accent tokens are re-pointed on the shell, dark and light — every one the components read, so nothing stays lime');
+    $check(! preg_match('/a3e635|163, 230, 53|65a30d|101, 163, 13|84cc16|4d7c0f/i', implode(' ', $dark261 + ['x' => '']).implode(' ', $light261)), '…and none of them is still a lime');
+    $check(str_contains($read('resources/views/layouts/guest.blade.php'), '<div class="auth-shell">') && ! str_contains($read('resources/views/layouts/app.blade.php'), 'auth-shell'),
+        'the shell is the guest layout: sign in, the two-factor pages, an invitation — and not the panel');
+    $check($contrast261($dark261['--accent'] ?? '#000000', '#0c0d10') >= 4.5 && $contrast261($dark261['--accent-strong'] ?? '#000000', '#0c0d10') >= 4.5
+        && $contrast261($light261['--accent'] ?? '#ffffff', $light261['--accent-fg'] ?? '#ffffff') >= 4.5 && $contrast261($light261['--accent-strong'] ?? '#ffffff', $light261['--accent-fg'] ?? '#ffffff') >= 4.5,
+        'the button reads: dark text on the yellow, at rest and under the pointer, in both themes (4.5:1)');
+    $check($contrast261($light261['--link-hover'] ?? '#ffffff', '#f4f6f9') >= 4.5
+        && str_contains($css261, '[data-theme="light"] .auth-shell :focus-visible { outline-color: var(--link-hover); }')
+        && str_contains($css261, '[data-theme="light"] .auth-shell :is(input, select, textarea):focus { border-color: var(--link-hover); }'),
+        'light theme: what is drawn as a line (focus ring, field border, link) takes the deep yellow, which shows on the page (4.5:1)');
+    $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm261) ? $vm261[1] : '0'), '4.26.1', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.26.1]'), 'version 4.26.1+ (changelog 4.26.1)');
+
     echo "\n=== {$pass} passed, {$fail} failed ===\n";
     exit($fail === 0 ? 0 : 1);
 }

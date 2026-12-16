@@ -1112,6 +1112,14 @@ svg.spark:not([class*="h-"]):not([class*="w-"]) { width: 96px; height: 24px; }
 
 .auth-shell { position: relative; display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 3rem 1rem; background: radial-gradient(60rem 30rem at 50% -10%, var(--accent-soft), transparent 70%), var(--bg); }
 .auth-card { width: 100%; max-width: 25rem; }
+/* The sign-in pages are yellow where the panel is lime: the accent tokens are re-pointed on the shell, so the
+   button, the glow, the focus ring, the links and the logo's cell follow without a rule of their own. */
+.auth-shell { --accent: #facc15; --accent-strong: #eab308; --accent-soft: rgba(250, 204, 21, 0.14); --accent-line: rgba(250, 204, 21, 0.35); --focus: rgba(250, 204, 21, 0.28); --link-hover: #facc15; }
+/* On paper a yellow fill takes dark text, and a yellow line does not show: what is drawn as a line (the focus
+   ring, the border of the field in use, a link under the pointer) takes the deep yellow. */
+[data-theme="light"] .auth-shell { --accent: #eab308; --accent-strong: #ca8a04; --accent-fg: #14171e; --accent-soft: rgba(234, 179, 8, 0.18); --accent-line: rgba(161, 98, 7, 0.45); --focus: rgba(234, 179, 8, 0.3); --link-hover: #a16207; }
+[data-theme="light"] .auth-shell :focus-visible { outline-color: var(--link-hover); }
+[data-theme="light"] .auth-shell :is(input, select, textarea):focus { border-color: var(--link-hover); }
 .otp-input { text-align: center; font-family: var(--font-mono); font-size: 1.5rem; letter-spacing: 0.4em; min-height: 3rem; }
 .animate-spin { animation: spin 0.9s linear infinite; }
 
