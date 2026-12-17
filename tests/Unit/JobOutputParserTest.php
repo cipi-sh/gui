@@ -35,8 +35,12 @@ class JobOutputParserTest extends TestCase
         $created = $parser->secrets(['engine' => 'pgsql', 'database' => 'analytics', 'user' => 'analytics', 'password' => 'p', 'url' => 'postgresql://…']);
         $this->assertSame(['Database', 'Engine', 'User', 'Password', 'Connection URL'], array_column($created, 'label'));
 
-        $backup = $parser->secrets(['file' => '/home/cipi/backups/shop.sql.gz']);
-        $this->assertSame([['label' => 'Backup file', 'value' => '/home/cipi/backups/shop.sql.gz', 'masked' => false]], $backup);
+        // The file of a backup is not a credential: it stays on the server.
+        $backup = ['file' => '/var/log/cipi/backups/mariadb_shop_20261216_121051.sql.gz'];
+        $this->assertSame([], $parser->secrets($backup));
+        $this->assertSame($backup['file'], $parser->backupFile($backup));
+        $this->assertNull($parser->backupFile(['database' => 'analytics', 'password' => 'p']));
+        $this->assertNull($parser->backupFile(['file' => ' ']));
 
         $this->assertSame([], $parser->secrets(['app' => 'shop', 'deployed' => true]));
     }

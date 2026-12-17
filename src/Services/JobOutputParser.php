@@ -347,9 +347,21 @@ class JobOutputParser
         $add('Deploy key', $result['deploy_key'] ?? null);
         $add('Webhook URL', $result['webhook'] ?? $result['webhook_url'] ?? null);
         $add('Webhook token', $result['webhook_token'] ?? null, true);
-        $add('Backup file', $result['file'] ?? null);
 
         return $rows;
+    }
+
+    /**
+     * Where a finished `cipi db backup` left its dump, on the server; null for
+     * every other job. Not a credential: the file stays there.
+     *
+     * @param  array<string, mixed>  $result
+     */
+    public function backupFile(array $result): ?string
+    {
+        $file = $result['file'] ?? null;
+
+        return is_string($file) && trim($file) !== '' ? trim($file) : null;
     }
 
     /**

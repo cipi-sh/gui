@@ -110,6 +110,27 @@ class JobRefreshTest extends TestCase
     }
 
     #[Test]
+    public function a_finished_backup_says_where_the_file_is_and_shows_no_credentials(): void
+    {
+        $file = '/var/log/cipi/backups/mariadb_shop_20261216_121051.sql.gz';
+        $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => "✓ Saved: {$file} (140K)", 'result' => ['file' => $file]];
+
+        $component = Livewire::test(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->server->id)
+            ->assertDontSeeHtml('data-backup-file')
+            ->call('dismissJob')->assertSet('showJobOverlay', false)
+            ->call('pollJob')
+            ->assertSet('showJobOverlay', true) // the toast does not carry the path
+            ->assertSeeHtml('data-backup-file')
+            ->assertSee('Backup saved on the server')
+            ->assertSee($file)
+            ->assertDontSee('Save these credentials now')
+            ->assertDontSee('They are shown once');
+
+        // Restore has the path already.
+        $component->call('dismissJob')->call('openRestore', 'shop', 'mariadb', $this->server->id)->assertSet('restoreFile', $file);
+    }
+
+    #[Test]
     public function a_failed_job_reloads_the_apps_list(): void
     {
         $this->job = ['status' => 'failed', 'exit_code' => 1, 'output' => '[ERROR] rm: cannot remove', 'result' => ['error' => 'rm: cannot remove']];

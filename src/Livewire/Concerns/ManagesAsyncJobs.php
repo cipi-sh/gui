@@ -197,6 +197,12 @@ trait ManagesAsyncJobs
         return app(JobOutputParser::class)->secrets($this->activeJobResult ?? []);
     }
 
+    /** Where a finished database backup left its dump, on the server; null for every other job. */
+    public function jobBackupFile(): ?string
+    {
+        return app(JobOutputParser::class)->backupFile($this->activeJobResult ?? []);
+    }
+
     /**
      * Repository access check in a finished job's result (app create, app edit with
      * a new repository or branch — API 1.34+ / Cipi 5.6.0+); null when absent.
@@ -254,11 +260,11 @@ trait ManagesAsyncJobs
      * A job closed with "Run in background" has finished: the toast says so and
      * the page reloaded its data. The overlay comes back only when a toast
      * cannot carry the outcome — the job failed, or it returned one-time
-     * credentials.
+     * credentials or the path of a backup.
      */
     protected function surfaceBackgroundJob(): void
     {
-        if (! $this->showJobOverlay && ($this->activeJobStatus === 'failed' || $this->jobSecrets() !== [])) {
+        if (! $this->showJobOverlay && ($this->activeJobStatus === 'failed' || $this->jobSecrets() !== [] || $this->jobBackupFile() !== null)) {
             $this->showJobOverlay = true;
         }
     }
