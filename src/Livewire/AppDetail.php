@@ -11,6 +11,7 @@ use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
 use CipiGui\Livewire\Concerns\ManagesClone;
 use CipiGui\Livewire\Concerns\ManagesPreviews;
 use CipiGui\Livewire\Concerns\ManagesCustomCertificate;
+use CipiGui\Livewire\Concerns\ManagesDeployKey;
 use CipiGui\Livewire\Concerns\ManagesWebhook;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
@@ -48,6 +49,7 @@ class AppDetail extends Component
     use ManagesAppAws;
     use ManagesAppServerless;
     use ManagesCustomCertificate;
+    use ManagesDeployKey;
     use ManagesWebhook;
 
     /** The lists the panel ships with; what the tabs show is Presets::get(), which an admin can edit. */
@@ -792,6 +794,10 @@ class AppDetail extends Component
         if ((string) ($this->app['repository'] ?? '') !== '' && $this->allowed('edit')) {
             $this->loadWebhook();
         }
+        // The key the app reads its repository with: for whoever sees the app.
+        if ((string) ($this->app['repository'] ?? '') !== '') {
+            $this->loadDeployKey();
+        }
         if (! $this->auditLoaded) {
             $this->loadDeployAudit();
         }
@@ -1130,7 +1136,8 @@ class AppDetail extends Component
             return;
         }
 
-        $this->startJob('Deploy '.$this->appName, fn (CipiApiClient $api) => $api->deploy($this->appName));
+        $verbose = $this->deployVerbosity();
+        $this->startJob('Deploy '.$this->appName.$this->deployVerbosityLabel(), fn (CipiApiClient $api) => $api->deploy($this->appName, $verbose));
     }
 
     public function rollback(): void
@@ -1139,7 +1146,8 @@ class AppDetail extends Component
             return;
         }
 
-        $this->startJob('Roll back '.$this->appName, fn (CipiApiClient $api) => $api->deployRollback($this->appName));
+        $verbose = $this->deployVerbosity();
+        $this->startJob('Roll back '.$this->appName.$this->deployVerbosityLabel(), fn (CipiApiClient $api) => $api->deployRollback($this->appName, $verbose));
     }
 
     public function unlockDeploy(): void

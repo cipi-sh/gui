@@ -226,4 +226,38 @@ class JobOutputParserTest extends TestCase
         $this->assertStringStartsWith('Stopped unexpectedly at db.sh:3', $parser->extractError("[ERROR] Stopped unexpectedly at db.sh:3 in db_command() (exit 1): false\n[ERROR] Later"));
         $this->assertStringStartsWith('Stopped unexpectedly at deploy.sh:502', $parser->extractError('[ERROR] Stopped unexpectedly at deploy.sh:502 in _deploy_run() (exit 1): x'));
     }
+
+    #[Test]
+    public function a_finished_uninstall_of_a_database_server_says_what_is_left_of_it(): void
+    {
+        $parser = new JobOutputParser;
+
+        $removed = $parser->engineUninstall(['engine' => 'mariadb', 'action' => 'removed', 'server' => 'mysql', 'installed' => false, 'databases' => ['shop', ''],
+            'dumps' => '/var/backups/cipi-db-uninstall/mysql-20261217120000', 'data_kept' => '/var/lib/mysql.mysql-removed-20261217120000',
+            'apps_local' => ['shop'], 'apps_elsewhere' => ['ext'], 'default' => null, 'engines' => []]);
+        $this->assertSame('removed', $removed['action']);
+        $this->assertSame('MySQL', $removed['label']);
+        $this->assertSame(['shop'], $removed['databases']);
+        $this->assertSame('/var/backups/cipi-db-uninstall/mysql-20261217120000', $removed['dumps']);
+        $this->assertSame('/var/lib/mysql.mysql-removed-20261217120000', $removed['data_kept']);
+        $this->assertSame(['shop'], $removed['apps_local']);
+        $this->assertNull($removed['default']);
+        $this->assertFalse($removed['local']);
+        // Its engine is not a credential to save.
+        $this->assertSame([], $parser->secrets(['engine' => 'mariadb', 'action' => 'removed', 'server' => 'mysql']));
+
+        // Removed without a dump, with the other engine left: it is the default.
+        $kept = $parser->engineUninstall(['engine' => 'mariadb', 'action' => 'removed', 'server' => 'mariadb', 'dumps' => null, 'default' => 'pgsql', 'engines' => ['pgsql']]);
+        $this->assertNull($kept['dumps']);
+        $this->assertSame('PostgreSQL', $kept['default']);
+        $this->assertTrue($kept['local']);
+
+        $switched = $parser->engineUninstall(['engine' => 'mariadb', 'action' => 'switched', 'from' => 'mariadb', 'server' => 'mysql', 'installed' => true]);
+        $this->assertSame(['switched', 'MariaDB', 'MySQL'], [$switched['action'], $switched['label'], $switched['to']]);
+
+        // Any other job's result is not one.
+        $this->assertNull($parser->engineUninstall(['engine' => 'mariadb', 'installed' => true]));
+        $this->assertNull($parser->engineUninstall(['action' => 'removed']));
+        $this->assertNull($parser->engineUninstall([]));
+    }
 }

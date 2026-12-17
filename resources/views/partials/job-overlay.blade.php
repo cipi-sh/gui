@@ -70,6 +70,9 @@
                 @if($ymlResult = $this->jobYmlApply())
                     @include('cipi-gui::partials.yml-apply-result', ['ymlResult' => $ymlResult])
                 @endif
+                @if($status === 'completed' && ($engineGone = $this->jobEngineUninstall()))
+                    @include('cipi-gui::partials.job-engine-uninstall', ['engineGone' => $engineGone])
+                @endif
             @endif
 
             @if($secrets !== [])

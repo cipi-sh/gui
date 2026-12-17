@@ -7,6 +7,7 @@ use CipiGui\Livewire\Concerns\ManagesAsyncJobs;
 use CipiGui\Livewire\Concerns\ManagesAuditTrail;
 use CipiGui\Livewire\Concerns\ManagesBackups;
 use CipiGui\Livewire\Concerns\ManagesCertificateAuthorities;
+use CipiGui\Livewire\Concerns\ManagesEngineUninstall;
 use CipiGui\Livewire\Concerns\ManagesMesh;
 use CipiGui\Livewire\Concerns\ManagesServerAws;
 use CipiGui\Livewire\Concerns\ManagesServerServerless;
@@ -32,6 +33,7 @@ class ServerManage extends Component
     use ManagesAuditTrail;
     use ManagesBackups;
     use ManagesCertificateAuthorities;
+    use ManagesEngineUninstall;
     use ManagesMesh;
     use ManagesServerAws;
     use ManagesServerServerless;
