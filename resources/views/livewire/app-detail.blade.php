@@ -1448,6 +1448,18 @@
                                 <button wire:click="unlockDeploy" data-confirm="Remove the deploy lock? Only do this if no deploy is running." class="btn btn-ghost w-full"><x-cipi::icon name="unlock" /> Unlock a stuck deploy</button>
                             @endif
                         </div>
+                        @if($deployVerbosityKnown)
+                            {{-- How much Deployer says in the output of the deploy or rollback started here (cipi deploy -v, -vv, -vvv). --}}
+                            <div class="mt-3" data-deploy-verbosity>
+                                <label for="deploy-verbose" class="text-xs text-muted">Output</label>
+                                <select id="deploy-verbose" wire:model.number="deployVerbose" class="input-sm">
+                                    @foreach(\CipiGui\Livewire\AppDetail::DEPLOY_VERBOSITY as $level => [$option, $shows])
+                                        <option value="{{ $level }}">{{ $option }} — {{ $shows }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="field-hint">To find where a deploy waits: <code>-v</code> shows the command it is on, <code>-vv</code> what that command prints. For <strong>Deploy now</strong> and <strong>Roll back</strong> here.</p>
+                            </div>
+                        @endif
                         @if($deployBusy)
                             <p class="text-xs text-muted mt-2" data-deploy-busy>A deploy is already running — Deployer holds the lock until it ends, and the page follows it above.</p>
                         @endif
@@ -1536,6 +1548,9 @@
                                 </div>
                             @endif
                         </div>
+                    @endif
+                    @if($app['repository'] !== '')
+                        @include('cipi-gui::partials.app-deploy-key')
                     @endif
                 </div>
 

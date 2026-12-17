@@ -226,6 +226,18 @@ trait ManagesAsyncJobs
     }
 
     /**
+     * What a finished uninstall of a database server did (API 1.62+ / Cipi
+     * 5.34.0+): where the last dumps and the data directory are; null for
+     * every other job.
+     *
+     * @return array{action: string, label: string, to: ?string, databases: list<string>, dumps: ?string, data_kept: ?string, apps_local: list<string>, default: ?string, local: bool}|null
+     */
+    public function jobEngineUninstall(): ?array
+    {
+        return app(JobOutputParser::class)->engineUninstall($this->activeJobResult ?? []);
+    }
+
+    /**
      * A failed `app-deploy` job whose output says the release went live: the
      * deploy itself worked and what ran after it did not — or the server runs
      * Cipi before 5.8.1, which exited 1 after every successful deploy. The

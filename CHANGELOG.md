@@ -1,5 +1,47 @@
 # Changelog
 
+## [4.27.0] — 2026-12-17
+
+**The deploy key of an app, a deploy that says what it is doing, and a server with no database server of its own.** The key is shown where the app deploys, and a new one can be made also when the Git forge refuses it — the regeneration that could not be done. A deploy or a rollback can be started with `-v`, `-vv` or `-vvv`. And Server → Databases uninstalls MariaDB, MySQL or PostgreSQL: replaced by the other one, or removed, for apps whose database is on Amazon RDS. On a server with Cipi 5.34.0+ (cipi/api 1.62+).
+
+### Added
+
+- **App → Deploy → Deploy key** (for whoever sees the app; a new key needs Deploy):
+  - The key the app reads its repository with, copied with a click, with its fingerprint and type, the repository and the branch.
+  - Whether Cipi added it to the repository on the forge (GitHub, GitLab…), or — when it did not — the lines that say where to add it by hand, and that the server has no token for that forge when that is why.
+  - **Regenerate** asks first, and says what it costs: with a token for the forge, Cipi adds the new key to the repository and takes the old one off, and nothing changes if the forge refuses; without one, deploys fail until you add the new key yourself.
+  - **When the forge refuses** — a saved token that cannot manage that repository's deploy keys answers HTTP 404 — its reason is shown, nothing has changed, and **Make it anyway — I add it to the repository by hand** makes the key without asking the forge. The card then shows the new key, where to add it, and the fingerprint of the old one to remove from the repository.
+  - After a new key the forge took: whether the old one was taken off, and whether the server reads the repository and the branch with the new one.
+  - Not while a deploy of the app is running. Any other refusal of the server is shown in its words.
+- **App → Deploy → Output**: how much Deployer says in the deploy or the rollback started from the tab — *Normal*, `-v` (the commands it runs), `-vv` (the commands and their output), `-vvv` (everything). For a deploy that waits or stops without saying why: the job's output, and the deploy log, then show the command it is on. The job is named after it (`Deploy shop -vv`).
+- **Server → Databases → Uninstall…** on an installed MariaDB, MySQL or PostgreSQL (for who manages the server). The server says what it would do before anything is asked of it:
+  - **Replace it with MySQL** (or with MariaDB, where MySQL runs): on a server with no databases and no apps on port 3306, because the data is not converted. Elsewhere the choice is there, greyed, with the reason and how many databases and apps are in the way. PostgreSQL has nothing to be replaced with.
+  - **Remove it from this server**: its databases are listed; a last dump of each is kept on the server and the data directory is moved aside, not deleted. *No last dump* is a box to tick — and the only way for a server that does not answer, which the dialog says.
+  - **The apps that still read this server** are named: they stop working without it, and removing it all the same is one more box to tick. The apps that read their database elsewhere are listed as not touched.
+  - What the default engine will be afterwards — or that no database server is left on the machine.
+  - A removal is confirmed by typing the server's name. Both run as a job; a finished removal shows where the dumps and the data directory are, and the default engine now.
+- **No database server on this machine**: Server → Databases and the Databases page say so on a server that reports it, instead of an empty list — its apps read their database elsewhere, and MariaDB, MySQL or PostgreSQL can be installed again from Server → Databases.
+
+### Changed
+
+- The MariaDB card of Server → Databases points at **Uninstall…** for MySQL in place of MariaDB (and back), where the server can do it from the panel; on an older server it still gives the command to run there.
+- The API client keeps `forge_refused` of a refused request (`CipiApiException::forgeRefused()`).
+
+### For older servers
+
+- A server that does not have the deploy key's route gets a line saying what to update, no *Regenerate*, and no *Output* choice: a verbosity it would not read is never sent to it.
+- *Uninstall…* and the *No database server* state appear only on a server whose list of engines says whether the machine has one.
+
+### Not in the panel
+
+- The token that lets Cipi add deploy keys to a forge is saved on the server (`sudo cipi git github-token <token>`, `sudo cipi git gitlab-token <token>`).
+- The dumps and the data directory a removal leaves are read, restored or deleted on the server.
+
+### Demo
+
+- The demo API answers the deploy key (GitHub refuses a new one for `docs`, so the way by hand can be tried), `verbose` on a deploy, the engines' `local`, and the plan and the job of an uninstall.
+- `dev/screenshots.mjs` knows two more shots, `app-deploy-key` and `server-engine-uninstall` (dark and light). No image in `docs/screenshots` changed in this release: they are taken by the screenshots workflow.
+
 ## [4.26.0] — 2026-12-15
 
 **Server → Certificates: the certificate authorities of a private network.** For a server the internet cannot reach — in a VPC, on premises — whose apps, panels and Git server have certificates of a CA of the company's own. And durations that read like Cipi's own: `9m 14s`, on one line.

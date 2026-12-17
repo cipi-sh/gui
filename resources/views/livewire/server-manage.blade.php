@@ -599,6 +599,12 @@
             @include('cipi-gui::partials.server-backups')
 
         @elseif($activeTab === 'engines')
+            @if(($enginesData['local'] ?? null) === false)
+                {{-- No MariaDB, MySQL or PostgreSQL on the machine (cipi db uninstall, Cipi 5.34.0+): said by the server, never guessed. --}}
+                <x-cipi::alert type="info" class="mb-4" title="No database server on this machine" data-no-local-db>
+                    <span class="text-sm">The apps of this server read their database elsewhere — Amazon RDS, another host. Nothing here listens on port 3306 or 5432. @if($canManage) Install one below when an app needs a database on this server. @endif</span>
+                </x-cipi::alert>
+            @endif
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 @forelse($enginesData['engines'] ?? [] as $engine)
                     @php $ready = in_array($engine['status'] ?? '', ['installed', 'running'], true); @endphp
@@ -616,7 +622,14 @@
                         @if(($engine['engine'] ?? null) === 'mariadb' && $ready && isset($engine['server']))
                             {{-- Which server runs on port 3306 is chosen on the server only (cipi db switch, Cipi 5.13.0). --}}
                             <p class="text-xs text-muted mt-3" data-engine-server="{{ $engine['server'] }}">
-                                @if($engine['server'] === 'mysql')
+                                @if(array_key_exists('local', $enginesData))
+                                    {{-- A server that can replace it from here (Cipi 5.34.0+): Uninstall… --}}
+                                    @if($engine['server'] === 'mysql')
+                                        MySQL runs in place of MariaDB on port 3306. Back to MariaDB, while there are no databases: <strong>Uninstall…</strong>
+                                    @else
+                                        MySQL instead of MariaDB, on a server with no databases yet: <strong>Uninstall…</strong>
+                                    @endif
+                                @elseif($engine['server'] === 'mysql')
                                     MySQL runs in place of MariaDB on port 3306. Back to MariaDB, while there are no databases: <code>sudo cipi db switch mariadb</code> on the server.
                                 @else
                                     MySQL instead of MariaDB, on a server with no databases yet: <code>sudo cipi db switch mysql</code> on the server.
@@ -626,12 +639,17 @@
                         @if(! $ready && $canManage)
                             <button type="button" wire:click="installEngine('{{ $engine['engine'] }}')" data-confirm="Install {{ $engine['label'] ?? $this->engineLabel($engine['engine']) }} on this server?" class="btn btn-primary btn-sm mt-4">Install</button>
                         @endif
+                        @if($ready && $canManage && array_key_exists('local', $enginesData) && in_array($engine['engine'] ?? null, ['mariadb', 'pgsql'], true))
+                            {{-- Replace it with the other server on port 3306, or take it off the machine: the server says what it would do first. --}}
+                            <button type="button" wire:click="openUninstall('{{ $engine['engine'] }}')" wire:loading.attr="disabled" wire:target="openUninstall" class="btn btn-ghost btn-sm danger mt-4" data-engine-uninstall="{{ $engine['engine'] }}">Uninstall…</button>
+                        @endif
                     </div>
                 @empty
                     <div class="card text-muted">No engine information.</div>
                 @endforelse
             </div>
             <p class="field-hint mt-3">Per-database sizes: <button type="button" wire:click="setTab('disk')" class="text-link">Disk tab</button>.</p>
+            @include('cipi-gui::partials.server-engine-uninstall')
 
         @elseif($activeTab === 'services')
             <div class="card card-flush">

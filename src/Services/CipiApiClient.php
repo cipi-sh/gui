@@ -467,14 +467,60 @@ class CipiApiClient
 
     // ── Deploy ────────────────────────────────────────────────────────
 
-    public function deploy(string $app): array
+    /**
+     * $verbose (API 1.62+ / Cipi 5.34.0+): 1 shows the commands Deployer runs,
+     * 2 their output too, 3 everything — `cipi deploy <app> -v|-vv|-vvv`, in
+     * the job's output like every other line. 0 sends nothing, as before.
+     */
+    public function deploy(string $app, int $verbose = 0): array
     {
-        return $this->post("/apps/{$app}/deploy");
+        return $this->post("/apps/{$app}/deploy", self::verbosity($verbose));
     }
 
-    public function deployRollback(string $app): array
+    public function deployRollback(string $app, int $verbose = 0): array
     {
-        return $this->post("/apps/{$app}/deploy/rollback");
+        return $this->post("/apps/{$app}/deploy/rollback", self::verbosity($verbose));
+    }
+
+    /** @return array{verbose?: int} */
+    protected static function verbosity(int $verbose): array
+    {
+        return $verbose > 0 ? ['verbose' => min($verbose, 3)] : [];
+    }
+
+    /**
+     * The deploy key of an app (API 1.62+ / Cipi 5.34.0+): `public_key`, `type`,
+     * `fingerprint`, `repository`, `branch`, `public_repository`, `needed`,
+     * `provider`, `provider_label`, `token` (one for that forge is saved on the
+     * server), `registered` (Cipi put the key on the forge), `where` (the lines
+     * saying where to add it by hand).
+     *
+     * @return array<string, mixed>
+     */
+    public function deployKey(string $app): array
+    {
+        $data = $this->get("/apps/{$app}/deploy-key")['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * A new deploy key, in one synchronous request: put on the forge first when
+     * the server has a token for it. A forge that refuses answers 422 with
+     * `forge_refused` and nothing changed; $manual does not ask the forge at
+     * all — the key is made, and deploys fail until somebody adds it to the
+     * repository. The answer is the key, with `regenerated`, `manual`,
+     * `previous_fingerprint`, `previous_removed`, `repository_access`.
+     *
+     * @return array<string, mixed>
+     */
+    public function regenerateDeployKey(string $app, bool $manual = false): array
+    {
+        // The server writes the key, asks the forge and reads the repository with it.
+        $timeout = max((int) config('cipi-gui.http_timeout', 30), 90);
+        $data = $this->request('post', "/apps/{$app}/deploy-key/regenerate", data: ['manual' => $manual], timeout: $timeout)['data'] ?? [];
+
+        return is_array($data) ? $data : [];
     }
 
     public function deployUnlock(string $app): array
@@ -2195,6 +2241,38 @@ class CipiApiClient
     public function installDbEngine(string $engine): array
     {
         return $this->post('/dbs/engines/install', ['engine' => $engine]);
+    }
+
+    /**
+     * What uninstalling a database server would do (API 1.62+ / Cipi 5.34.0+),
+     * read-only: its `databases`, the `apps` and which of them still read this
+     * server (`apps_local`), whether it can be replaced (`switch`: null for
+     * PostgreSQL) and what removing it leaves (`remove.needs_force`,
+     * `remove.default_after`). $engine is `mariadb`, `mysql` or `pgsql`.
+     *
+     * @return array<string, mixed>
+     */
+    public function dbEngineUninstallPlan(string $engine): array
+    {
+        $data = $this->get('/dbs/engines/'.rawurlencode($engine).'/uninstall')['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * Replace the server on port 3306 with the other one ($action `switch`), or
+     * remove the database server from the machine (`remove`): a job. $force
+     * removes it although apps still read it; $noDump keeps no last dump. Both
+     * are for a removal only.
+     */
+    public function uninstallDbEngine(string $engine, string $action, bool $force = false, bool $noDump = false): array
+    {
+        $payload = ['action' => $action];
+        if ($action === 'remove') {
+            $payload += ['force' => $force, 'no_dump' => $noDump];
+        }
+
+        return $this->post('/dbs/engines/'.rawurlencode($engine).'/uninstall', $payload);
     }
 
     // ── SSH keys (API 1.15+) ──────────────────────────────────────────

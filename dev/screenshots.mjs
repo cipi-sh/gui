@@ -193,6 +193,22 @@ try {
     await theme('light'); await shootElement('server-certificates-light', '[data-server-certificates]'); await theme('dark');
     await viewport({ height: 900 });
   }
+  // Uninstalling a database server: the plan of production's MariaDB — its databases, the app that still reads it.
+  if (want('server-engine-uninstall', 'server-engine-uninstall-light')) {
+    await viewport({ height: 1300 });
+    await goto('/server/1?tab=engines'); await ready();
+    await call('openUninstall', 'mariadb'); await sleep(300);
+    await shootElement('server-engine-uninstall', '[data-engine-uninstall-dialog]');
+    // The theme reloads the page: the dialog is asked for again.
+    await theme('light'); await call('openUninstall', 'mariadb'); await sleep(300);
+    await shootElement('server-engine-uninstall-light', '[data-engine-uninstall-dialog]'); await theme('dark');
+    await viewport({ height: 900 });
+  }
+  // The deploy key of an app, on its Deploy tab.
+  if (want('app-deploy-key', 'app-deploy-key-light')) {
+    await goto('/apps/shop?server=1&tab=deploy'); await ready(); await shootElement('app-deploy-key', '[data-deploy-key]');
+    await theme('light'); await shootElement('app-deploy-key-light', '[data-deploy-key]'); await theme('dark');
+  }
   if (want('connections')) { await goto('/servers'); await ready(); await shoot('connections'); }
   if (want('team', 'team-invite')) {
     // A pending invite for the Team shot, then the invite dialog itself. The demo host has the admin (and any invited users).

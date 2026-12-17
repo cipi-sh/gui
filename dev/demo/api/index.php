@@ -248,7 +248,25 @@ function handle(string $method, string $route, array $body, array $query, string
 
     // Databases
     if ($method === 'GET' && $r('/dbs/engines')) {
-        return [200, ['data' => $s['engines']]];
+        return [200, ['data' => enginesView($s)]];
+    }
+    // `cipi db uninstall <name> --plan --json`, then --switch or --remove as a job (API 1.62+ / Cipi 5.34.0+)
+    if ($r('/dbs/engines/(mariadb|mysql|pgsql)/uninstall')) {
+        $plan = engineUninstallPlan($s, (string) $p(1));
+        if ($method === 'GET') {
+            return [200, ['data' => $plan]];
+        }
+        if ($method === 'POST') {
+            $action = (string) ($body['action'] ?? '');
+            if (! in_array($action, ['remove', 'switch'], true)) {
+                throw new DemoHttpError(422, "'action' is remove or switch");
+            }
+            if ($action === 'switch' && $plan['switch'] === null) {
+                throw new DemoHttpError(422, 'PostgreSQL has nothing to be replaced with: remove it');
+            }
+
+            return [202, dispatchJob($state, $profile, 'db-uninstall', ['engine' => $plan['engine'], 'action' => $action, 'force' => ! empty($body['force']), 'no_dump' => ! empty($body['no_dump'])])];
+        }
     }
     if ($method === 'POST' && $r('/dbs/engines/install')) {
         $engine = (string) ($body['engine'] ?? '');
@@ -986,7 +1004,30 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
 
         // Deploy
         case in_array($sub, ['/deploy', '/deploy/rollback', '/deploy/unlock'], true) && $method === 'POST':
-            return $job(str_replace('/', '-', 'app'.$sub));
+            // `cipi deploy <app> -v|-vv|-vvv` (API 1.62+ / Cipi 5.34.0+): 0 to 3, nothing else
+            $verbose = $body['verbose'] ?? 0;
+            if (! is_int($verbose) || $verbose < 0 || $verbose > 3) {
+                throw new DemoHttpError(422, "'verbose' is 0, 1, 2 or 3");
+            }
+
+            return $job(str_replace('/', '-', 'app'.$sub), ['verbose' => $verbose]);
+        // `cipi app deploy-key <app> --json`, and a new key (API 1.62+ / Cipi 5.34.0+)
+        case $sub === '/deploy-key' && $method === 'GET':
+            return [200, ['data' => deployKeyView($s, $name)]];
+        case $sub === '/deploy-key/regenerate' && $method === 'POST':
+            $key = deployKeyView($s, $name);
+            $manual = ! empty($body['manual']);
+            // The demo's token cannot manage the deploy keys of one repository: the way on is `manual`.
+            if (! $manual && $key['needed'] && $name === 'docs') {
+                return [422, ['error' => "GitHub did not take the new key: GitHub deploy key failed (HTTP 404): 'example-org/docs' is not visible to the saved token — a fine-grained token must list the repository under 'Repository access' with 'Administration: Read and write'", 'forge_refused' => true, 'hint' => 'manual']];
+            }
+            $previous = $key['fingerprint'];
+            $info['deploy_key_seed'] = bin2hex(random_bytes(8));
+            $info['deploy_key_manual'] = $manual;
+            $key = deployKeyView($s, $name);
+
+            return [200, ['data' => $key + ['regenerated' => true, 'manual' => $manual, 'forge_error' => null, 'previous_fingerprint' => $previous,
+                'previous_removed' => $key['registered'], 'repository_access' => $key['registered'] ? 'ok' : null, 'repository_error' => null]]];
         case $sub === '/deploy/audit' && $method === 'GET':
             $days = max(1, min(3650, (int) ($query['days'] ?? 90)));
             $since = time() - $days * 86400;
@@ -2201,8 +2242,17 @@ function runJob(array &$s, string $type, array $p): array
                 ? ['deploy:info', 'deploy:setup', 'deploy:lock', 'deploy:release', 'deploy:update_code', 'node:install', 'node:build', 'deploy:symlink', $a['info']['node_mode'] === 'ssr' ? 'node:switch (blue → green)' : 'deploy:publish_static', 'deploy:unlock', 'deploy:cleanup']
                 : ['deploy:info', 'deploy:setup', 'deploy:lock', 'deploy:release', 'deploy:update_code', 'deploy:shared', 'deploy:writable', 'deploy:vendors', 'artisan:storage:link', 'artisan:optimize', 'artisan:migrate', 'npm:build', 'deploy:symlink', 'artisan:queue:restart', 'deploy:unlock', 'deploy:cleanup'];
             $out = ["→ Deploying '{$app}' ({$a['info']['branch']})...", "task deploy:info\n[{$app}] info deploying {$a['info']['branch']} (release {$release})"];
+            $verbose = (int) ($p['verbose'] ?? 0);
             foreach (array_slice($steps, 1) as $step) {
                 $out[] = "task {$step}";
+                if ($verbose >= 1 && $step === 'deploy:update_code') {
+                    // -v: the commands Deployer runs; -vv: what they print
+                    $out[] = "[{$app}] run git remote update 2>&1";
+                    if ($verbose >= 2) {
+                        $out[] = "[{$app}] Fetching origin";
+                    }
+                    $out[] = "[{$app}] run git archive {$a['info']['branch']} | tar -x -f - -C /home/{$app}/releases/{$release} 2>&1";
+                }
                 if ($step === 'deploy:vendors') {
                     $out[] = "[{$app}] run composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader";
                     $out[] = "[{$app}] Installing dependencies from lock file\n[{$app}] Package operations: 0 installs, 3 updates, 0 removals\n[{$app}] Generating optimized autoload files";
@@ -2328,6 +2378,54 @@ function runJob(array &$s, string $type, array $p): array
 
             return [true, "→ Regenerating password...\nNew password for '{$p['name']}' ({$engine}): {$pass}\n  ✓ Apps using this database: update DB_PASSWORD in their .env", ['engine' => $engine, 'user' => $p['name'], 'password' => $pass]];
 
+        case 'db-uninstall':
+            $plan = engineUninstallPlan($s, $p['engine'] === 'pgsql' ? 'pgsql' : 'mariadb');
+            $label = $plan['label'];
+            if ($p['action'] === 'switch') {
+                if (! $plan['switch']['possible']) {
+                    return [false, "[ERROR] {$plan['switch']['label']} in place of {$label} runs only on a server with no databases on port 3306", ['error' => 'runs only on a server with no databases on port 3306']];
+                }
+                foreach ($s['engines']['engines'] as &$engine) {
+                    if ($engine['engine'] === 'mariadb') {
+                        $engine['server'] = $plan['switch']['to'];
+                    }
+                }
+                unset($engine);
+
+                return [true, "→ Removing {$label}...\n→ Installing {$plan['switch']['label']}...\n  ✓ Service enabled\n\n✓ {$plan['switch']['label']} runs in place of {$label}",
+                    ['engine' => 'mariadb', 'action' => 'switched', 'from' => $plan['server'], 'server' => $plan['switch']['to'], 'installed' => true]];
+            }
+            if ($plan['apps_local'] !== [] && ! $p['force']) {
+                return [false, '[ERROR] '.count($plan['apps_local'])." app(s) still read the database on this server: ".implode(' ', $plan['apps_local'])."\n[INFO] Nothing changed", ['error' => 'apps still read the database on this server']];
+            }
+            $ts = gmdate('YmdHis');
+            $dumps = $p['no_dump'] || $plan['databases'] === [] ? null : "/var/backups/cipi-db-uninstall/{$plan['server']}-{$ts}";
+            $kept = ($plan['engine'] === 'pgsql' ? '/var/lib/postgresql' : '/var/lib/mysql').".{$plan['server']}-removed-{$ts}";
+            $out = ["→ Removing {$label} from this server..."];
+            foreach ($dumps !== null ? $plan['databases'] : [] as $db) {
+                $out[] = "  ✓ Dump: {$dumps}/{$db}.sql.gz";
+            }
+            $out[] = "  ✓ Service stopped\n  ✓ Server packages removed (the clients stay)\n  ✓ Data directory kept: {$kept}";
+            foreach ($s['engines']['engines'] as &$engine) {
+                if ($engine['engine'] === $plan['engine']) {
+                    $engine['status'] = 'not_installed';
+                    $engine['port'] = null;
+                    $engine['default'] = false;
+                }
+            }
+            unset($engine);
+            $s['dbs'] = array_values(array_filter($s['dbs'], fn ($d) => $d['engine'] !== $plan['engine']));
+            $s['engines']['default'] = $plan['remove']['default_after'];
+            foreach ($s['engines']['engines'] as &$engine) {
+                $engine['default'] = $engine['engine'] === $plan['remove']['default_after'];
+            }
+            unset($engine);
+            $out[] = "\n✓ {$label} removed".($plan['remove']['default_after'] === null ? ' — no database server on this machine' : '');
+
+            return [true, implode("\n", $out), ['engine' => $plan['engine'], 'action' => 'removed', 'server' => $plan['server'], 'installed' => false, 'databases' => $plan['databases'],
+                'dumps' => $dumps, 'data_kept' => $kept, 'apps_local' => $plan['apps_local'], 'apps_elsewhere' => $plan['apps_elsewhere'],
+                'default' => $plan['remove']['default_after'], 'engines' => $plan['remove']['engines_after']]];
+
         case 'db-install':
             foreach ($s['engines']['engines'] as &$engine) {
                 if ($engine['engine'] === $p['engine']) {
@@ -2336,6 +2434,10 @@ function runJob(array &$s, string $type, array $p): array
                 }
             }
             unset($engine);
+            if (($s['engines']['default'] ?? null) === null) {
+                // The first database server back on a machine that had none is its default.
+                $s['engines']['default'] = $p['engine'];
+            }
             $label = engineLabel($p['engine']);
 
             return [true, "→ Installing {$label}...\n  ✓ apt packages\n  ✓ Hardened config\n  ✓ Service enabled\n\n✓ {$label} installed", ['engine' => $p['engine'], 'installed' => true]];
@@ -2697,6 +2799,85 @@ function webhookView(array &$s, string $name): array
     return ['app' => $name, 'available' => true, 'reason' => null, 'mode' => $mode, 'url' => $url, 'token' => $info['webhook_token'], 'branch' => $info['branch'] ?? 'main',
         'auto' => (bool) ($info['webhook_auto'] ?? true), 'agent' => $mode === 'agent', 'ready' => true, 'needs' => null, 'server_domain' => $base ?: null, 'provider' => 'github',
         'registered' => true, 'hook_id' => '412345678', 'registered_url' => $url, 'in_sync' => true, 'public' => false];
+}
+
+/** `cipi db engines --json`: with `local` — false when the machine has no database server (Cipi 5.34.0+). */
+function enginesView(array $s): array
+{
+    $installed = fn (array $e): bool => in_array($e['status'] ?? '', ['installed', 'running'], true);
+    $data = $s['engines'];
+    $data['engines'] = array_map(function (array $e) use ($installed): array {
+        if ($e['engine'] === 'mariadb') {
+            $e['server'] ??= 'mariadb';
+        }
+
+        return $e + ['label' => match (true) { $e['engine'] === 'pgsql' => 'PostgreSQL', ($e['server'] ?? '') === 'mysql' => 'MySQL', default => 'MariaDB' }];
+    }, $data['engines']);
+    $data['local'] = array_filter($data['engines'], $installed) !== [];
+
+    return $data;
+}
+
+/** `cipi db uninstall <name> --plan --json`: what replacing or removing a database server would do. */
+function engineUninstallPlan(array $s, string $name): array
+{
+    $engine = $name === 'pgsql' ? 'pgsql' : 'mariadb';
+    $view = enginesView($s);
+    $row = null;
+    $other = null;
+    foreach ($view['engines'] as $e) {
+        $ready = in_array($e['status'] ?? '', ['installed', 'running'], true);
+        if ($e['engine'] === $engine && $ready) {
+            $row = $e;
+        } elseif ($e['engine'] !== $engine && $ready) {
+            $other = $e['engine'];
+        }
+    }
+    if ($row === null) {
+        throw new DemoHttpError(422, ($engine === 'pgsql' ? 'PostgreSQL' : 'MariaDB').' is not installed on this server');
+    }
+    $server = $engine === 'pgsql' ? 'pgsql' : ($row['server'] ?? 'mariadb');
+    if ($engine === 'mariadb' && $name !== $server) {
+        throw new DemoHttpError(422, "Port 3306 runs {$row['label']} on this server: cipi db uninstall {$server}");
+    }
+    $databases = array_values(array_map(fn ($d) => $d['name'], array_filter($s['dbs'], fn ($d) => $d['engine'] === $engine)));
+    $apps = [];
+    foreach ($s['apps'] as $appName => $record) {
+        $info = $record['info'] ?? [];
+        $apps[] = ['app' => (string) $appName, 'database' => ! empty($info['node']) || ! empty($info['custom']) || empty($info['engine']) ? 'sqlite' : (($info['engine'] ?? '') === $engine ? 'local' : 'elsewhere')];
+    }
+    $local = array_values(array_map(fn ($a) => $a['app'], array_filter($apps, fn ($a) => $a['database'] === 'local')));
+    $default = ($view['default'] ?? null) === $engine;
+
+    return [
+        'engine' => $engine, 'server' => $server, 'label' => $row['label'], 'default' => $default, 'answers' => true,
+        'databases' => $databases, 'registry' => $databases, 'apps' => $apps, 'apps_local' => $local,
+        'apps_elsewhere' => array_values(array_map(fn ($a) => $a['app'], array_filter($apps, fn ($a) => $a['database'] !== 'local'))),
+        'switch' => $engine === 'pgsql' ? null : ['to' => $server === 'mysql' ? 'mariadb' : 'mysql', 'label' => $server === 'mysql' ? 'MariaDB' : 'MySQL', 'possible' => $databases === [] && $local === []],
+        'remove' => ['needs_force' => $local !== [], 'default_after' => ! $default ? ($view['default'] ?? null) : $other, 'engines_after' => $other !== null ? [$other] : []],
+    ];
+}
+
+/** `cipi app deploy-key <app> --json`: the key the app reads its repository with, and whether the forge has it. */
+function deployKeyView(array &$s, string $name): array
+{
+    $info = &$s['apps'][$name]['info'];
+    $repository = (string) ($info['repository'] ?? '');
+    $public = ! empty($info['public_repository']);
+    $needed = $repository !== '' && ! $public;
+    $github = str_contains($repository, 'github.com');
+    $seed = hash('sha256', $name.($info['deploy_key_seed'] ?? ''), true);
+    $registered = $needed && $github && empty($info['deploy_key_manual']);
+
+    return [
+        'app' => $name,
+        'public_key' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI'.substr(base64_encode($seed), 0, 43)." {$name}@cipi",
+        'type' => 'ed25519', 'fingerprint' => 'SHA256:'.rtrim(base64_encode(hash('sha256', $seed, true)), '='),
+        'repository' => $repository !== '' ? $repository : null, 'branch' => $info['branch'] ?? null, 'public_repository' => $public, 'needed' => $needed,
+        'provider' => $github ? 'github' : null, 'provider_label' => $github ? 'GitHub' : null, 'token' => $github, 'registered' => $registered,
+        'key_id' => $registered ? '100'.(crc32($name) % 900 + 100) : null, 'title' => "cipi:{$name}",
+        'where' => ! $needed ? [] : [$github ? 'GitHub: repository → Settings → Deploy keys → Add deploy key' : 'Your Git server: add it to the repository as a read-only deploy key'],
+    ];
 }
 
 function publicApp(array $info, bool $show): array

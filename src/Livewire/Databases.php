@@ -38,6 +38,14 @@ class Databases extends Component
     /** @var array<int, string> server id => why its databases could not be loaded */
     public array $serverErrors = [];
 
+    /**
+     * Servers that say they have no database server on the machine (Cipi
+     * 5.34.0+): their apps read theirs elsewhere — Amazon RDS, another host.
+     *
+     * @var array<int, bool>
+     */
+    public array $noLocalServer = [];
+
     /** Servers whose API has no /dbs/engines (API < 1.12). */
     public array $enginesUnsupported = [];
 
@@ -122,6 +130,7 @@ class Databases extends Component
         $this->defaultEngineByServer = [];
         $this->serverErrors = [];
         $this->enginesUnsupported = [];
+        $this->noLocalServer = [];
 
         $servers = $this->fleet ? $this->activeServers() : collect(array_filter([$this->currentServer()]));
 
@@ -146,6 +155,10 @@ class Databases extends Component
                     fn ($item) => is_array($item) && is_string($item['engine'] ?? null) && in_array($item['status'] ?? '', ['installed', 'running'], true),
                 ));
                 $this->enginesByServer[$id] = $installed;
+                // Said in so many words, and never guessed from an empty list: an older server says nothing.
+                if (($engineResult['data']['local'] ?? null) === false) {
+                    $this->noLocalServer[$id] = true;
+                }
                 $this->rememberEngineServers($id, is_array($engineResult['data']['engines'] ?? null) ? $engineResult['data']['engines'] : []);
                 $default = $engineResult['data']['default'] ?? null;
                 foreach ($installed as $item) {
@@ -693,6 +706,9 @@ class Databases extends Component
             'serverCounts' => $serverCounts,
             'serverErrors' => $errors,
             'engineCards' => array_values($engineCards),
+            // The servers in view that have no database server of their own.
+            'noLocal' => $inView->filter(fn ($s) => isset($this->noLocalServer[$s->id]))->values(),
+            'inViewCount' => $inView->count(),
             'serverOptions' => $serverOptions,
             'engineOptions' => $engineOptions,
             'mysqlLabel' => $mysqlLabel,

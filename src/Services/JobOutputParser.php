@@ -316,6 +316,11 @@ class JobOutputParser
      */
     public function secrets(array $result): array
     {
+        // An uninstalled database server names its engine too, and has nothing to keep.
+        if ($this->engineUninstall($result) !== null) {
+            return [];
+        }
+
         $rows = [];
         $add = function (string $label, mixed $value, bool $masked = false) use (&$rows): void {
             if (is_scalar($value) && (string) $value !== '') {
@@ -369,6 +374,48 @@ class JobOutputParser
             'branch' => $text($access['branch'] ?? null),
             'error' => $text($access['error'] ?? null),
             'hint' => $text($access['hint'] ?? null),
+        ];
+    }
+
+    /**
+     * What a finished `cipi db uninstall` did (API 1.62+ / Cipi 5.34.0+): the
+     * server replaced by the other one on its port, or removed — with where
+     * the last dumps and the data directory are, the apps that read it, and
+     * the default engine afterwards (null: no database server on the machine).
+     * Null when the result is not one.
+     *
+     * @param  array<string, mixed>  $result
+     * @return array{action: 'removed'|'switched', label: string, to: ?string, databases: list<string>, dumps: ?string, data_kept: ?string, apps_local: list<string>, default: ?string, local: bool}|null
+     */
+    public function engineUninstall(array $result): ?array
+    {
+        $action = $result['action'] ?? null;
+        if (! in_array($action, ['removed', 'switched'], true) || ! is_string($result['engine'] ?? null)) {
+            return null;
+        }
+
+        $text = fn (mixed $value): ?string => is_string($value) && trim($value) !== '' ? trim($value) : null;
+        $names = fn (mixed $value): array => array_values(array_filter((array) $value, fn ($name) => is_string($name) && $name !== ''));
+        $label = fn (?string $server): ?string => match ($server) {
+            'mysql' => 'MySQL',
+            'mariadb' => 'MariaDB',
+            'pgsql' => 'PostgreSQL',
+            default => $server,
+        };
+
+        // A removal names what was removed in `server`; a replacement what it was (`from`) and what runs now (`server`).
+        $was = $action === 'switched' ? ($text($result['from'] ?? null) ?? $result['engine']) : ($text($result['server'] ?? null) ?? $result['engine']);
+
+        return [
+            'action' => $action,
+            'label' => (string) $label($was),
+            'to' => $action === 'switched' ? $label($text($result['server'] ?? null)) : null,
+            'databases' => $names($result['databases'] ?? []),
+            'dumps' => $text($result['dumps'] ?? null),
+            'data_kept' => $text($result['data_kept'] ?? null),
+            'apps_local' => $names($result['apps_local'] ?? []),
+            'default' => $label($text($result['default'] ?? null)),
+            'local' => $action === 'switched' || $names($result['engines'] ?? []) !== [] || $text($result['default'] ?? null) !== null,
         ];
     }
 

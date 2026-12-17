@@ -76,6 +76,17 @@
             <x-cipi::alert type="info" class="mb-4">This server does not report its engines yet (update Cipi on it): databases are listed without engine information.</x-cipi::alert>
         @endif
 
+        @if(! $loading && $noLocal->isNotEmpty())
+            {{-- A server with no MariaDB, MySQL or PostgreSQL of its own (cipi db uninstall, Cipi 5.34.0+). --}}
+            <x-cipi::alert type="info" class="mb-4" data-no-local-db :title="$inViewCount === 1 ? 'No database server on this machine' : 'No database server on '.$noLocal->pluck('name')->join(', ', ' and ')">
+                <span class="text-sm">
+                    {{ $noLocal->count() === 1 ? 'Its apps read' : 'Their apps read' }} their database elsewhere — Amazon RDS, another host — so there is nothing to list, back up or create here.
+                    MariaDB, MySQL or PostgreSQL is installed again from
+                    @foreach($noLocal as $s)<a href="{{ route('cipi-gui.server-manage', ['serverId' => $s->id, 'tab' => 'engines']) }}" class="text-link">{{ $inViewCount === 1 ? 'Server → Databases' : $s->name.' → Databases' }}</a>{{ $loop->last ? '.' : ', ' }}@endforeach
+                </span>
+            </x-cipi::alert>
+        @endif
+
         <div class="filter-bar" data-databases-filters>
             @if($multiServer)
                 <x-cipi::filter-menu name="Server" :options="$serverOptions" :value="$scopeId" action="setScope" />
@@ -102,9 +113,14 @@
             </div>
         @elseif($scopedCount === 0)
             <div class="card">
-                <x-cipi::empty icon="database" :title="$scopeServer ? 'No databases on '.$scopeServer->name.' yet' : 'No databases yet'">
-                    Laravel apps get their own database automatically. @if($canCreate) Create extra ones here — credentials are shown once. @endif
-                    @if($canCreate)
+                @php $nothingLocal = $noLocal->count() === $inViewCount && $inViewCount > 0; @endphp
+                <x-cipi::empty icon="database" :title="$nothingLocal ? 'No database server here' : ($scopeServer ? 'No databases on '.$scopeServer->name.' yet' : 'No databases yet')">
+                    @if($nothingLocal)
+                        The apps read their database elsewhere.
+                    @else
+                        Laravel apps get their own database automatically. @if($canCreate) Create extra ones here — credentials are shown once. @endif
+                    @endif
+                    @if($canCreate && ! $nothingLocal)
                         <x-slot:actions><button type="button" wire:click="openCreate" class="btn btn-primary"><x-cipi::icon name="plus" /> Create database</button></x-slot:actions>
                     @endif
                 </x-cipi::empty>
