@@ -879,6 +879,9 @@
                 // The app's own paths: shown when the server gives them.
                 $pcHasExclude = $pageCacheLoaded && array_key_exists('exclude', $pc) && ($pc['supported'] ?? true);
                 $pcExclude = \CipiGui\Support\PageCache::excludes($pageCache);
+                // An app's own cookies: only a server that says them.
+                $pcHasCookies = $pageCacheLoaded && array_key_exists('cookies', $pc) && ($pc['supported'] ?? true);
+                $pcCookies = \CipiGui\Support\PageCache::cookies($pageCache);
                 $pcExcludeHint = implode("\n", ['/cart*', '/checkout*', '/my-account*', '/feed']);
                 // Where the pages are kept: shown when the server says it.
                 $pcHasStorage = $pageCacheLoaded && $this->pageCacheHasStorage();
@@ -1195,6 +1198,49 @@
                                 <p class="field-hint">Changing the list needs the Edit ability on this app.</p>
                             @endif
                             <p class="field-hint mt-3">On the server: <code>sudo cipi cache {{ $app['app'] }} exclude add '/cart*'</code>.</p>
+                        </div>
+                    @endif
+
+                    @if($pcHasCookies)
+                        <div class="card" data-page-cache-cookies>
+                            <div class="card-header">
+                                <div>
+                                    <h2 class="card-title flex items-center gap-2"><x-cipi::icon name="adjustments-horizontal" /> Cookies that skip the cache</h2>
+                                    <p class="card-subtitle">Of this app, on top of the logins and sessions Cipi knows: a cookie that changes the page — a currency or a language chosen through one. Who sends it reaches PHP; everyone else keeps the cached page.</p>
+                                </div>
+                                <span class="badge badge-gray" data-page-cache-cookies-count>{{ count($pcCookies) === 0 ? 'None' : count($pcCookies) }}</span>
+                            </div>
+                            @if($can['edit'] ?? false)
+                                <form wire:submit="saveCacheCookies" class="space-y-3">
+                                    <div>
+                                        <label for="cache-cookies">One cookie per line</label>
+                                        <textarea id="cache-cookies" wire:model="cacheCookies" rows="3" class="font-mono text-sm" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="wmc_current_currency&#10;pll_*"></textarea>
+                                        @error('cacheCookies') <p class="field-error">{{ $message }}</p> @enderror
+                                        <p class="field-hint">The cookie's name: letters, digits, <code>_</code> and <code>-</code>. With a <code>*</code> at its end, every name that starts so: <code>pll_*</code>. Upper and lower case are the same. Up to {{ \CipiGui\Support\PageCache::COOKIES_MAX }}.</p>
+                                    </div>
+                                    @if($cacheCookiesRefused)
+                                        <x-cipi::alert type="danger" title="Refused — nothing changed on the server" data-page-cache-cookies-refused>
+                                            <span class="font-mono text-xs break-words">{{ $cacheCookiesRefused }}</span>
+                                        </x-cipi::alert>
+                                    @endif
+                                    <div class="flex flex-wrap items-center gap-3">
+                                        <button type="submit" class="btn btn-primary btn-sm" wire:loading.attr="disabled" wire:target="saveCacheCookies" data-page-cache-cookies-save><x-cipi::icon name="check" /> Save cookies</button>
+                                        @unless($pcOn)
+                                            <span class="text-xs text-muted">The cache is off: the list is kept for when it is turned on.</span>
+                                        @endunless
+                                    </div>
+                                </form>
+                            @elseif($pcCookies === [])
+                                <p class="text-sm text-muted">None: only the logins and sessions Cipi knows skip the cache.</p>
+                            @else
+                                <ul class="space-y-1">
+                                    @foreach($pcCookies as $cookie)
+                                        <li><code>{{ $cookie }}</code></li>
+                                    @endforeach
+                                </ul>
+                                <p class="field-hint">Changing the list needs the Edit ability on this app.</p>
+                            @endif
+                            <p class="field-hint mt-3">On the server: <code>sudo cipi cache {{ $app['app'] }} cookies add wmc_current_currency</code>.</p>
                         </div>
                     @endif
 
@@ -2457,6 +2503,10 @@
                     <p class="text-xs text-muted mt-4">The panel adds to this list and never takes a function off it. To enable one again, on the server: <code>sudo cipi ini disable remove &lt;function&gt; --app={{ $appName }}</code></p>
                 @endif
             </div>
+
+        {{-- ═══ PHP ═══ --}}
+        @elseif($activeTab === 'php')
+            @include('cipi-gui::partials.php-ini', ['phpIniAppName' => $appName, 'phpIniWrite' => $can['edit'] ?? false])
 
         {{-- ═══ Health ═══ --}}
         @elseif($activeTab === 'health')

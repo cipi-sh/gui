@@ -1289,3 +1289,11 @@ input[type="checkbox"].switch:disabled { opacity: 0.5; cursor: not-allowed; }
 .table-scroll.is-wide:not(.overflow-y-auto):has(> table:is(.table-fit, .table-stack)) { overflow-x: auto; }
 table:is(.table-fit, .table-stack) .btn-actions { flex-wrap: nowrap; }
 table:is(.table-fit, .table-stack) td:has(> .btn-actions) { width: 1%; white-space: nowrap; }
+
+/* PHP settings: the settings changed less often, folded under the common ones. */
+.php-ini-more { border-top: 1px solid var(--border); }
+.php-ini-more > summary { cursor: pointer; list-style: none; }
+.php-ini-more > summary::-webkit-details-marker { display: none; }
+.php-ini-more > summary::before { content: "▸"; display: inline-block; width: 1em; color: var(--text-muted); }
+.php-ini-more[open] > summary::before { content: "▾"; }
+

@@ -9,6 +9,7 @@ use CipiGui\Livewire\Concerns\ManagesBackups;
 use CipiGui\Livewire\Concerns\ManagesCertificateAuthorities;
 use CipiGui\Livewire\Concerns\ManagesEngineUninstall;
 use CipiGui\Livewire\Concerns\ManagesMesh;
+use CipiGui\Livewire\Concerns\ManagesPhpIni;
 use CipiGui\Livewire\Concerns\ManagesServerAws;
 use CipiGui\Livewire\Concerns\ManagesServerServerless;
 use CipiGui\Livewire\Concerns\ManagesServerDomain;
@@ -31,6 +32,7 @@ class ServerManage extends Component
     use InteractsWithCipiServer;
     use ManagesAsyncJobs;
     use ManagesAuditTrail;
+    use ManagesPhpIni;
     use ManagesBackups;
     use ManagesCertificateAuthorities;
     use ManagesEngineUninstall;
@@ -326,6 +328,8 @@ class ServerManage extends Component
                 $installed = array_column($this->phpData['versions'], 'version');
                 $candidates = array_values(array_diff($this->phpData['installable'] ?: ['8.3', '8.4', '8.5'], $installed));
                 $this->phpInstallVersion = $candidates[0] ?? '';
+                // The php.ini values of the server, under its versions.
+                $this->loadPhpIni();
             },
             'node' => function () {
                 $this->nodeRuntimes = array_values(array_filter($this->client()->listNodeRuntimes(), fn ($r) => is_array($r) && ! empty($r['major'])));
@@ -438,6 +442,19 @@ class ServerManage extends Component
         $status = $e->getStatusCode();
 
         return $status > 0 && ! str_contains($message, (string) $status) ? $message.' (HTTP '.$status.')' : $message;
+    }
+
+    // ── PHP: the server's php.ini values (Cipi 5.35.0) ────────────────
+
+    /** The server's own settings: no app. */
+    protected function phpIniApp(): ?string
+    {
+        return null;
+    }
+
+    protected function phpIniMayWrite(): bool
+    {
+        return $this->serverAllowed(Access::MANAGE, (int) $this->serverId);
     }
 
     // ── PHP / engines / services ──────────────────────────────────────

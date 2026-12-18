@@ -779,6 +779,18 @@ class CipiApiClient
         return $this->put("/apps/{$app}/cache/exclude", ['exclude' => array_values($paths)])['data'] ?? [];
     }
 
+    /**
+     * The cookies of its own that keep a request out of the app's cache: the
+     * whole list (`wmc_current_currency`, `pll_*`); an empty one for none
+     * (API 1.63+ / Cipi 5.35.0+). With the cache off it waits for it.
+     *
+     * @param  list<string>  $names
+     */
+    public function setPageCacheCookies(string $app, array $names): array
+    {
+        return $this->put("/apps/{$app}/cache/cookies", ['cookies' => array_values($names)])['data'] ?? [];
+    }
+
     /** The cache after it, with `cleared` (pages deleted). */
     public function clearPageCache(string $app): array
     {
@@ -2234,6 +2246,41 @@ class CipiApiClient
     public function installPhp(string $version): array
     {
         return $this->post('/php/install', ['version' => $version]);
+    }
+
+    // ── PHP settings (API 1.63+ / Cipi 5.35.0+) ───────────────────────
+
+    /**
+     * The PHP settings of the server, or of one app: {scope, app, php,
+     * versions, fpm, settings: [{key, type, description, value, source, set,
+     * server_value?}]}.
+     */
+    public function phpIni(?string $app = null): array
+    {
+        return $this->get($app === null ? '/php/ini' : "/apps/{$app}/ini")['data'] ?? [];
+    }
+
+    /**
+     * Queue writing settings (name → value) for the server or one app: one
+     * restart of PHP-FPM. The job's result says what was written and what was
+     * raised with it.
+     *
+     * @param  array<string, string>  $settings
+     */
+    public function setPhpIni(?string $app, array $settings): array
+    {
+        return $this->put($app === null ? '/php/ini' : "/apps/{$app}/ini", ['settings' => $settings]);
+    }
+
+    /**
+     * Queue taking values back: an app follows the server again, the server
+     * PHP's own default.
+     *
+     * @param  list<string>  $keys
+     */
+    public function unsetPhpIni(?string $app, array $keys): array
+    {
+        return $this->delete($app === null ? '/php/ini' : "/apps/{$app}/ini", ['keys' => array_values($keys)]);
     }
 
     // ── DB engines manage (API 1.15+) ─────────────────────────────────

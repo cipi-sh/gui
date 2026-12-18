@@ -357,6 +357,10 @@
                 </div>
             </div>
 
+            <div class="mt-4">
+                @include('cipi-gui::partials.php-ini', ['phpIniAppName' => null, 'phpIniWrite' => $canManage])
+            </div>
+
         @elseif($activeTab === 'node')
             @php
                 $nodeDefault = collect($nodeRuntimes)->firstWhere('default', true);

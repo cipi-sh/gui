@@ -209,6 +209,13 @@ try {
     await goto('/apps/shop?server=1&tab=deploy'); await ready(); await shootElement('app-deploy-key', '[data-deploy-key]');
     await theme('light'); await shootElement('app-deploy-key-light', '[data-deploy-key]'); await theme('dark');
   }
+  // The PHP settings of a server and of an app, and the cookies that skip an app's page cache.
+  if (want('server-php-ini', 'server-php-ini-light')) {
+    await goto('/server?server=1&tab=php'); await ready(); await shootElement('server-php-ini', '[data-php-ini]');
+    await theme('light'); await shootElement('server-php-ini-light', '[data-php-ini]'); await theme('dark');
+  }
+  if (want('app-php-ini')) { await goto('/apps/shop?server=1&tab=php'); await ready(); await shootElement('app-php-ini', '[data-php-ini]'); }
+  if (want('app-cache-cookies')) { await goto('/apps/shop?server=1&tab=cache'); await ready(); await shootElement('app-cache-cookies', '[data-page-cache-cookies]'); }
   if (want('connections')) { await goto('/servers'); await ready(); await shoot('connections'); }
   if (want('team', 'team-invite')) {
     // A pending invite for the Team shot, then the invite dialog itself. The demo host has the admin (and any invited users).

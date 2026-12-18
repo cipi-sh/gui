@@ -1,5 +1,39 @@
 # Changelog
 
+## [4.28.0] — 2026-12-18
+
+**The PHP settings from the panel, and the cookies that skip an app's page cache.** Upload size, memory, timeouts, the time zone — the `php.ini` values almost every site changes — are set for a server and for each app without opening a terminal. And an app that shows a different page to who has chosen a currency or a language names the cookie that says so. On a server with Cipi 5.35.0+ (cipi/api 1.63+).
+
+### Added
+
+- **Server → PHP → PHP settings** (for who manages the server): the `php.ini` values of the server, for every PHP installed, web requests and the command line alike.
+  - The ones almost every site changes come first — `upload_max_filesize`, `post_max_size`, `memory_limit`, `max_execution_time`, `max_input_time`, `max_input_vars`, `max_file_uploads`, `date.timezone` — and the rest (errors, sessions, OPcache) is folded under them.
+  - Each says its value and who set it: *Set here*, *Cipi* (what a server starts with) or *PHP default*.
+  - **Save changes** sends only what was changed, as one job: PHP-FPM restarts once. An upload size takes `post_max_size` and `memory_limit` with it when they would cap it — the server does it, and the job says so.
+  - **Reset** on a value set here takes it back to PHP's own.
+  - The settings are the ones the server says it writes. `open_basedir`, `disable_functions`, extensions and the like are not among them: Cipi manages those, and the panel has no field for them.
+- **App → PHP** (a new tab for PHP apps; changing needs the Edit ability on the app): the same settings for one app. It follows the server's unless it has a value of its own, and the server's is shown beside each. An app's values are for its web requests — queue workers, artisan and cron run on PHP's command line, with the server's — and the tab says so; for an app PHP-FPM does not serve (Octane), it says that a value written here would not reach its requests.
+- **App → Cache → Cookies that skip the cache** (Edit on the app): the cookies of its own that keep a request out of the page cache, one per line — `wmc_current_currency`, or `pll_*` for every name that starts so — on top of the logins and sessions Cipi already knows. Saved on its own, with the cache on or off; a refusal of the server (a name, `nginx -t`) is shown in its words and nothing changes.
+
+### Changed
+
+- The API client has `phpIni()`, `setPhpIni()`, `unsetPhpIni()` (the server's with no app, an app's with its name) and `setPageCacheCookies()`.
+
+### For older servers
+
+- A server without the PHP settings' route gets a line in the card saying what to update; the rest of Server → PHP is as before.
+- The cookies card appears only on a server that says an app's cookies.
+
+### Not in the panel
+
+- Putting every server-wide value back to what Cipi installs (`sudo cipi ini reset`) and the functions PHP may not call server-wide (`sudo cipi ini disable`) stay on the server. An app's disabled functions are where they were, on its Access tab.
+- A setting that is not on the server's list cannot be written from the panel, by design.
+
+### Demo
+
+- The demo API answers the PHP settings of a server and of an app (set and unset as jobs, an upload size raising the two limits above it) and an app's cache cookies.
+- `dev/screenshots.mjs` knows `server-php-ini` (dark and light), `app-php-ini` and `app-cache-cookies`. No image in `docs/screenshots` changed in this release: they are taken by the screenshots workflow.
+
 ## [4.27.0] — 2026-12-17
 
 **The deploy key of an app, a deploy that says what it is doing, and a server with no database server of its own.** The key is shown where the app deploys, and a new one can be made also when the Git forge refuses it — the regeneration that could not be done. A deploy or a rollback can be started with `-v`, `-vv` or `-vvv`. And Server → Databases uninstalls MariaDB, MySQL or PostgreSQL: replaced by the other one, or removed, for apps whose database is on Amazon RDS. On a server with Cipi 5.34.0+ (cipi/api 1.62+).

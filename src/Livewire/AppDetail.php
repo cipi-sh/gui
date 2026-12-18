@@ -12,6 +12,7 @@ use CipiGui\Livewire\Concerns\ManagesClone;
 use CipiGui\Livewire\Concerns\ManagesPreviews;
 use CipiGui\Livewire\Concerns\ManagesCustomCertificate;
 use CipiGui\Livewire\Concerns\ManagesDeployKey;
+use CipiGui\Livewire\Concerns\ManagesPhpIni;
 use CipiGui\Livewire\Concerns\ManagesWebhook;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
@@ -50,6 +51,7 @@ class AppDetail extends Component
     use ManagesAppServerless;
     use ManagesCustomCertificate;
     use ManagesDeployKey;
+    use ManagesPhpIni;
     use ManagesWebhook;
 
     /** The lists the panel ships with; what the tabs show is Presets::get(), which an admin can edit. */
@@ -60,7 +62,7 @@ class AppDetail extends Component
     /** The section column groups tabs() under these headings, in this order. */
     public const TAB_GROUPS = [
         'General' => ['overview', 'health', 'metrics', 'logs'],
-        'Web' => ['domains', 'routing', 'cache', 'octane', 'access'],
+        'Web' => ['domains', 'routing', 'cache', 'php', 'octane', 'access'],
         'Deploy' => ['deploy', 'previews', 'yml', 'sbom', 'env', 'authjson'],
         'Services' => ['aws', 'serverless'],
         'Tools' => ['artisan', 'run'],
@@ -226,6 +228,11 @@ class AppDetail extends Component
 
     /** The app's own paths that are never cached, one per line, as the form holds them. */
     public string $cacheExclude = '';
+
+    /** The cookies of its own that keep a request out of the cache, one per line (Cipi 5.35.0). */
+    public string $cacheCookies = '';
+
+    public ?string $cacheCookiesRefused = null;
 
     /** Why the last list of paths was refused (the server's words); nothing changed. */
     public ?string $cacheExcludeRefused = null;
@@ -637,6 +644,8 @@ class AppDetail extends Component
             // OPcache, which is always on) — and, next to it, WordPress's object cache or a
             // Laravel app's own Valkey.
             $tabs['cache'] = 'Cache';
+            // The app's php.ini values: upload and memory limits, timeouts — its own, or the server's.
+            $tabs['php'] = 'PHP';
         }
         if ($this->isOctaneApp($app)) {
             $tabs['octane'] = 'Octane';
@@ -767,6 +776,7 @@ class AppDetail extends Component
             'domains' => [$this->loadWwwStatus(), $this->loadCustomCert()],
             'routing' => [$this->loadRouting(), $this->loadNginx()],
             'cache' => [$this->loadPageCache(), $this->loadCacheExtras()],
+            'php' => $this->loadPhpIni(),
             'octane' => $this->loadOctane(),
             'deploy' => $this->loadDeployTab(),
             'previews' => $this->loadPreviews(),
@@ -1577,6 +1587,8 @@ class AppDetail extends Component
         $this->cacheSize = is_string($data['size'] ?? null) && $data['size'] !== '' ? $data['size'] : '256m';
         $this->cacheClearOnDeploy = (bool) ($data['clear_on_deploy'] ?? true);
         $this->cacheExclude = implode("\n", PageCache::excludes($data));
+        $this->cacheCookies = implode("\n", PageCache::cookies($data));
+        $this->cacheCookiesRefused = null;
         $this->cacheStorage = is_string($data['storage'] ?? null) && PageCache::storageValid($data['storage']) ? $data['storage'] : 'disk';
         $this->pageCacheRefused = null;
         $this->cacheExcludeRefused = null;
@@ -1670,6 +1682,44 @@ class AppDetail extends Component
             if ($e->getStatusCode() === 422) {
                 // Refused — a path, or nginx -t — and nothing changed.
                 $this->cacheExcludeRefused = self::plainCliText($e->getMessage());
+
+                return;
+            }
+            $this->handleApiError($e);
+        }
+    }
+
+    /**
+     * The cookies of its own that keep a request out of the app's cache: the
+     * whole list, as the form has it. A visitor who sends one reaches PHP;
+     * the others keep the cached page. With the cache off the server keeps
+     * the list for later.
+     */
+    public function saveCacheCookies(): void
+    {
+        if (! $this->allowed('edit')) {
+            return;
+        }
+        $this->resetErrorBag('cacheCookies');
+        $this->cacheCookiesRefused = null;
+        $names = PageCache::cookiesParse($this->cacheCookies);
+        if ($error = PageCache::cookiesError($names)) {
+            $this->addError('cacheCookies', $error);
+
+            return;
+        }
+
+        try {
+            $this->syncPageCache($this->client()->setPageCacheCookies($this->appName, $names));
+            $this->dispatch('notify', type: 'success', message: match (true) {
+                $names === [] => 'No cookie of its own any more — the rules of every app stay.',
+                (bool) ($this->pageCache['enabled'] ?? false) => 'Cookies saved — nginx reloaded with them.',
+                default => 'Cookies saved — they apply when the page cache is turned on.',
+            });
+        } catch (CipiApiException $e) {
+            if ($e->getStatusCode() === 422) {
+                // Refused — a name, or nginx -t — and nothing changed.
+                $this->cacheCookiesRefused = self::plainCliText($e->getMessage());
 
                 return;
             }
@@ -2726,6 +2776,18 @@ class AppDetail extends Component
         }
     }
 
+    // ── PHP: the app's php.ini values (Cipi 5.35.0) ───────────────────
+
+    protected function phpIniApp(): ?string
+    {
+        return $this->appName;
+    }
+
+    protected function phpIniMayWrite(): bool
+    {
+        return $this->allowed('edit');
+    }
+
     // ── Access: PHP functions disabled (Cipi 5.28.1) ──────────────────
 
     public function loadDisableFunctions(): void
@@ -3474,6 +3536,7 @@ class AppDetail extends Component
             'previews' => $this->loadPreviews(),   // one was created, or deleted
             'yml' => $this->loadYml(),
             'access' => $this->loadDisableFunctions(),   // functions were disabled
+            'php' => $this->loadPhpIni(),   // a setting was written, or taken back
             'aws' => $this->loadAppAws(),   // mail or files turned on or off, a key rotated
             'serverless' => $this->loadAppServerless(),   // Lambda on or off, deployed, cut over
             default => null,

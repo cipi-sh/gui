@@ -21,6 +21,58 @@ final class PageCache
     /** How many paths of its own an app may keep out of its cache. */
     public const EXCLUDE_MAX = 50;
 
+    /** Cookies of its own an app may name: a request with one skips its cache. */
+    public const COOKIES_MAX = 20;
+
+    /** A cookie's name: letters, digits, _ and -, with a * at its end for a family. */
+    public const COOKIE_PATTERN = '/^[A-Za-z0-9_-]{1,64}\*?$/';
+
+    /**
+     * The names written in the form — one per line, or separated by commas or
+     * spaces — once each.
+     *
+     * @return list<string>
+     */
+    public static function cookiesParse(string $text): array
+    {
+        return array_values(array_unique(preg_split('/[\s,]+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: []));
+    }
+
+    /**
+     * What is wrong with a list of cookies, or null.
+     *
+     * @param  list<string>  $names
+     */
+    public static function cookiesError(array $names): ?string
+    {
+        if (count($names) > self::COOKIES_MAX) {
+            return 'Up to '.self::COOKIES_MAX.' cookies — one with a * covers a family: pll_*';
+        }
+        foreach ($names as $name) {
+            if ($name === '*') {
+                return '* is every cookie: name the one that changes the page — wmc_current_currency, pll_*';
+            }
+            if (preg_match(self::COOKIE_PATTERN, $name) !== 1) {
+                return '"'.mb_substr($name, 0, 60).'" is not the name of a cookie: letters, digits, _ and -, with a * at its end for every name that starts so.';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The app's own cookies as the server gave them, each one a name.
+     *
+     * @param  array<string, mixed>|null  $cache
+     * @return list<string>
+     */
+    public static function cookies(?array $cache): array
+    {
+        $names = array_values(array_filter((array) ($cache['cookies'] ?? []), 'is_string'));
+
+        return array_values(array_filter($names, fn (string $n) => preg_match(self::COOKIE_PATTERN, $n) === 1));
+    }
+
     /**
      * The paths written in the form — one per line, or separated by commas or
      * spaces (a path holds neither) — as the server keeps them: each with its

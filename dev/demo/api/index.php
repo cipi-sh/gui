@@ -27,6 +27,8 @@ const JOB_PENDING_SECONDS = 0.6;
 const JOB_RUNNING_SECONDS = 2.4;
 /** The RAM of a demo server, for the share every cache in memory may take (a quarter). */
 const DEMO_RAM_MB = 4096;
+/** The php.ini values a server installed by Cipi starts with, before anyone sets one. */
+const DEMO_INI_CIPI = ['memory_limit' => '256M', 'upload_max_filesize' => '256M', 'post_max_size' => '256M', 'max_execution_time' => '300', 'max_input_time' => '300', 'expose_php' => 'Off'];
 
 $statePath = getenv('CIPI_DEMO_STATE') ?: dirname(__DIR__).'/storage/state.json';
 
@@ -316,6 +318,19 @@ function handle(string $method, string $route, array $body, array $query, string
         }
 
         return [202, dispatchJob($state, $profile, 'php-install', ['version' => $version])];
+    }
+    // The server's PHP settings: `cipi ini list --json`, set and unset as jobs (API 1.63+ / Cipi 5.35.0+)
+    if ($method === 'GET' && $r('/php/ini')) {
+        return [200, ['data' => demoIniView($s, null)]];
+    }
+    if ($method === 'GET' && $r('/php/ini/keys')) {
+        return [200, ['data' => ['keys' => array_map(fn ($row) => array_intersect_key($row, array_flip(['key', 'type', 'description'])), demoIniView($s, null)['settings'])]]];
+    }
+    if ($method === 'PUT' && $r('/php/ini')) {
+        return [202, dispatchJob($state, $profile, 'php-ini-set', ['settings' => demoIniSettings($body['settings'] ?? null)])];
+    }
+    if ($method === 'DELETE' && $r('/php/ini')) {
+        return [202, dispatchJob($state, $profile, 'php-ini-unset', ['keys' => demoIniKeys($body['keys'] ?? $query['keys'] ?? null)])];
     }
 
     // Node runtimes
@@ -871,6 +886,32 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
             $info['page_cache'] = ['exclude' => pageCacheExclude($body['exclude'])] + ($info['page_cache'] ?? []);
 
             return [200, ['data' => pageCacheView($name, $info, $s)]];
+        // The cookies of its own that keep a request out of the cache: the whole list, cache on or off (API 1.63+ / Cipi 5.35.0+).
+        case $sub === '/cache/cookies' && $method === 'PUT':
+            if ($isNode) {
+                throw new DemoHttpError(422, "'{$name}' is a Node app: its pages come from its own server, and the page cache is written for PHP apps");
+            }
+            if (! is_array($body['cookies'] ?? null)) {
+                throw new DemoHttpError(422, 'The cookies field must be present.');
+            }
+            $info['page_cache'] = ['cookies' => pageCacheCookies($body['cookies'])] + ($info['page_cache'] ?? []);
+
+            return [200, ['data' => pageCacheView($name, $info, $s)]];
+        // The app's PHP settings: `cipi ini list <app> --json`, set and unset as jobs (API 1.63+ / Cipi 5.35.0+).
+        case $sub === '/ini' && $method === 'GET':
+            if ($isNode) {
+                throw new DemoHttpError(422, "'{$name}' is a Node app: it has no PHP settings");
+            }
+
+            return [200, ['data' => demoIniView($s, $name)]];
+        case $sub === '/ini' && $method === 'PUT':
+            if ($isNode) {
+                throw new DemoHttpError(422, "'{$name}' is a Node app: it has no PHP settings");
+            }
+
+            return $job('app-ini-set', ['settings' => demoIniSettings($body['settings'] ?? null)]);
+        case $sub === '/ini' && $method === 'DELETE':
+            return $job('app-ini-unset', ['keys' => demoIniKeys($body['keys'] ?? $query['keys'] ?? null)]);
         case $sub === '/cache/clear' && $method === 'POST':
             $cleared = (int) (pageCacheView($name, $info, $s)['files'] ?? 0);
             if (isset($info['page_cache'])) {
@@ -2473,6 +2514,47 @@ function runJob(array &$s, string $type, array $p): array
                 ? [true, "→ Installing {$p['package']}: {$list}\n  ✓ apt packages\n\n✓ {$p['package']} installed", ['package' => $p['package'], 'installed' => true]]
                 : [true, "→ Removing {$p['package']}: {$list}\n  ✓ Nothing else needs them\n\n✓ {$p['package']} removed", ['package' => $p['package'], 'installed' => false]];
 
+        case 'php-ini-set':
+        case 'app-ini-set':
+            $own = $type === 'app-ini-set';
+            $done = [];
+            // An upload size takes the body and the memory with it when they would cap it.
+            $settings = $p['settings'];
+            if (isset($settings['upload_max_filesize'])) {
+                $now = array_column(demoIniView($s, $own ? $app : null)['settings'], 'value', 'key');
+                foreach (['post_max_size', 'memory_limit'] as $with) {
+                    if (! isset($settings[$with]) && demoIniBytes((string) ($now[$with] ?? '')) !== -1 && demoIniBytes((string) ($now[$with] ?? '')) < demoIniBytes($settings['upload_max_filesize'])) {
+                        $settings[$with] = $settings['upload_max_filesize'];
+                    }
+                }
+            }
+            foreach ($settings as $key => $value) {
+                if ($own) {
+                    $s['apps'][$app]['info']['ini'][$key] = $value;
+                } else {
+                    $s['php_ini'][$key] = $value;
+                }
+                $done[] = ['key' => $key, 'value' => $value];
+            }
+            $lines = implode("\n", array_map(fn ($row) => "  ✓ {$row['key']} = {$row['value']}", $done));
+
+            return [true, ($own ? "→ PHP settings of {$app}\n" : "→ PHP settings of the server\n").$lines."\n  ✓ PHP-FPM restarted\n\n✓ ".count($done).' '.(count($done) === 1 ? 'setting' : 'settings').' written',
+                ['scope' => $own ? 'app' : 'server', 'app' => $own ? $app : null, 'settings' => $done]];
+
+        case 'php-ini-unset':
+        case 'app-ini-unset':
+            $own = $type === 'app-ini-unset';
+            foreach ($p['keys'] as $key) {
+                if ($own) {
+                    unset($s['apps'][$app]['info']['ini'][$key]);
+                } else {
+                    unset($s['php_ini'][$key]);
+                }
+            }
+
+            return [true, ($own ? "→ PHP settings of {$app}\n" : "→ PHP settings of the server\n").implode("\n", array_map(fn ($key) => "  ✓ {$key} taken back", $p['keys']))."\n  ✓ PHP-FPM restarted\n\n✓ done",
+                ['scope' => $own ? 'app' : 'server', 'app' => $own ? $app : null, 'keys' => array_values($p['keys'])]];
+
         case 'php-install':
             $v = $p['version'];
             foreach ($s['php']['versions'] as $row) {
@@ -2933,6 +3015,140 @@ function pageCacheExclude(array $paths): array
     return $out;
 }
 
+/** The cookies of its own an app keeps out of its cache, with `cipi cache`'s rule: a name, or the start of one with a * at its end. */
+function pageCacheCookies(array $names): array
+{
+    if (count($names) > 20) {
+        throw new DemoHttpError(422, 'cookies: 20 names at most — one with a * covers many (pll_*)');
+    }
+    $out = [];
+    foreach ($names as $name) {
+        if (! is_string($name) || preg_match('/^[A-Za-z0-9_-]{1,64}\*?$/', $name) !== 1) {
+            throw new DemoHttpError(422, 'cookies: a name is letters, digits, _ and -, 64 characters at most, with a * at its end for every name that starts so (pll_*)');
+        }
+        if (! in_array(strtolower($name), array_map('strtolower', $out), true)) {
+            $out[] = $name;
+        }
+    }
+
+    return $out;
+}
+
+/** The settings `cipi ini` writes: key => [type, description, PHP's own default]. */
+function demoIniCatalog(): array
+{
+    return [
+        'memory_limit' => ['size', 'Memory a single request may allocate', '128M'],
+        'upload_max_filesize' => ['size', 'Largest accepted uploaded file', '2M'],
+        'post_max_size' => ['size', 'Largest POST body (must be >= upload_max_filesize)', '8M'],
+        'max_execution_time' => ['int', 'Seconds a request may run', '30'],
+        'max_input_time' => ['int', 'Seconds spent parsing request input', '60'],
+        'max_input_vars' => ['int', 'Maximum input variables per request', '1000'],
+        'max_file_uploads' => ['int', 'Maximum files in a single upload', '20'],
+        'default_socket_timeout' => ['int', 'Default timeout for socket streams', '60'],
+        'date.timezone' => ['tz', 'Default timezone', 'UTC'],
+        'display_errors' => ['flag', 'Print errors in the response (keep Off in production)', 'Off'],
+        'log_errors' => ['flag', 'Write errors to the error log', 'On'],
+        'output_buffering' => ['int', 'Output buffer size in bytes (0 = off)', '4096'],
+        'zlib.output_compression' => ['flag', 'gzip output from PHP itself', 'Off'],
+        'session.gc_maxlifetime' => ['int', 'Session lifetime in seconds', '1440'],
+        'realpath_cache_size' => ['size', 'Realpath cache size', '4096K'],
+        'realpath_cache_ttl' => ['int', 'Realpath cache lifetime in seconds', '120'],
+        'expose_php' => ['flag', 'Advertise PHP in the X-Powered-By header', 'On'],
+        'opcache.enable' => ['flag', 'Enable OPcache', 'On'],
+        'opcache.enable_cli' => ['flag', 'Enable OPcache for the CLI SAPI', 'Off'],
+        'opcache.memory_consumption' => ['int', 'OPcache memory in megabytes', '128'],
+        'opcache.interned_strings_buffer' => ['int', 'OPcache interned strings buffer in megabytes', '8'],
+        'opcache.max_accelerated_files' => ['int', 'Maximum files OPcache keeps', '10000'],
+        'opcache.validate_timestamps' => ['flag', 'Re-check files for changes (Off in production)', 'On'],
+        'opcache.revalidate_freq' => ['int', 'Seconds between timestamp checks', '2'],
+        'opcache.jit' => ['jit', 'JIT mode (off, tracing, function, or a 4-digit spec)', 'disable'],
+        'opcache.jit_buffer_size' => ['size', 'JIT buffer size', '64M'],
+    ];
+}
+
+/** What `cipi ini list [<app>] --json` answers: each setting with its value and who set it. */
+function demoIniView(array $s, ?string $app): array
+{
+    $server = (array) ($s['php_ini'] ?? []);
+    $info = $app !== null ? (array) ($s['apps'][$app]['info'] ?? []) : [];
+    $own = (array) ($info['ini'] ?? []);
+    $settings = [];
+    foreach (demoIniCatalog() as $key => [$type, $description, $default]) {
+        [$value, $source] = match (true) {
+            isset($server[$key]) => [$server[$key], 'server'],
+            isset(DEMO_INI_CIPI[$key]) => [DEMO_INI_CIPI[$key], 'cipi'],
+            default => [$default, 'default'],
+        };
+        $row = ['key' => $key, 'type' => $type, 'description' => $description];
+        $settings[] = $app === null
+            ? $row + ['value' => $value, 'source' => $source, 'set' => isset($server[$key])]
+            : $row + ['value' => $own[$key] ?? $value, 'source' => isset($own[$key]) ? 'app' : $source, 'set' => isset($own[$key]), 'server_value' => $value];
+    }
+    $versions = array_values(array_column((array) ($s['php']['versions'] ?? []), 'version'));
+
+    return [
+        'scope' => $app === null ? 'server' : 'app', 'app' => $app,
+        'php' => $app === null ? (string) ($s['php']['default'] ?? end($versions)) : (string) ($info['php'] ?? ''),
+        'versions' => $versions, 'fpm' => $app === null || empty($info['octane']), 'settings' => $settings,
+    ];
+}
+
+/** key => value pairs as `cipi ini set` takes them: a setting of the catalog, a value of its type. */
+function demoIniSettings(mixed $settings): array
+{
+    if (! is_array($settings) || $settings === []) {
+        throw new DemoHttpError(422, 'settings: an object of setting => value, one at least');
+    }
+    $catalog = demoIniCatalog();
+    $out = [];
+    foreach ($settings as $key => $value) {
+        if (! is_string($key) || ! isset($catalog[$key])) {
+            throw new DemoHttpError(422, "settings: '".(is_string($key) ? $key : '?')."' is not a setting Cipi writes (GET /php/ini/keys)");
+        }
+        $value = is_scalar($value) ? trim((string) $value) : '';
+        $ok = match ($catalog[$key][0]) {
+            'size' => preg_match('/^(-1|[0-9]+[KkMmGg]?)$/', $value) === 1,
+            'int' => preg_match('/^-?[0-9]+$/', $value) === 1,
+            'flag' => in_array(strtolower($value), ['on', 'off', '1', '0', 'true', 'false', 'yes', 'no'], true),
+            'tz' => in_array($value, timezone_identifiers_list(DateTimeZone::ALL_WITH_BC), true),
+            default => preg_match('/^(off|on|disable|tracing|function|[0-9]{4})$/i', $value) === 1,
+        };
+        if (! $ok) {
+            throw new DemoHttpError(422, "settings: '{$value}' is not a value {$key} takes");
+        }
+        $out[$key] = $catalog[$key][0] === 'flag' ? (in_array(strtolower($value), ['on', '1', 'true', 'yes'], true) ? 'On' : 'Off') : $value;
+    }
+
+    return $out;
+}
+
+/** The names `cipi ini unset` takes: settings of the catalog. */
+function demoIniKeys(mixed $keys): array
+{
+    $keys = is_string($keys) ? [$keys] : $keys;
+    if (! is_array($keys) || $keys === []) {
+        throw new DemoHttpError(422, 'keys: a list of settings, one at least');
+    }
+    foreach ($keys as $key) {
+        if (! is_string($key) || ! isset(demoIniCatalog()[$key])) {
+            throw new DemoHttpError(422, 'keys: not a setting Cipi writes (GET /php/ini/keys)');
+        }
+    }
+
+    return array_values(array_unique($keys));
+}
+
+/** A php.ini size in bytes; -1 is no limit. */
+function demoIniBytes(string $size): int
+{
+    if ($size === '-1' || preg_match('/^([0-9]+)([KkMmGg]?)$/', $size, $m) !== 1) {
+        return -1;
+    }
+
+    return (int) $m[1] * ['' => 1, 'k' => 1024, 'm' => 1048576, 'g' => 1073741824][strtolower($m[2])];
+}
+
 /** What `cipi cache <app> status --json` answers; the pages on disk grow with the minutes since the cache was emptied. */
 function pageCacheView(string $name, array $info, array $s = []): array
 {
@@ -2946,6 +3162,7 @@ function pageCacheView(string $name, array $info, array $s = []): array
         'enabled' => (bool) $cache['enabled'], 'active' => $cache['enabled'] && empty($info['suspended']),
         'ttl' => $cache['ttl'], 'ttl_seconds' => $seconds, 'size' => $cache['size'], 'clear_on_deploy' => (bool) $cache['clear_on_deploy'],
         'exclude' => array_values((array) $cache['exclude']), 'exclude_max' => 50,
+        'cookies' => array_values((array) ($cache['cookies'] ?? [])), 'cookies_max' => 20,
         'storage' => (string) $cache['storage'], 'in_memory' => $cache['enabled'] && $cache['storage'] === 'memory',
         'memory' => ['tmpfs_mb' => demoTmpfsMb((string) $cache['size']), 'ram_mb' => DEMO_RAM_MB, 'share_percent' => 25, 'limit_mb' => DEMO_RAM_MB / 4, 'others_mb' => demoMemoryCommitted($s, $name, 'page')],
         'files' => $files, 'bytes' => $files * 41800, 'path' => "/var/cache/nginx/cipi/{$name}",
