@@ -147,20 +147,21 @@ export function Section({
     flush?: boolean;
 }) {
     const lined = useContext(InCards);
+    // The title and what is done from the heading share a line; the description has the line under them to itself,
+    // as wide as the card — beside a badge or a button it was a narrow column on a phone.
     const head = (title || actions) && (
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b px-5 py-4">
-            <div className="min-w-[12rem] flex-1">
-                {title && <h2 className="text-base leading-8 font-semibold">{title}</h2>}
-                {description && <p className="text-sm leading-relaxed text-muted-foreground [&_code]:font-mono [&_code]:text-[0.92em] [&_code]:text-foreground/80">{description}</p>}
+        <div className="border-b px-5 py-4">
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+                {title && <h2 className="min-w-[12rem] flex-1 text-base leading-8 font-semibold">{title}</h2>}
+                {actions && <div className="flex min-h-8 max-w-full flex-wrap items-center gap-2 [&_[data-slot=button]]:h-8 [&_[data-slot=button]]:px-3 [&_[data-slot=button][data-size^=icon]]:w-8 [&_[data-slot=button][data-size^=icon]]:px-0 [&_input]:h-8 [&_select]:h-8">{actions}</div>}
             </div>
-            {actions && (
-                <div className="flex min-h-8 max-w-full flex-wrap items-center gap-2 [&_[data-slot=button]]:h-8 [&_[data-slot=button]]:px-3 [&_[data-slot=button][data-size^=icon]]:w-8 [&_[data-slot=button][data-size^=icon]]:px-0 [&_input]:h-8 [&_select]:h-8">
-                    {actions}
-                </div>
-            )}
+            {description && <p className="text-sm leading-relaxed text-muted-foreground [&_code]:font-mono [&_code]:text-[0.92em] [&_code]:text-foreground/80">{description}</p>}
         </div>
     );
-    const body = <div className={cn('min-w-0', !flush && 'p-5')}>{children}</div>;
+    // A table that runs to the card's edges still begins and ends where the heading does: its outer cells take the card's padding.
+    const body = (
+        <div className={cn('min-w-0', flush ? '[&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5' : 'p-5')}>{children}</div>
+    );
 
     if (lined) {
         return (

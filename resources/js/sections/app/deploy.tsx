@@ -403,7 +403,8 @@ function Audit({ s }: SectionProps) {
                     <TableHeader>
                         <TableRow>
                             <TableHead className="hidden lg:table-cell">#</TableHead>
-                            <TableHead>{t('When')}</TableHead>
+                            {/* The first column below this width, once "#" is gone: it takes the card's padding in its place. */}
+                            <TableHead className="max-lg:pl-5">{t('When')}</TableHead>
                             <TableHead>{t('Event')}</TableHead>
                             <TableHead>{t('Release')}</TableHead>
                             <TableHead className="hidden text-right md:table-cell" title={t('From the deploy log')}>
@@ -425,7 +426,7 @@ function Audit({ s }: SectionProps) {
                             // The run in flight (or left interrupted): the ledger gets its record when it ends.
                             <TableRow className="bg-signal-soft/50">
                                 <TableCell className="hidden lg:table-cell">—</TableCell>
-                                <TableCell>
+                                <TableCell className="max-lg:pl-5">
                                     <span className="block whitespace-nowrap">{live.ts ? ago(live.ts) : t('now')}</span>
                                     <span className="block text-xs text-muted-foreground">
                                         {live.date}
@@ -450,7 +451,7 @@ function Audit({ s }: SectionProps) {
                             return (
                                 <TableRow key={`${row.seq}-${row.index}`}>
                                     <TableCell className="hidden text-muted-foreground num lg:table-cell">{row.seq}</TableCell>
-                                    <TableCell>
+                                    <TableCell className="max-lg:pl-5">
                                         <span className="block whitespace-nowrap" title={row.raw_ts}>
                                             {row.ts ? ago(row.ts) : '—'}
                                         </span>

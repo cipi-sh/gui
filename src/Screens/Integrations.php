@@ -45,10 +45,14 @@ class Integrations extends Screen
         $category = $this->known($this->category);
         $label = $category === ConnectionsNav::ALL ? null : (Connectors::CATEGORIES[$category] ?? $category);
 
+        // A group at a time is the same list, shorter: mounted again when the group changes.
+        $this->child('connector-accounts', ['category' => $category]);
+
         return $this->view('integrations', [
             'category' => $category,
             'categoryLabel' => $label,
             'sectionNav' => ConnectionsNav::for($category),
+            'urls' => ['servers' => route('cipi-gui.servers')],
         ])->title($label !== null ? 'Integrations · '.$label : 'Integrations');
     }
 }

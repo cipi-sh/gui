@@ -13,6 +13,7 @@ use CipiGui\Support\Panel;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use CipiGui\Screens\Attributes\Locked;
 use CipiGui\Screens\Attributes\Title;
 
 /**
@@ -41,12 +42,16 @@ class Team extends Screen
     /** @var array<int, array<string, list<string>>> server id => app => abilities */
     public array $appGrants = [];
 
+    // What the servers answered, and what this screen decided: shown by the page, never written by it.
     /** @var array<int, list<array{app: string, domain: string}>> */
+    #[Locked]
     public array $serverApps = [];
 
     /** @var array<int, string> */
+    #[Locked]
     public array $serverAppErrors = [];
 
+    #[Locked]
     public bool $appsLoaded = false;
 
     // ── invite ──
@@ -54,15 +59,25 @@ class Team extends Screen
 
     public string $inviteLabel = '';
 
+    /** The link of one invite — the one just made, or one asked for by its row. It holds the invite's token: in the page only while shown. */
+    #[Locked]
     public ?string $inviteLink = null;
 
+    /** The invite whose link is shown from the list (its label), when it is not the one just made. */
+    #[Locked]
+    public ?string $shownInvite = null;
+
     // ── edit a user ──
+    #[Locked]
     public ?int $editingUserId = null;
 
+    #[Locked]
     public string $editingName = '';
 
+    #[Locked]
     public ?int $deleteUserId = null;
 
+    #[Locked]
     public ?int $resetTwoFactorUserId = null;
 
     /**
@@ -87,6 +102,7 @@ class Team extends Screen
         $this->resetEditor();
         $this->inviteLabel = '';
         $this->inviteLink = null;
+        $this->shownInvite = null;
         $this->showInvite = true;
         $this->loadServerApps();
     }
@@ -118,6 +134,25 @@ class Team extends Screen
 
         $this->inviteLink = route('cipi-gui.invite', ['token' => $invite->token]);
         $this->dispatch('notify', type: 'success', message: 'Invite link created. Copy it and send it yourself.');
+    }
+
+    /** The link of a pending invite, asked for from its row: the list itself carries no token. */
+    public function showInviteLink(int $id): void
+    {
+        $invite = CipiInvite::query()->pending()->whereKey($id)->first();
+        if (! $invite) {
+            $this->dispatch('notify', type: 'error', message: 'That invite is not open any more.');
+
+            return;
+        }
+        $this->shownInvite = (string) ($invite->label ?: 'Invite #'.$invite->id);
+        $this->inviteLink = route('cipi-gui.invite', ['token' => $invite->token]);
+    }
+
+    public function closeInviteLink(): void
+    {
+        $this->shownInvite = null;
+        $this->inviteLink = null;
     }
 
     public function revokeInvite(int $id): void
@@ -371,20 +406,47 @@ class Team extends Screen
         ])->all();
 
         $required = Panel::enforceTwoFactor();
-        $invites = CipiInvite::query()->pending()->orderByDesc('created_at')->get();
-        $servers = CipiServer::query()->where('is_active', true)->orderBy('name')->get();
+        $invites = [];
+        foreach (CipiInvite::query()->pending()->orderByDesc('created_at')->get() as $invite) {
+            $grantServers = count((array) ($invite->server_grants ?? []));
+            $grantApps = array_sum(array_map('count', (array) ($invite->app_grants ?? [])));
+            $parts = [];
+            if ($grantServers) {
+                $parts[] = $grantServers.' '.Str::plural('server', $grantServers);
+            }
+            if ($grantApps) {
+                $parts[] = $grantApps.' '.Str::plural('app', $grantApps);
+            }
+            // An invite as the list shows it. Its token is not here: the link is asked for, one invite at a time (showInviteLink).
+            $invites[] = [
+                'id' => (int) $invite->id,
+                'label' => (string) ($invite->label ?: 'Invite #'.$invite->id),
+                'created' => (string) $invite->created_at?->diffForHumans(),
+                'role' => (string) $invite->role,
+                'access' => $invite->role === 'admin' ? 'Every server' : ($parts ? implode(' · ', $parts) : 'No access yet'),
+                'expires' => (string) $invite->expires_at->diffForHumans(),
+            ];
+        }
+        $servers = [];
+        foreach (CipiServer::query()->where('is_active', true)->orderBy('name')->get() as $server) {
+            $servers[] = ['id' => (int) $server->id, 'name' => (string) $server->name, 'host' => (string) $server->host];
+        }
+        $labels = fn (array $map) => array_map(fn ($key) => ['key' => (string) $key, 'label' => $map[$key][0], 'hint' => $map[$key][1]], array_keys($map));
+        $brief = fn (?array $user) => $user ? ['name' => $user['name'] ?: $user['email']] : null;
 
         return $this->view('team', [
             'users' => $users,
             'invites' => $invites,
             'servers' => $servers,
-            'abilities' => Access::ABILITY_LABELS,
-            'levels' => Access::SERVER_LEVELS,
+            'abilities' => $labels(Access::ABILITY_LABELS),
+            'levels' => $labels(Access::SERVER_LEVELS),
             'inviteDays' => self::INVITE_DAYS,
-            'deleting' => $this->deleteUserId ? collect($users)->firstWhere('id', $this->deleteUserId) : null,
-            'resetting' => $this->resetTwoFactorUserId ? collect($users)->firstWhere('id', $this->resetTwoFactorUserId) : null,
+            'deleting' => $brief($this->deleteUserId ? collect($users)->firstWhere('id', $this->deleteUserId) : null),
+            'resetting' => $brief($this->resetTwoFactorUserId ? collect($users)->firstWhere('id', $this->resetTwoFactorUserId) : null),
             'twoFactorRequired' => $required,
-            'withoutTwoFactor' => collect($users)->reject(fn ($u) => $u['two_factor'])->values()->all(),
+            'withoutTwoFactor' => collect($users)->reject(fn ($u) => $u['two_factor'])->map(fn ($u) => $u['name'] ?: $u['email'])->values()->all(),
+            'me' => $me,
+            'urls' => ['settings' => route('cipi-gui.settings')],
         ]);
     }
 }

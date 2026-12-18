@@ -162,6 +162,31 @@ AUDIT = r"""
     });
   }
 
+  // A table in a card with a heading: its first column begins, and its last ends, where the heading's line does.
+  for (const section of root.querySelectorAll('section')) {
+    const head = section.querySelector(':scope > div > div > h2, :scope > div h2');
+    const table = section.querySelector('table');
+    if (!head || !table || !vis(table) || !vis(head)) continue;
+    const box = head.closest('section > div');
+    if (!box || box.contains(table)) continue;
+    const cs = getComputedStyle(box), r = box.getBoundingClientRect();
+    const left = r.left + parseFloat(cs.paddingLeft), right = r.right - parseFloat(cs.paddingRight);
+    // A table in a box of its own inside the card: it is the box that begins where the heading does.
+    let boxed = null;
+    for (let p = table.parentElement; p && p !== section; p = p.parentElement) { if (parseFloat(getComputedStyle(p).borderLeftWidth) > 0) { boxed = p; break; } }
+    if (boxed) {
+      const b = boxed.getBoundingClientRect();
+      if (Math.abs(b.left - left) > 1.5 && !boxed.closest('[data-fields], [role=tabpanel]')) out.push(`boxed table under "${head.textContent.trim()}": its box begins ${Math.round((b.left - left) * 10) / 10}px off the heading`);
+      continue;
+    }
+    const heads = [...table.querySelectorAll('thead th')].filter(vis);
+    if (!heads.length) continue;
+    const first = ink(heads[0]), last = ink(heads[heads.length - 1]);
+    const lastEnds = ['right', 'end'].includes(getComputedStyle(heads[heads.length - 1]).textAlign);
+    if (isFinite(first.left) && Math.abs(first.left - left) > 1.5) out.push(`table under "${head.textContent.trim()}": its first column begins ${Math.round((first.left - left) * 10) / 10}px off the heading`);
+    if (lastEnds && isFinite(last.right) && Math.abs(last.right - right) > 1.5) out.push(`table under "${head.textContent.trim()}": its last column ends ${Math.round((last.right - right) * 10) / 10}px off the heading's line`);
+  }
+
   // Text that is cut.
   const cut = [];
   for (const el of root.querySelectorAll('*')) {

@@ -11,6 +11,7 @@ use CipiGui\Services\Access;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use CipiGui\Screens\Attributes\Locked;
 
 /**
  * Integrations (admins; a card of Settings before 4.15.0): the accounts of each
@@ -22,12 +23,15 @@ use Illuminate\Validation\Rule;
 class ConnectorAccounts extends Screen
 {
     /** all, or a key of Connectors::CATEGORIES: the Integrations page shows one group at a time. */
+    #[Locked]
     public string $category = 'all';
 
     /** The connector whose dialog is open. */
+    #[Locked]
     public ?string $managing = null;
 
     /** uuid of the account in the form; 'new' for a new one */
+    #[Locked]
     public ?string $editing = null;
 
     public string $accountName = '';
@@ -188,14 +192,71 @@ class ConnectorAccounts extends Screen
         if (isset($groups[$this->category])) {
             $groups = [$this->category => $groups[$this->category]];
         }
+        $shown = [];
+        foreach ($groups as $category => $entries) {
+            $rows = [];
+            foreach ($entries as $entry) {
+                $connector = $entry['connector'];
+                $rows[] = [
+                    'key' => $connector->key(),
+                    'label' => $connector->label(),
+                    'icon' => $connector->icon(),
+                    'count' => (int) ($counts[$connector->key()] ?? 0),
+                    'blurb' => (string) ($entry['blurb'] ?? $connector->description()),
+                ];
+            }
+            $shown[] = ['category' => (string) $category, 'label' => (string) (Connectors::CATEGORIES[$category] ?? $category), 'entries' => $rows];
+        }
+
+        // The connector whose dialog is open, as the page draws it: what to type, never what is stored.
+        $definition = $this->definition();
+        $open = null;
+        $accounts = [];
+        if ($definition !== null) {
+            $fields = [];
+            foreach ($definition->fields() as $field) {
+                $options = [];
+                foreach (is_array($field->options) ? $field->options : [] as $value => $label) {
+                    $options[] = ['value' => (string) $value, 'label' => (string) $label];
+                }
+                $fields[] = [
+                    'name' => $field->name,
+                    'label' => $field->label,
+                    'type' => $field->type,
+                    'secret' => (bool) $field->secret,
+                    'required' => (bool) $field->required,
+                    'placeholder' => $field->placeholder,
+                    'help' => $field->help,
+                    'options' => $options,
+                ];
+            }
+            $open = [
+                'key' => $definition->key(),
+                'label' => $definition->label(),
+                'short' => $definition->short(),
+                'description' => $definition->description(),
+                'instructions' => array_values(array_map('strval', $definition->instructions())),
+                'docs' => $definition->docs(),
+                'fields' => $fields,
+                'url' => route('cipi-gui.infrastructure', ['connector' => $definition->key()]),
+            ];
+            foreach (CipiConnectorAccount::query()->where('connector', $this->managing)->orderBy('name')->get() as $account) {
+                // Its name and how its last check went. The credentials stay encrypted, here.
+                $accounts[] = [
+                    'uuid' => (string) $account->uuid,
+                    'name' => (string) $account->name,
+                    'status' => (string) ($account->status ?: ''),
+                    'checked' => $account->checked_at?->diffForHumans(),
+                    'url' => route('cipi-gui.infrastructure', ['connector' => $definition->key(), 'account' => $account->uuid]),
+                ];
+            }
+        }
 
         return $this->view('connector-accounts', [
-            'groups' => $groups,
-            'counts' => $counts,
-            'definition' => $this->definition(),
-            'accounts' => $this->managing !== null
-                ? CipiConnectorAccount::query()->where('connector', $this->managing)->orderBy('name')->get()
-                : collect(),
+            'title' => count($shown) === 1 ? $shown[0]['label'] : 'All integrations',
+            'groups' => $shown,
+            'definition' => $open,
+            'accounts' => $accounts,
         ]);
     }
 }

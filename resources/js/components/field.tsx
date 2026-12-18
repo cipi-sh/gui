@@ -74,7 +74,7 @@ export function Field({
         return (
             // The gaps are the rows' own padding, not the grid's: a row of fields with nothing under them ends at its controls.
             <div data-field className={cn('row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 pb-4', className)}>
-                <div className="flex min-h-[1.625rem] items-end pb-1.5">{label && <Label htmlFor={htmlFor}><span>{label}</span></Label>}</div>
+                <div className="flex min-h-[1.625rem] items-end pb-1.5">{label && <Label htmlFor={htmlFor}><span className="leading-[1.2]">{label}</span></Label>}</div>
                 <div className="min-w-0">{control}</div>
                 <div className={under ? 'pt-1.5' : undefined}>{under}</div>
             </div>
@@ -83,7 +83,7 @@ export function Field({
 
     return (
         <div className={cn('grid min-w-0 content-start gap-1.5', className)}>
-            {label && <Label htmlFor={htmlFor}><span>{label}</span></Label>}
+            {label && <Label htmlFor={htmlFor}><span className="leading-[1.2]">{label}</span></Label>}
             {control}
             {under}
         </div>

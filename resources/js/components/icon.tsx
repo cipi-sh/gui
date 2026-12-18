@@ -1,5 +1,6 @@
 import {
     Activity,
+    Archive,
     ArrowLeft,
     BarChart3,
     Bolt,
@@ -136,6 +137,10 @@ const ICONS: Record<string, LucideIcon> = {
     activity: Activity,
     box: Box,
     alert: CircleAlert,
+    'globe-alt': Globe,
+    'server-stack': Server,
+    'archive-box': Archive,
+    'shield-check': ShieldCheck,
 };
 
 export function Icon({ name, className }: { name: string | null | undefined; className?: string }) {
