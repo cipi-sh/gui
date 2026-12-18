@@ -3806,6 +3806,93 @@ class AppDetail extends Screen
         ];
     }
 
+    /** @return array<string, mixed> */
+    protected function tabViewPreviews(): array
+    {
+        $server = $this->currentServer();
+        $rows = [];
+        foreach ($this->previews as $preview) {
+            $rows[] = [
+                'name' => (string) ($preview['name'] ?? ''),
+                'branch' => (string) ($preview['branch'] ?? ''),
+                'url' => (string) ($preview['url'] ?? ''),
+                'domain' => (string) ($preview['domain'] ?? ($preview['url'] ?? '')),
+                'database' => ($preview['database'] ?? null) ?: null,
+                'webhook' => (bool) ($preview['webhook'] ?? false),
+                'auto' => (bool) ($preview['auto'] ?? true),
+                'keep' => (bool) ($preview['keep'] ?? false),
+                'page' => route('cipi-gui.apps.show', ['name' => $preview['name'] ?? ''] + ($server ? ['server' => $server->id] : [])),
+            ];
+        }
+
+        return [
+            'can' => $this->canManagePreviews(),
+            'rows' => $rows,
+            'db_modes' => self::options($this->previewDbModes()),
+            'domain_url' => $server ? route('cipi-gui.server-manage', ['serverId' => $server->id, 'tab' => 'domain']) : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewYml(): array
+    {
+        $env = (string) ($this->yml['env'] ?? ($this->app['env'] ?? 'production'));
+
+        return [
+            'can_apply' => $this->ymlCanApply(),
+            // The server names the environment it planned for (API 1.36+); older ones do not, so the app's label is used.
+            'env' => $env,
+            'files' => AppEnv::ymlFiles($env),
+            'servers_url' => route('cipi-gui.servers'),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewEnv(): array
+    {
+        $sensitive = [];
+        foreach ($this->envRows as $row) {
+            $key = (string) ($row['key'] ?? '');
+            if ($key !== '' && $this->isSensitiveKey($key)) {
+                $sensitive[] = $key;
+            }
+        }
+
+        return [
+            'changes' => $this->envLoaded ? $this->envChangeCount() : 0,
+            'order_changed' => $this->envLoaded && $this->envOrderChanged(),
+            'sensitive' => $sensitive,
+            'original' => array_keys($this->envOriginal),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewArtisan(): array
+    {
+        return $this->presetView(Presets::ARTISAN);
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewRun(): array
+    {
+        $server = $this->currentServer();
+
+        return $this->presetView($this->runPresetKind()) + [
+            'packages_url' => route('cipi-gui.server-manage', ($server ? ['serverId' => $server->id] : []) + ['tab' => 'packages']),
+        ];
+    }
+
+    /** @return array<string, mixed> what the list of one-click commands needs beside its commands */
+    protected function presetView(string $kind): array
+    {
+        return [
+            'preset_kind' => $kind,
+            'preset_max' => Presets::MAX_LENGTH,
+            'preset_placeholder' => Presets::placeholder($kind),
+            'preset_label' => Presets::label($kind),
+        ];
+    }
+
     /**
      * The choices of a select, in their order, as the page reads them — with
      * the value in use first when it is not one of them.

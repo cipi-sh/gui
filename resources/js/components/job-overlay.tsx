@@ -68,7 +68,7 @@ function Changes({ n }: { n: number }) {
     return <>{tn(n, ':count change', ':count changes')}</>;
 }
 
-function YmlOutcome({ yml }: { yml: YmlResult }) {
+export function YmlOutcome({ yml }: { yml: YmlResult }) {
     const list = (items: string[]) => (
         <ul className="list-disc pl-5">
             {items.map((item, i) => (
