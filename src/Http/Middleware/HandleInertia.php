@@ -16,8 +16,8 @@ use Inertia\Middleware;
 /**
  * What every page of the panel is given: who is signed in, the language and
  * its texts, the panel's own settings, a message to show once — and, for the
- * pages behind the sign-in, what mounts the two parts of the layout that are
- * screens of their own (the navigation, the header).
+ * pages behind the sign-in, the two parts of the layout that are screens of
+ * their own (the navigation, the header).
  */
 class HandleInertia extends Middleware
 {
@@ -59,10 +59,10 @@ class HandleInertia extends Middleware
             'locales' => Lang::options(),
             // English is the pages' own text: only another language sends its file.
             'messages' => (object) Lang::messages($locale),
+            // Opened here, on the page's own request: the navigation reads which page it is on.
             'layout' => $through ? fn () => [
-                'nav' => ScreenRunner::mountToken('nav'),
-                'navMobile' => ScreenRunner::mountToken('nav', ['mobile' => true]),
-                'header' => ScreenRunner::mountToken('header'),
+                'nav' => ScreenRunner::open('nav'),
+                'header' => ScreenRunner::open('header'),
             ] : null,
             'flash' => fn () => $session?->pull('cipi_gui_flash'),
             'urls' => [

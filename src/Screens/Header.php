@@ -32,14 +32,18 @@ class Header extends Screen
         $switcherServers = $fleetView ? collect() : Access::visibleServers($user);
         $currentServerId = (int) session('cipi_gui_server_id');
 
+        $current = $switcherServers->firstWhere('id', $currentServerId) ?? $switcherServers->first();
+
         return $this->view('header', [
-            'user' => $user,
+            'email' => (string) ($user->email ?? ''),
             'isAdmin' => Access::isAdmin($user),
             'displayName' => $displayName,
             'initials' => $initials,
             'fleetView' => $fleetView,
-            'switcherServers' => $switcherServers,
-            'currentServer' => $switcherServers->firstWhere('id', $currentServerId) ?? $switcherServers->first(),
+            'switcherServers' => $switcherServers->map(fn ($server) => [
+                'id' => $server->id, 'name' => $server->name, 'host' => $server->host, 'error' => (bool) $server->last_error,
+            ])->values()->all(),
+            'currentServerId' => $current?->id,
         ]);
     }
 }

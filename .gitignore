@@ -9,3 +9,4 @@ composer.lock
 /.phpunit.cache/
 .DS_Store
 /node_modules/
+/dist-tmp/

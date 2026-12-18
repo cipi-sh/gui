@@ -6,6 +6,7 @@ use CipiGui\Services\AuthThrottle;
 use CipiGui\Services\OidcClient;
 use CipiGui\Services\Passkeys;
 use CipiGui\Services\TwoFactorService;
+use Inertia\Inertia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -18,11 +19,17 @@ class LoginController
             return redirect()->route('cipi-gui.dashboard');
         }
 
-        return view('cipi-gui::auth.login', [
+        return Inertia::render('auth/login', [
             'passkeys' => Passkeys::enabled() && Passkeys::ready(),
             'sso' => OidcClient::configured(),
             'ssoLabel' => OidcClient::label(),
             'ssoOnly' => OidcClient::only(),
+            'urls' => [
+                'submit' => route('cipi-gui.login.submit', [], false),
+                'sso' => route('cipi-gui.sso.redirect', [], false),
+                'passkeyOptions' => route('cipi-gui.passkeys.login.options', [], false),
+                'passkeyLogin' => route('cipi-gui.passkeys.login', [], false),
+            ],
         ]);
     }
 

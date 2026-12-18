@@ -1,0 +1,260 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/schibsted-grotesk';
+@import '@fontsource-variable/jetbrains-mono';
+
+@source '../js';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * shadcn/ui tokens in Cipi's colours (cipi.sh/docs/brand): Ink, Paper and Lime
+ * carry it; the others support them. Lime is a signal — the primary button,
+ * the thing that is live — never body text on a light background (Lime ink
+ * is). Sharp corners, no gradients, no shadows: the mark's own geometry.
+ */
+:root {
+    --radius: 0rem;
+
+    --cipi-ink: #14201a;
+    --cipi-paper: #f2f4f1;
+    --cipi-paper-2: #e7ebe6;
+    --cipi-lime: #84cc16;
+    --cipi-lime-ink: #3f6212;
+    --cipi-lime-bright: #a3e635;
+    --cipi-lime-soft: #e3f1cb;
+    --cipi-muted: #5b675f;
+    --cipi-rule: #d3dad2;
+    --cipi-terminal: #0d1310;
+    --cipi-night: #0f1512;
+    --cipi-night-card: #18201b;
+    --cipi-night-text: #e6ede7;
+
+    --background: var(--cipi-paper);
+    --foreground: var(--cipi-ink);
+    --card: #ffffff;
+    --card-foreground: var(--cipi-ink);
+    --popover: #ffffff;
+    --popover-foreground: var(--cipi-ink);
+    --primary: var(--cipi-lime);
+    --primary-foreground: var(--cipi-ink);
+    --secondary: var(--cipi-paper-2);
+    --secondary-foreground: var(--cipi-ink);
+    --muted: var(--cipi-paper-2);
+    --muted-foreground: var(--cipi-muted);
+    --accent: var(--cipi-lime-soft);
+    --accent-foreground: var(--cipi-ink);
+    --destructive: #b42318;
+    --border: var(--cipi-rule);
+    --input: var(--cipi-rule);
+    --ring: var(--cipi-lime-ink);
+    --sidebar: #ffffff;
+    --sidebar-foreground: var(--cipi-ink);
+    --sidebar-primary: var(--cipi-lime);
+    --sidebar-primary-foreground: var(--cipi-ink);
+    --sidebar-accent: var(--cipi-lime-soft);
+    --sidebar-accent-foreground: var(--cipi-ink);
+    --sidebar-border: var(--cipi-rule);
+    --sidebar-ring: var(--cipi-lime-ink);
+
+    --signal: var(--cipi-lime-ink);
+    --signal-soft: var(--cipi-lime-soft);
+    --success: #3f6212;
+    --success-soft: #e3f1cb;
+    --warning: #92400e;
+    --warning-soft: #fdf0d5;
+    --danger: #b42318;
+    --danger-soft: #fbe4e1;
+    --info: #1d4f7a;
+    --info-soft: #dcebf5;
+    --chart-1: #84cc16;
+    --chart-2: #14201a;
+    --chart-3: #5b675f;
+    --chart-4: #1d4f7a;
+    --chart-5: #b45309;
+}
+
+.dark {
+    --background: var(--cipi-night);
+    --foreground: var(--cipi-night-text);
+    --card: var(--cipi-night-card);
+    --card-foreground: var(--cipi-night-text);
+    --popover: var(--cipi-night-card);
+    --popover-foreground: var(--cipi-night-text);
+    --primary: var(--cipi-lime);
+    --primary-foreground: var(--cipi-ink);
+    --secondary: #222c26;
+    --secondary-foreground: var(--cipi-night-text);
+    --muted: #1e2721;
+    --muted-foreground: #9aa69e;
+    --accent: #24321f;
+    --accent-foreground: var(--cipi-night-text);
+    --destructive: #f97066;
+    --border: #2a352e;
+    --input: #323e36;
+    --ring: var(--cipi-lime-bright);
+    --sidebar: var(--cipi-terminal);
+    --sidebar-foreground: var(--cipi-night-text);
+    --sidebar-primary: var(--cipi-lime);
+    --sidebar-primary-foreground: var(--cipi-ink);
+    --sidebar-accent: #1c2a18;
+    --sidebar-accent-foreground: var(--cipi-night-text);
+    --sidebar-border: #232d27;
+    --sidebar-ring: var(--cipi-lime-bright);
+
+    --signal: var(--cipi-lime-bright);
+    --signal-soft: #24321f;
+    --success: #a3e635;
+    --success-soft: #24321f;
+    --warning: #fbbf24;
+    --warning-soft: #3a2c10;
+    --danger: #f97066;
+    --danger-soft: #3b1a17;
+    --info: #7cc0ee;
+    --info-soft: #142a3a;
+    --chart-1: #a3e635;
+    --chart-2: #e6ede7;
+    --chart-3: #9aa69e;
+    --chart-4: #7cc0ee;
+    --chart-5: #fbbf24;
+}
+
+@theme inline {
+    --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+    --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --radius-sm: 0rem;
+    --radius-md: 0rem;
+    --radius-lg: 0rem;
+    --radius-xl: 0rem;
+    /* No shadows: the mark has none. What floats — a menu, a dialog — is told by its border. */
+    --shadow-2xs: 0 0 #0000;
+    --shadow-xs: 0 0 #0000;
+    --shadow-sm: 0 0 #0000;
+    --shadow: 0 0 #0000;
+    --shadow-md: 0 0 #0000;
+    --shadow-lg: 0 0 #0000;
+    --shadow-xl: 0 0 #0000;
+    --shadow-2xl: 0 0 #0000;
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-signal: var(--signal);
+    --color-signal-soft: var(--signal-soft);
+    --color-success: var(--success);
+    --color-success-soft: var(--success-soft);
+    --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
+    --color-danger: var(--danger);
+    --color-danger-soft: var(--danger-soft);
+    --color-info: var(--info);
+    --color-info-soft: var(--info-soft);
+    --color-lime: var(--cipi-lime);
+    --color-ink: var(--cipi-ink);
+    --color-terminal: var(--cipi-terminal);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    --animate-caret-blink: caret-blink 1.25s ease-out infinite;
+    --animate-cell: cell 9s steps(1, end) infinite;
+    --animate-prompt: prompt 1.1s steps(1, end) infinite;
+
+    @keyframes caret-blink {
+        0%,
+        70%,
+        100% {
+            opacity: 1;
+        }
+        20%,
+        50% {
+            opacity: 0;
+        }
+    }
+
+    /* A cell of the door goes live — lime — for a moment, then back. */
+    @keyframes cell {
+        0%,
+        100% {
+            fill: var(--cell);
+        }
+        4%,
+        22% {
+            fill: var(--cipi-lime);
+        }
+    }
+
+    @keyframes prompt {
+        0%,
+        55% {
+            opacity: 1;
+        }
+        56%,
+        100% {
+            opacity: 0;
+        }
+    }
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+    }
+
+    ::selection {
+        background: color-mix(in srgb, var(--cipi-lime) 35%, transparent);
+    }
+
+    h1,
+    h2,
+    h3 {
+        letter-spacing: -0.02em;
+    }
+
+    code,
+    kbd,
+    pre,
+    samp {
+        font-family: var(--font-mono);
+    }
+}
+
+@utility scrollbar-thin {
+    scrollbar-width: thin;
+}
+
+/* Someone who asked for less motion gets none: the door stands still. */
+@media (prefers-reduced-motion: reduce) {
+    .door-cell,
+    .door-prompt {
+        animation: none !important;
+    }
+}

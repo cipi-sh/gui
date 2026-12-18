@@ -127,7 +127,9 @@ class Dashboard extends Screen
         usort($summary['versions'], 'version_compare');
 
         return $this->view('dashboard', [
-            'servers' => $active,
+            'servers' => $active->map(fn (CipiServer $server) => $server->forPage() + [
+                'disk' => $this->disk($this->serverStatuses[$server->id]['status'] ?? null),
+            ])->values()->all(),
             'hasServers' => $servers->isNotEmpty(),
             'isAdmin' => Access::isAdmin($user),
             'appsOnly' => $servers->isEmpty() && Access::visibleServers($user)->isNotEmpty(),

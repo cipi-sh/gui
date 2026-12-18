@@ -332,6 +332,9 @@ final class ScreenRunner
             $value instanceof \DateTimeInterface => $value->format(DATE_ATOM),
             $value instanceof \BackedEnum => $value->value,
             $value instanceof \UnitEnum => $value->name,
+            // A record is never sent whole: a screen says which of its values a page reads.
+            // (An account, a server's token, an invite's link: none leaves by oversight.)
+            $value instanceof \Illuminate\Database\Eloquent\Model, $value instanceof \Illuminate\Contracts\Auth\Authenticatable => null,
             $value instanceof Arrayable => self::plain($value->toArray()),
             $value instanceof \JsonSerializable => self::plain($value->jsonSerialize()),
             $value instanceof \Stringable => (string) $value,
