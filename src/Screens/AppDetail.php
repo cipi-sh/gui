@@ -3716,6 +3716,96 @@ class AppDetail extends Screen
         ];
     }
 
+    /** @return array<string, mixed> */
+    protected function tabViewOctane(): array
+    {
+        $oc = $this->octane ?? [];
+        $fix = is_array($oc['fix'] ?? null) ? $oc['fix'] : null;
+        $server = $this->currentServer();
+
+        return [
+            'minor' => $this->octaneBuildMinor(),
+            'available' => array_values(array_filter((array) ($oc['available_php'] ?? []), 'is_string')),
+            'fix_why' => $fix && ! empty($fix['why']) ? (string) $fix['why'] : null,
+            'fix_command' => $fix && ! empty($fix['command']) ? (string) $fix['command'] : null,
+            'fix_version' => $fix && preg_match('/^cipi frankenphp php \S+ (\d\.\d)$/', (string) ($fix['command'] ?? ''), $m) ? $m[1] : null,
+            'server_php_url' => route('cipi-gui.server-manage', ['serverId' => $server?->id, 'tab' => 'php']),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewDeploy(): array
+    {
+        $app = $this->app ?? [];
+        $times = $this->auditLoaded && ! $this->auditUnsupported ? $this->deployTimes() : null;
+
+        // The ledger's lines as the page shows them: when, in the reader's time zone; who, from what the server established or the app reported.
+        $rows = [];
+        foreach (array_values($this->auditRecords) as $i => $record) {
+            $ts = Clock::local($record['ts'] ?? null);
+            $claimed = is_array($record['claimed'] ?? null) ? array_filter($record['claimed']) : [];
+            $subject = is_string($record['subject'] ?? null) ? trim($record['subject']) : '';
+            $rows[] = [
+                'index' => $i,
+                'seq' => $record['seq'] ?? '',
+                'ts' => $ts?->toIso8601String(),
+                'raw_ts' => (string) ($record['ts'] ?? ''),
+                'date' => $ts?->format('Y-m-d H:i'),
+                'event' => (string) ($record['event'] ?? ''),
+                'release' => (string) ($record['release'] ?? '—'),
+                'commit' => ! empty($record['commit']) ? substr((string) $record['commit'], 0, 7) : null,
+                'subject' => $subject !== '' ? $subject : null,
+                'took' => isset($this->auditTook[$i]) ? DeployLog::format($this->auditTook[$i]) : null,
+                'origin' => (string) ($record['origin'] ?? '—'),
+                'trigger' => ! empty($record['trigger']) ? (string) $record['trigger'] : null,
+                'operator' => trim((string) ($record['operator'] ?? '')),
+                'claimed_actor' => trim((string) ($claimed['actor'] ?? '')),
+                'claimed_source' => trim((string) ($claimed['source'] ?? '')),
+                'claimed_ip' => ! empty($claimed['ip']) ? (string) $claimed['ip'] : null,
+                'claimed' => $claimed === [] ? null : json_encode($claimed),
+                'ip' => ! empty($record['ip']) ? (string) $record['ip'] : null,
+            ];
+        }
+
+        $banner = $this->deployBanner();
+        $live = null;
+        if ($banner !== null) {
+            $live = [
+                'state' => $banner['state'],
+                'ts' => $banner['started']?->toIso8601String(),
+                'date' => $banner['started']?->format('Y-m-d H:i') ?? '',
+                'from_release' => $banner['from_release'],
+                'trigger' => $banner['trigger'],
+                'took' => $banner['elapsed'] !== null && $banner['state'] === 'running' ? DeployLog::format($banner['elapsed']) : null,
+            ];
+        }
+
+        $verbosity = [];
+        foreach (self::DEPLOY_VERBOSITY as $level => [$option, $shows]) {
+            $verbosity[] = ['value' => $level, 'option' => $option, 'shows' => $shows];
+        }
+
+        return [
+            'paused' => $this->pausedCommit() !== null,
+            'verbosity' => $verbosity,
+            'times' => $times === null ? null : [
+                'last' => DeployLog::format($times['last']),
+                'average' => DeployLog::format($times['average']),
+                'count' => (int) $times['count'],
+            ],
+            'webhook_mode' => $this->webhookLoaded && ! $this->webhookUnavailable ? $this->webhookMode() : null,
+            'key_forge' => $this->deployKeyForge(),
+            'key_confirm' => $this->deployKeyConfirm(),
+            'key_goes_on_forge' => $this->deployKeyGoesOnForge(),
+            'rows' => $rows,
+            'live' => $live,
+            'clock' => Clock::label(),
+            'settings_url' => route('cipi-gui.settings'),
+            'build_max' => BuildCommand::MAX_LENGTH,
+            'runs_horizon' => array_key_exists('horizon', $app) ? (bool) $app['horizon'] : null,
+        ];
+    }
+
     /**
      * The choices of a select, in their order, as the page reads them — with
      * the value in use first when it is not one of them.

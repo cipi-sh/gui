@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react';
 
 import { Cache } from './cache';
+import { Deploy } from './deploy';
 import { Domains } from './domains';
+import { Octane } from './octane';
 import { Overview } from './overview';
 import { Routing } from './routing';
 import type { SectionProps } from './types';
@@ -12,4 +14,6 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     domains: Domains,
     routing: Routing,
     cache: Cache,
+    octane: Octane,
+    deploy: Deploy,
 };
