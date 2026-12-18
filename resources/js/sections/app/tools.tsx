@@ -32,7 +32,7 @@ function Presets({ s, ask, presets, use }: SectionProps & { presets: string[]; u
                 )}
                 {presets.map((preset) =>
                     editing ? (
-                        <span key={preset} className="inline-flex items-center gap-1 border border-border bg-muted/40 py-1 pr-1 pl-2 font-mono text-xs">
+                        <span key={preset} className="inline-flex h-7 items-center gap-1 border border-border bg-muted/40 pr-1 pl-2 font-mono text-xs">
                             {preset}
                             <button
                                 type="button"
@@ -45,7 +45,7 @@ function Presets({ s, ask, presets, use }: SectionProps & { presets: string[]; u
                             </button>
                         </span>
                     ) : (
-                        <button key={preset} type="button" className="border border-border px-2 py-1 font-mono text-xs hover:border-signal hover:bg-signal-soft" onClick={() => void s.call(use, preset)}>
+                        <button key={preset} type="button" className="inline-flex h-7 items-center border border-border px-2 font-mono text-xs hover:border-signal hover:bg-signal-soft" onClick={() => void s.call(use, preset)}>
                             {preset}
                         </button>
                     ),

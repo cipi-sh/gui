@@ -46,7 +46,7 @@ function ServerCard({ server, entry, loaded, open }: { server: ServerRow; entry:
     const uptime = typeof status?.system?.uptime === 'string' ? status.system.uptime.split(',')[0] : '';
 
     return (
-        <div className="border bg-card p-5 transition-colors hover:border-foreground/30">
+        <div className="flex flex-col border bg-card p-5 transition-colors hover:border-foreground/30">
             <div className="mb-4 flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -145,7 +145,7 @@ function ServerCard({ server, entry, loaded, open }: { server: ServerRow; entry:
                     </div>
 
                     {Object.keys(services).length > 0 && (
-                        <div className="mt-4 flex flex-wrap gap-1.5">
+                        <div className="mt-4 mb-4 flex flex-wrap gap-1.5">
                             {Object.entries(services).map(([service, state]) => (
                                 <Badge key={service} variant={state === 'running' ? 'muted' : 'high'} title={`${service}: ${state}`}>
                                     <Dot tone={state === 'running' ? 'ok' : 'bad'} className="size-1.5" />
@@ -155,7 +155,7 @@ function ServerCard({ server, entry, loaded, open }: { server: ServerRow; entry:
                         </div>
                     )}
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                         <p className="text-xs text-muted-foreground">
                             {[status?.system?.os, status?.system?.cipi ? `Cipi ${status.system.cipi}` : '', uptime].filter(Boolean).join(' · ')}
                         </p>

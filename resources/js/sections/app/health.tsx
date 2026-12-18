@@ -118,9 +118,9 @@ export function Health({ s }: SectionProps) {
                                 <ul className="divide-y divide-border">
                                     {status.processes.map((proc: any, i: number) => (
                                         <li key={`${proc.name}-${i}`} className="flex items-center justify-between gap-3 py-1.5 text-sm first:pt-0 last:pb-0">
-                                            <span className="min-w-0 truncate font-mono text-[0.8125rem]">{proc.name}</span>
-                                            <span className="flex items-center gap-3">
-                                                <span className="text-xs text-muted-foreground">{proc.role}</span>
+                                            <span className="min-w-0 truncate font-mono text-[0.8125rem]" title={proc.name}>{proc.name}</span>
+                                            <span className="flex shrink-0 items-center gap-3">
+                                                <span className="text-xs whitespace-nowrap text-muted-foreground">{proc.role}</span>
                                                 <Badge variant={proc.tone}>{proc.state}</Badge>
                                             </span>
                                         </li>

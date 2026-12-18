@@ -148,10 +148,14 @@ export function Section({
     const head = (title || actions) && (
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b px-5 py-4">
             <div className="min-w-[12rem] flex-1">
-                {title && <h2 className="text-base leading-6 font-semibold">{title}</h2>}
-                {description && <p className="mt-1 text-sm leading-relaxed text-muted-foreground [&_code]:font-mono [&_code]:text-[0.92em] [&_code]:text-foreground/80">{description}</p>}
+                {title && <h2 className="text-base leading-8 font-semibold">{title}</h2>}
+                {description && <p className="text-sm leading-relaxed text-muted-foreground [&_code]:font-mono [&_code]:text-[0.92em] [&_code]:text-foreground/80">{description}</p>}
             </div>
-            {actions && <div className="flex min-h-6 max-w-full flex-wrap items-center gap-2">{actions}</div>}
+            {actions && (
+                <div className="flex min-h-8 max-w-full flex-wrap items-center gap-2 [&_[data-slot=button]]:h-8 [&_[data-slot=button]]:px-3 [&_[data-slot=button][data-size^=icon]]:w-8 [&_[data-slot=button][data-size^=icon]]:px-0 [&_input]:h-8 [&_select]:h-8">
+                    {actions}
+                </div>
+            )}
         </div>
     );
     const body = <div className={cn('min-w-0', !flush && 'p-5')}>{children}</div>;

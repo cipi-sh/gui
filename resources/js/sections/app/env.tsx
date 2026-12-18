@@ -134,7 +134,7 @@ function Row({
                 setArmed(false);
             }}
             className={cn(
-                'grid grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,3fr)_2.25rem] items-center gap-2 border-l-2 border-transparent py-1 pl-1',
+                '-ml-2.5 grid grid-cols-[1.25rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 gap-y-1 border-l-2 border-transparent py-1.5 pl-2 sm:grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,3fr)_2.25rem] sm:py-1',
                 state === 'new' && 'border-l-signal',
                 state === 'changed' && 'border-l-warning',
                 drag.from === index && 'opacity-40',
@@ -149,7 +149,7 @@ function Row({
                 title={t('Drag to reorder · ↑/↓ with the keyboard')}
                 tabIndex={canDrag ? 0 : -1}
                 aria-disabled={!canDrag}
-                className={cn('flex cursor-grab items-center justify-center text-muted-foreground hover:text-foreground', !canDrag && 'cursor-not-allowed opacity-30')}
+                className={cn('row-span-2 flex cursor-grab items-center justify-center self-stretch text-muted-foreground hover:text-foreground sm:row-span-1', !canDrag && 'cursor-not-allowed opacity-30')}
                 onPointerDown={() => canDrag && setArmed(true)}
                 onPointerUp={() => setArmed(false)}
                 onKeyDown={(e) => {
@@ -164,8 +164,8 @@ function Row({
             >
                 <GripVertical className="size-4" />
             </span>
-            <Input value={row.key} readOnly tabIndex={-1} aria-label={t('Key')} className="bg-muted/40 font-mono text-xs" />
-            <div className="relative">
+            <Input value={row.key} readOnly tabIndex={-1} aria-label={t('Key')} className="col-start-2 bg-muted/40 font-mono text-xs" />
+            <div className="relative col-start-2 sm:col-start-3">
                 <Input
                     type={reveal ? 'text' : 'password'}
                     value={row.value ?? ''}
@@ -180,7 +180,7 @@ function Row({
                     </button>
                 )}
             </div>
-            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-danger" aria-label={t('Remove :key', { key: row.key })} onClick={() => void s.call('removeEnvKey', row.key)}>
+            <Button variant="ghost" size="icon" className="col-start-3 row-span-2 row-start-1 text-muted-foreground hover:text-danger sm:col-start-4 sm:row-span-1" aria-label={t('Remove :key', { key: row.key })} onClick={() => void s.call('removeEnvKey', row.key)}>
                 <Trash2 />
             </Button>
         </div>
@@ -275,13 +275,13 @@ export function Environment({ s }: SectionProps) {
                                 )}
                             </div>
                             <form
-                                className="mt-3 grid grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-2 border-t border-border pt-3 pl-1"
+                                className="mt-3 grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-2 border-t border-border pt-3 sm:grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,3fr)_auto]"
                                 onSubmit={(e) => {
                                     e.preventDefault();
                                     void s.call('addEnvRow');
                                 }}
                             >
-                                <span aria-hidden="true" />
+                                <span aria-hidden="true" className="row-span-3 sm:row-span-1" />
                                 <Input className="font-mono text-xs" value={st.envNewKey ?? ''} onChange={(e) => s.set('envNewKey', e.target.value)} placeholder="NEW_KEY" autoComplete="off" aria-label={t('New key')} />
                                 <Input className="font-mono text-xs" value={st.envNewValue ?? ''} onChange={(e) => s.set('envNewValue', e.target.value)} placeholder="value" autoComplete="off" aria-label={t('New value')} />
                                 <Button type="submit" variant="outline">

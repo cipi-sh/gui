@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react';
 
 import { Check } from '@/components/details';
 import { Notice } from '@/components/notice';
+import { Segmented } from '@/components/segmented';
 import { Dot } from '@/components/page';
 import { Terminal } from '@/components/terminal';
 import { Button } from '@/components/ui/button';
@@ -24,25 +25,12 @@ export function LogViewer({ s }: { s: Screen<any, any> }) {
     return (
         <div className="grid gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div role="tablist" aria-label={t('Log type')} className="flex flex-wrap border border-border">
-                    {(d.types ?? []).map((type: any) => (
-                        <button
-                            key={type.value}
-                            type="button"
-                            role="tab"
-                            aria-selected={st.logType === type.value}
-                            title={type.value === d.own ? t("The app's own log") : undefined}
-                            className={cn(
-                                'px-3 py-1.5 text-sm',
-                                st.logType === type.value ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-muted',
-                                type.value === d.own && st.logType !== type.value && 'text-foreground',
-                            )}
-                            onClick={() => s.set('logType', type.value, true)}
-                        >
-                            {t(type.label)}
-                        </button>
-                    ))}
-                </div>
+                <Segmented
+                    label={t('Log type')}
+                    options={(d.types ?? []).map((type: any) => ({ value: type.value, label: type.label, title: type.value === d.own ? t("The app's own log") : undefined, strong: type.value === d.own }))}
+                    value={st.logType}
+                    onChange={(type) => s.set('logType', type, true)}
+                />
                 <div className="flex flex-wrap items-center gap-3">
                     <Check checked={Boolean(st.autoRefresh)} onCheckedChange={(value) => s.set('autoRefresh', value === true, true)} className="items-center">
                         <span className="inline-flex items-center gap-1.5">
@@ -50,11 +38,11 @@ export function LogViewer({ s }: { s: Screen<any, any> }) {
                         </span>
                     </Check>
                     <div className="flex items-center gap-1">
-                        <Button variant="outline" size="sm" title={t('Older lines')} onClick={() => void s.call('nextPage')}>
+                        <Button variant="outline" title={t('Older lines')} onClick={() => void s.call('nextPage')}>
                             ← {t('Older')}
                         </Button>
-                        <span className="px-1 text-sm text-muted-foreground">{t('Page :n', { n: st.page })}</span>
-                        <Button variant="outline" size="sm" title={t('Newer lines')} disabled={Number(st.page) <= 1} onClick={() => void s.call('prevPage')}>
+                        <span className="min-w-16 px-1 text-center text-sm text-muted-foreground">{t('Page :n', { n: st.page })}</span>
+                        <Button variant="outline" title={t('Newer lines')} disabled={Number(st.page) <= 1} onClick={() => void s.call('prevPage')}>
                             {t('Newer')} →
                         </Button>
                     </div>

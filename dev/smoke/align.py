@@ -70,7 +70,7 @@ AUDIT = r"""
       const dc = Math.abs((ra.top + ra.height / 2) - (rb.top + rb.height / 2));
       const key = name(a) + '|' + name(b);
       if (dc > 1 && !seen.has(key)) { seen.add(key); out.push(`off one line by ${dc.toFixed(1)}px: ${name(a)} and ${name(b)}`); }
-      else if (Math.abs(ra.height - rb.height) > 1 && !seen.has(key) && (kind(a) === 'field' || kind(b) === 'field') && Math.min(ra.height, rb.height) >= 28 && !(a.dataset.size === 'icon' || b.dataset.size === 'icon')) {
+      else if (Math.abs(ra.height - rb.height) > 1 && !seen.has(key) && Math.min(ra.height, rb.height) >= 26 && a.dataset.slot !== 'checkbox' && b.dataset.slot !== 'checkbox' && !a.closest('td') && !b.closest('td') && (Math.abs(ra.right - rb.left) < 80 || Math.abs(rb.right - ra.left) < 80)) {
         seen.add(key); out.push(`heights ${Math.round(ra.height)} and ${Math.round(rb.height)} on one line: ${name(a)} and ${name(b)}`);
       }
     }

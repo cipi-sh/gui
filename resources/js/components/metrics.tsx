@@ -6,6 +6,7 @@ import { Check, Detail, Details, Hint, NativeSelect } from '@/components/details
 import { Field, Fields } from '@/components/field';
 import { MetricsChart, SERIES, Spark } from '@/components/metrics-chart';
 import { Notice } from '@/components/notice';
+import { Segmented } from '@/components/segmented';
 import { Cards, Dot, Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -29,7 +30,7 @@ function Kpis({ kpis }: { kpis: Kpi[] }) {
     return (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             {kpis.map((kpi) => (
-                <div key={kpi.label} className={cn('relative flex min-h-24 flex-col overflow-hidden border border-border bg-card p-3', kpi.spark && 'pb-9')}>
+                <div key={kpi.label} className="relative flex min-h-[7.25rem] flex-col overflow-hidden border border-border bg-card p-3 pb-9">
                     <span className="text-xs text-muted-foreground">{t(kpi.label)}</span>
                     <span className="mt-0.5 text-xl font-semibold">
                         {kpi.value}
@@ -40,7 +41,7 @@ function Kpis({ kpis }: { kpis: Kpi[] }) {
                             <span className={cn('block h-full', kpi.bar.level === 'bad' ? 'bg-danger' : kpi.bar.level === 'warn' ? 'bg-warning' : 'bg-[var(--series-1)]')} style={{ width: `${kpi.bar.width}%` }} />
                         </div>
                     )}
-                    {kpi.sub && <span className="relative z-10 mt-0.5 truncate text-xs text-muted-foreground" title={kpi.sub}>{tServer(kpi.sub)}</span>}
+                    {kpi.sub && <span className="relative z-10 mt-0.5 line-clamp-2 text-[0.6875rem] leading-snug text-muted-foreground" title={kpi.sub}>{tServer(kpi.sub)}</span>}
                     <Spark spark={kpi.spark} className="pointer-events-none absolute right-0 bottom-0 left-0 h-7 w-full opacity-80" />
                 </div>
             ))}
@@ -98,10 +99,11 @@ function ChartCard({ chart }: { chart: any }) {
                     <div className="text-sm font-semibold">{t(chart.title)}</div>
                     <div className="truncate text-xs text-muted-foreground">{tServer(chart.hint)}</div>
                 </div>
-                {chart.last !== null && <span className="text-sm font-medium num">{chart.last}</span>}
+                {chart.last !== null && <span className="text-sm font-medium whitespace-nowrap">{chart.last}</span>}
             </div>
+            {!legend && <div className="h-6" aria-hidden="true" />}
             {legend && (
-                <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-2 text-xs text-muted-foreground">
+                <div className="flex h-6 items-end gap-x-4 overflow-hidden px-4 text-xs text-muted-foreground">
                     {config.series.map((line: any) => (
                         <span key={line.name} className="inline-flex items-center gap-1.5">
                             <span className="inline-block size-2" style={{ background: SERIES[line.color] ?? SERIES.accent }} />
@@ -358,23 +360,9 @@ export function Metrics({ s }: { s: Screen<any, any> }) {
                 </div>
                 {/* The filters, in one row above the charts. */}
                 <div className="flex flex-wrap items-center gap-2">
-                    <div role="tablist" aria-label={t('Range')} className="flex border border-border">
-                        {(d.ranges ?? []).map((range: any) => (
-                            <button
-                                key={range.value}
-                                type="button"
-                                role="tab"
-                                aria-selected={st.range === range.value}
-                                className={cn('px-3 py-1.5 text-sm', st.range === range.value ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}
-                                onClick={() => void s.call('setRange', range.value)}
-                            >
-                                {range.label}
-                            </button>
-                        ))}
-                    </div>
+                    <Segmented label={t('Range')} options={d.ranges ?? []} value={st.range} onChange={(range) => void s.call('setRange', range)} />
                     <Button
                         variant="outline"
-                        size="sm"
                         title={st.live ? t('Reading every :n s while this tab is visible — click to pause', { n: d.poll }) : t('Paused — click to read every :n s', { n: d.poll })}
                         onClick={() => void s.call('toggleLive')}
                     >

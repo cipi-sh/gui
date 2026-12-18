@@ -533,7 +533,7 @@ class Metrics extends Screen
             'hasHealth' => $hasHealth,
             'kpis' => [
                 ['label' => 'Uptime 24h', 'value' => $hasHealth ? $pct($u['24h'] ?? null) : '—', 'sub' => $hasHealth ? '7d '.$pct($u['7d'] ?? null).' · 30d '.$pct($u['30d'] ?? null) : 'No healthcheck — set one in Overview'],
-                ['label' => 'Response', 'value' => M::format($vals['http_ms'] ?? null, 'ms'), 'sub' => $hasHealth ? 'HTTP '.(isset($vals['http_code']) ? (int) $vals['http_code'] : '—').' · '.($row['health']['url'] ?? '') : 'healthcheck URL', 'spark' => $spark('http_ms', 'info')],
+                ['label' => 'Response', 'value' => M::format($vals['http_ms'] ?? null, 'ms'), 'sub' => $hasHealth ? 'HTTP '.(isset($vals['http_code']) ? (int) $vals['http_code'] : '—').' from the healthcheck URL' : 'healthcheck URL', 'spark' => $spark('http_ms', 'info')],
                 ['label' => 'Requests', 'value' => M::format($vals['req'] ?? null, 'count'), 'small' => '/min', 'spark' => $spark('req')],
                 ['label' => '5xx', 'value' => M::format($vals['http_5xx'] ?? null, 'count'), 'small' => '/min', 'spark' => $spark('http_5xx', 'danger')],
                 ['label' => 'CPU', 'value' => M::format($vals['cpu'] ?? null, '%'), 'sub' => 'of one core', 'spark' => $spark('cpu')],

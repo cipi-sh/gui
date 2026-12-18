@@ -1,6 +1,9 @@
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
+import { usePage } from '@inertiajs/react';
+
 import { locale, t } from '@/lib/i18n';
+import type { SharedProps } from '@/types';
 
 type Series = { name: string; color: string; kind?: 'area' | 'line' | 'bar'; band?: boolean; points: [number, number, number?][] };
 export type ChartConfig = {
@@ -61,10 +64,10 @@ export function formatMetric(v: number | null | undefined, unit: string, short =
     return String(Math.round(v * 100) / 100);
 }
 
-function timeLabel(ts: number, span: number, full = false): string {
+function timeLabel(ts: number, span: number, timeZone?: string, full = false): string {
     const date = new Date(ts * 1000);
-    const time = date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false });
-    const day = date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+    const time = date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false, timeZone });
+    const day = date.toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone });
     if (full) {
         return `${day}, ${time}`;
     }
@@ -72,11 +75,37 @@ function timeLabel(ts: number, span: number, full = false): string {
     return span <= 36 * 3600 ? time : day;
 }
 
+/** How far the wall clock of a time zone is from UTC at a moment, in seconds. */
+function zoneOffset(ts: number, timeZone?: string): number {
+    try {
+        const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ts * 1000));
+        const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+
+        return Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second')) / 1000 - Math.floor(ts);
+    } catch {
+        return 0;
+    }
+}
+
+/** The marks of the time axis: round hours of the reader's clock, or days — never 03:42. */
+function timeTicks(from: number, to: number, timeZone?: string): number[] {
+    const span = Math.max(1, to - from);
+    const step = [300, 600, 900, 1800, 3600, 2 * 3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 2 * 86400, 5 * 86400, 7 * 86400].find((s) => span / s <= 6) ?? 7 * 86400;
+    const offset = zoneOffset(from, timeZone);
+    const ticks: number[] = [];
+    for (let at = Math.ceil((from + offset) / step) * step - offset; at <= to; at += step) {
+        ticks.push(at);
+    }
+
+    return ticks;
+}
+
 /**
  * One chart of the Metrics tab: lines and areas over time on one axis, with a
  * crosshair and a tooltip, the deploys and incidents as marks, a threshold.
  */
 export function MetricsChart({ config, title }: { config: ChartConfig; title: string }) {
+    const timeZone = usePage<SharedProps>().props.auth?.timezone || undefined;
     const unit = config.unit ?? '';
     const series = config.series ?? [];
     const rows = new Map<number, Record<string, number>>();
@@ -119,17 +148,18 @@ export function MetricsChart({ config, title }: { config: ChartConfig; title: st
                         type="number"
                         domain={[from, to]}
                         scale="time"
-                        tickFormatter={(ts: number) => timeLabel(ts, span)}
+                        ticks={timeTicks(from, to, timeZone)}
+                        tickFormatter={(ts: number) => timeLabel(ts, span, timeZone)}
                         tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
                         tickLine={false}
                         axisLine={{ stroke: 'var(--border)' }}
-                        minTickGap={48}
+                        minTickGap={24}
                     />
                     <YAxis
-                        width="auto"
+                        width={56}
                         domain={[0, config.yMax ?? 'auto']}
-                        tickFormatter={(value: number) => formatMetric(value, unit, true)}
-                        tick={{ fill: 'var(--muted-foreground)', fontSize: 11, style: { whiteSpace: 'nowrap' } }}
+                        tickFormatter={(value: number) => formatMetric(value, unit, true).replace(' ', '\u00a0')}
+                        tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
                         tickLine={false}
                         axisLine={false}
                     />
@@ -144,7 +174,7 @@ export function MetricsChart({ config, title }: { config: ChartConfig; title: st
 
                             return (
                                 <div className="border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-none">
-                                    <p className="mb-1 font-medium">{timeLabel(ts, span, true)}</p>
+                                    <p className="mb-1 font-medium">{timeLabel(ts, span, timeZone, true)}</p>
                                     {series.map((line, i) => {
                                         const row = payload[0].payload as Record<string, number>;
                                         if (row[`s${i}`] === undefined) {

@@ -100,7 +100,7 @@ export function Octane({ s, ask }: SectionProps) {
                                     octane: oc.octane_php ?? '?',
                                     php: oc.php ?? '?',
                                 })}
-                                {view.fix_why ? ` ${tServer(view.fix_why)}.` : ''}
+                                {view.fix_why ? ` ${tServer(view.fix_why).replace(/^./, (c) => c.toUpperCase())}.` : ''}
                                 {!(canEdit && view.fix_version) && view.fix_command && (
                                     <p className="mt-1">
                                         {t('On the server:')} <code className="font-mono">{view.fix_command}</code>

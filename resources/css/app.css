@@ -261,6 +261,7 @@
     /* The mono face runs smaller than the text face at the same size: one step up puts both on a line as equals. */
     code {
         font-size: 0.92em;
+        overflow-wrap: anywhere;
     }
 }
 
