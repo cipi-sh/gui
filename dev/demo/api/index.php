@@ -2516,44 +2516,62 @@ function runJob(array &$s, string $type, array $p): array
 
         case 'php-ini-set':
         case 'app-ini-set':
+            // As `cipi ini set` and the API's parser: what was written, what was raised with it, which PHP-FPM restarted.
             $own = $type === 'app-ini-set';
-            $done = [];
-            // An upload size takes the body and the memory with it when they would cap it.
-            $settings = $p['settings'];
-            if (isset($settings['upload_max_filesize'])) {
-                $now = array_column(demoIniView($s, $own ? $app : null)['settings'], 'value', 'key');
-                foreach (['post_max_size', 'memory_limit'] as $with) {
-                    if (! isset($settings[$with]) && demoIniBytes((string) ($now[$with] ?? '')) !== -1 && demoIniBytes((string) ($now[$with] ?? '')) < demoIniBytes($settings['upload_max_filesize'])) {
-                        $settings[$with] = $settings['upload_max_filesize'];
-                    }
-                }
-            }
-            foreach ($settings as $key => $value) {
+            $where = $own ? "app '{$app}'" : 'server-wide, FPM + CLI';
+            $lines = [];
+            $raised = [];
+            foreach ($p['settings'] as $key => $value) {
                 if ($own) {
                     $s['apps'][$app]['info']['ini'][$key] = $value;
                 } else {
                     $s['php_ini'][$key] = $value;
                 }
-                $done[] = ['key' => $key, 'value' => $value];
+                $lines[] = "  ✓ {$key} = {$value}  ({$where})";
             }
-            $lines = implode("\n", array_map(fn ($row) => "  ✓ {$row['key']} = {$row['value']}", $done));
+            // An upload size takes the body and the memory with it when they would cap it.
+            if (isset($p['settings']['upload_max_filesize'])) {
+                $upload = $p['settings']['upload_max_filesize'];
+                $now = array_column(demoIniView($s, $own ? $app : null)['settings'], 'value', 'key');
+                foreach (['post_max_size', 'memory_limit'] as $with) {
+                    $has = demoIniBytes((string) ($now[$with] ?? ''));
+                    if ($has !== -1 && $has < demoIniBytes($upload)) {
+                        if ($own) {
+                            $s['apps'][$app]['info']['ini'][$with] = $upload;
+                        } else {
+                            $s['php_ini'][$with] = $upload;
+                        }
+                        $raised[$with] = $upload;
+                        $lines[] = "  [INFO] {$with} was {$now[$with]}, below upload_max_filesize={$upload} — raising it to {$upload} as well";
+                    }
+                }
+            }
+            $versions = $own ? [(string) ($s['apps'][$app]['info']['php'] ?? '')] : array_values(array_column((array) $s['php']['versions'], 'version'));
+            foreach ($versions as $version) {
+                $lines[] = "  ✓ php{$version}-fpm restarted";
+            }
 
-            return [true, ($own ? "→ PHP settings of {$app}\n" : "→ PHP settings of the server\n").$lines."\n  ✓ PHP-FPM restarted\n\n✓ ".count($done).' '.(count($done) === 1 ? 'setting' : 'settings').' written',
-                ['scope' => $own ? 'app' : 'server', 'app' => $own ? $app : null, 'settings' => $done]];
+            return [true, implode("\n", $lines), ['scope' => $own ? 'app' : 'server'] + ($own ? ['app' => $app] : []) + ['settings' => $p['settings'], 'raised' => $raised, 'restarted' => $versions]];
 
         case 'php-ini-unset':
         case 'app-ini-unset':
             $own = $type === 'app-ini-unset';
+            $lines = [];
             foreach ($p['keys'] as $key) {
                 if ($own) {
                     unset($s['apps'][$app]['info']['ini'][$key]);
+                    $lines[] = "  ✓ {$key} removed for '{$app}' — it follows the server's value again";
                 } else {
                     unset($s['php_ini'][$key]);
+                    $lines[] = "  ✓ {$key} removed server-wide — PHP's own default again";
                 }
             }
+            $versions = $own ? [(string) ($s['apps'][$app]['info']['php'] ?? '')] : array_values(array_column((array) $s['php']['versions'], 'version'));
+            foreach ($versions as $version) {
+                $lines[] = "  ✓ php{$version}-fpm restarted";
+            }
 
-            return [true, ($own ? "→ PHP settings of {$app}\n" : "→ PHP settings of the server\n").implode("\n", array_map(fn ($key) => "  ✓ {$key} taken back", $p['keys']))."\n  ✓ PHP-FPM restarted\n\n✓ done",
-                ['scope' => $own ? 'app' : 'server', 'app' => $own ? $app : null, 'keys' => array_values($p['keys'])]];
+            return [true, implode("\n", $lines), ['scope' => $own ? 'app' : 'server'] + ($own ? ['app' => $app] : []) + ['unset' => array_values($p['keys']), 'restarted' => $versions]];
 
         case 'php-install':
             $v = $p['version'];
