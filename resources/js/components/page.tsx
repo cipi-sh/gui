@@ -22,12 +22,12 @@ export function PageHeader({
 }) {
     return (
         <div className={cn('mb-6 flex flex-wrap items-end justify-between gap-4', className)}>
-            <div className="min-w-0">
+            <div className="min-w-[14rem] flex-1">
                 {eyebrow && <div className="mb-1 text-xs text-muted-foreground">{eyebrow}</div>}
                 <h1 className="truncate text-2xl font-bold tracking-tight">{title}</h1>
                 {subtitle && <div className="mt-1 text-sm text-muted-foreground">{subtitle}</div>}
             </div>
-            {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+            {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </div>
     );
 }
@@ -112,11 +112,11 @@ export function Section({ title, description, actions, children, className }: { 
         <section className={cn('border bg-card', className)}>
             {(title || actions) && (
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-                    <div className="min-w-0">
+                    <div className="min-w-[12rem] flex-1">
                         {title && <h2 className="text-base font-semibold">{title}</h2>}
                         {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
                     </div>
-                    {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+                    {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
                 </div>
             )}
             <div className="p-5">{children}</div>

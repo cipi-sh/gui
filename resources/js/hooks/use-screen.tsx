@@ -116,7 +116,8 @@ export function useScreen<S = Record<string, any>, D = Record<string, any>>(init
             return;
         }
         setPayload(next);
-        setLocal({});
+        // What was typed while the answer was on its way is still to send: it stays on the page.
+        setLocal({ ...pending.current });
         // What it keeps in the address follows its state, without a visit.
         const urlProps = Object.entries(next.url ?? {});
         if (urlProps.length > 0) {

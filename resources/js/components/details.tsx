@@ -1,0 +1,46 @@
+import type { ComponentProps, ReactNode } from 'react';
+
+import { Checkbox } from '@/components/ui/checkbox';
+import { cn } from '@/lib/utils';
+
+/** Facts about one thing, a label beside each: what a <dl> is for. */
+export function Details({ children, className }: { children: ReactNode; className?: string }) {
+    return <dl className={cn('grid grid-cols-[minmax(7rem,auto)_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-sm', className)}>{children}</dl>;
+}
+
+export function Detail({ label, children, mono, className }: { label: ReactNode; children: ReactNode; mono?: boolean; className?: string }) {
+    return (
+        <>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className={cn('min-w-0 break-words', mono && 'font-mono text-[0.82rem]', className)}>{children}</dd>
+        </>
+    );
+}
+
+/** The browser's own select, in the panel's dress: the right one for a long list on a phone. */
+export function NativeSelect({ className, ...props }: ComponentProps<'select'>) {
+    return (
+        <select
+            className={cn(
+                'h-9 w-full border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-50',
+                className,
+            )}
+            {...props}
+        />
+    );
+}
+
+/** A line under a field or a heading that says what it is for. */
+export function Hint({ children, className }: { children: ReactNode; className?: string }) {
+    return <p className={cn('text-xs text-muted-foreground [&_a]:text-signal [&_a]:underline-offset-2 hover:[&_a]:underline [&_code]:font-mono [&_code]:text-foreground/80', className)}>{children}</p>;
+}
+
+/** A label with a tick box before it. */
+export function Check({ children, className, ...props }: { children: ReactNode; className?: string } & ComponentProps<typeof Checkbox>) {
+    return (
+        <label className={cn('flex cursor-pointer items-start gap-2 text-sm', className)}>
+            <Checkbox className="mt-0.5" {...props} />
+            <span className="min-w-0">{children}</span>
+        </label>
+    );
+}

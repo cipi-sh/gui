@@ -3604,6 +3604,138 @@ class AppDetail extends Screen
      * the page. Asked of Access on every call: `$can` is what the view shows,
      * not what an action may rely on.
      */
+    /**
+     * What a tab's page reads beyond the state: the values the tab works out
+     * with this screen's own methods. Only the tab in front is asked.
+     *
+     * @return array<string, mixed>
+     */
+    protected function tabView(string $tab): array
+    {
+        $method = 'tabView'.str_replace(' ', '', ucwords(str_replace(['-', '_'], ' ', $tab)));
+
+        return method_exists($this, $method) ? $this->{$method}() : [];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewDomains(): array
+    {
+        $own = $this->customCert ?? [];
+        $installed = (bool) ($own['installed'] ?? false);
+
+        return [
+            'cert_served' => $this->customCertServed(),
+            'cert_installed' => $installed,
+            'cert_expiry' => $installed ? self::customCertExpiry($own) : null,
+            'www_label' => $this->wwwRedirectLabel($this->wwwStatus['redirect'] ?? null),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewCache(): array
+    {
+        $app = (string) ($this->app['app'] ?? $this->appName);
+        $pc = $this->pageCache ?? [];
+        $supported = (bool) ($pc['supported'] ?? true);
+        $clear = PageCache::clearCommand($this->pageCache, $app);
+        $serverIp = self::serverIp($this->currentServer());
+        $mem = is_array($pc['memory'] ?? null) ? $pc['memory'] : [];
+        $tmpfs = PageCache::tmpfsMb($this->cacheSize);
+        $limit = (int) ($mem['limit_mb'] ?? 0);
+        $others = (int) ($mem['others_mb'] ?? 0);
+
+        $oc = $this->objectCache ?? [];
+        $ocState = ObjectCache::state($this->objectCacheLoaded ? $this->objectCache : null);
+        [$ocBadge, $ocBadgeLabel] = ObjectCache::badge($ocState);
+        $ocRam = is_array($oc['ram'] ?? null) ? $oc['ram'] : [];
+
+        return [
+            'clear' => $clear,
+            'some' => $clear." /blog/hello-world/ '/blog/*'",
+            'check' => 'curl -sI '.$this->siteUrl().' | grep -i x-cache-status',
+            // What goes in a recipe of one's own.
+            'recipe' => [
+                '// deploy.php (Deployer) — after the new release is live',
+                "after('deploy:symlink', function () {",
+                "    run('".$clear."');",
+                '});',
+                '',
+                '# a shell script, or a CI job over SSH',
+                'ssh '.$app.'@'.($serverIp ?: 'your-server')." '".$clear."'",
+            ],
+            'wordpress' => [
+                '# as the app\'s user, in its WordPress folder',
+                'cd ~/htdocs',
+                'wp plugin install '.PageCache::WP_PLUGIN_ZIP.' --activate',
+                'wp cipi-cache status',
+            ],
+            'php' => [
+                'composer require cipi/cache',
+                '',
+                '// the pages a change touches, once at the end of the request',
+                "CipiCache::purge('/blog/hello-world/', '/blog/*');",
+                "CipiCache::purgeRoute('posts.show', \$post);",
+            ],
+            'ttl_choices' => self::options(PageCache::TTL_CHOICES, $this->cacheTtl, PageCache::ttlLabel($this->cacheTtl)),
+            'size_choices' => self::options(PageCache::SIZE_CHOICES, $this->cacheSize, PageCache::sizeLabel($this->cacheSize)),
+            'storages' => self::options(PageCache::STORAGES),
+            'ttl_label' => $this->pageCacheLoaded ? PageCache::ttlLabel((string) ($pc['ttl'] ?? '10m')) : '10 minutes',
+            'size_label' => PageCache::sizeLabel((string) ($pc['size'] ?? '')),
+            'bytes' => PageCache::bytes((int) ($pc['bytes'] ?? 0)),
+            // The app's own paths and cookies: shown when the server gives them.
+            'has_exclude' => $this->pageCacheLoaded && array_key_exists('exclude', $pc) && $supported,
+            'exclude' => PageCache::excludes($this->pageCache),
+            'has_cookies' => $this->pageCacheLoaded && array_key_exists('cookies', $pc) && $supported,
+            'cookies' => PageCache::cookies($this->pageCache),
+            // Where the pages are kept: shown when the server says it.
+            'has_storage' => $this->pageCacheLoaded && $this->pageCacheHasStorage(),
+            'tmpfs_mb' => $tmpfs,
+            'ram_mb' => (int) ($mem['ram_mb'] ?? 0),
+            'limit_mb' => $limit,
+            'others_mb' => $others,
+            'memory_fits' => $limit === 0 || $others + $tmpfs <= $limit,
+            'exclude_max' => PageCache::EXCLUDE_MAX,
+            'cookies_max' => PageCache::COOKIES_MAX,
+            'purge_max' => PageCache::PURGE_MAX,
+            'wp_plugin_zip' => PageCache::WP_PLUGIN_ZIP,
+            'wp_plugin_repo' => PageCache::WP_PLUGIN_REPO,
+            'php_package_repo' => PageCache::PHP_PACKAGE_REPO,
+            'oc' => [
+                'state' => $ocState,
+                'tone' => ['badge-green' => 'success', 'badge-amber' => 'medium', 'badge-red' => 'destructive'][$ocBadge] ?? 'muted',
+                'label' => $ocBadgeLabel,
+                'choices' => self::options(ObjectCache::MEMORY_CHOICES, $this->objectCacheMemory, ObjectCache::memoryLabel($this->objectCacheMemory)),
+                'memory_label' => ObjectCache::memoryLabel((string) ($oc['memory'] ?? '64mb')),
+                'hit_ratio' => ObjectCache::hitRatio($oc['hit_ratio'] ?? null),
+                'conflict' => is_string($oc['config']['conflict'] ?? null) ? $oc['config']['conflict'] : null,
+                'limit_mb' => (int) ($ocRam['limit_mb'] ?? 0),
+                'others_mb' => (int) ($ocRam['others_mb'] ?? 0),
+                'plugin_url' => ObjectCache::PLUGIN_URL,
+            ],
+            'valkey_manage' => $this->canManageValkey(),
+        ];
+    }
+
+    /**
+     * The choices of a select, in their order, as the page reads them — with
+     * the value in use first when it is not one of them.
+     *
+     * @param  array<string, string>  $choices
+     * @return list<array{value: string, label: string}>
+     */
+    protected static function options(array $choices, ?string $current = null, ?string $currentLabel = null): array
+    {
+        $options = [];
+        if ($current !== null && $current !== '' && ! array_key_exists($current, $choices)) {
+            $options[] = ['value' => $current, 'label' => (string) ($currentLabel ?? $current)];
+        }
+        foreach ($choices as $value => $label) {
+            $options[] = ['value' => (string) $value, 'label' => (string) $label];
+        }
+
+        return $options;
+    }
+
     protected function allowed(string $ability): bool
     {
         return $this->appAllowed($ability, (int) ($this->serverId ?? 0), $this->appName);
@@ -3650,12 +3782,53 @@ class AppDetail extends Screen
         $server = $this->currentServer();
         $serverIp = self::serverIp($server);
 
+        $app = $this->app;
+        $user = $this->panelUser();
+        $phpVersions = array_values($this->installedPhpVersions !== [] || $this->legacyPhpVersions !== [] ? $this->installedPhpVersions : config('cipi-gui.php_versions'));
+        $runKind = $this->runPresetKind();
+
+        // What the page's header says of the app: worked out here, read as it is there.
+        $head = null;
+        if ($app !== null) {
+            $kind = $this->appKind($app);
+            $active = $this->deployActive();
+            $banner = $this->deployBanner();
+            $currentPhp = (string) ($app['php'] ?? '');
+            $head = [
+                'kind' => $kind,
+                'is_node' => $kind === 'node',
+                'is_laravel' => $kind === 'laravel',
+                'is_ssr' => $kind === 'node' && ($app['node_mode'] ?? '') === 'ssr',
+                'type' => $this->appType($app),
+                'kind_label' => $this->appKindLabel($app),
+                'runtime_label' => $this->appRuntimeLabel($app),
+                'runtime' => $kind === 'node' ? null : $this->runtimeLabel($app['octane'] ?? null, $app['octane_port'] ?? null),
+                'engine_label' => $this->engineLabel($app['engine'] ?? null),
+                'site_url' => $this->siteUrl(),
+                'repo_url' => $this->repositoryUrl(),
+                'app_user' => (string) ($app['user'] ?? ''),
+                'preview_of_url' => ($app['preview_of'] ?? null) ? route('cipi-gui.apps.show', ['name' => $app['preview_of']] + ($server ? ['server' => $server->id] : [])) : null,
+                'deploy_active' => $active,
+                'banner' => $banner === null ? null : array_diff_key($banner, ['started' => true]) + ['elapsed_text' => $banner['elapsed'] !== null ? DeployLog::format($banner['elapsed']) : null],
+                'paused_commit' => $active ? null : $this->pausedCommit(),
+                'can_clone' => $this->canCloneApp(),
+                'takes_shared_dirs' => $this->appTakesSharedDirs($app),
+                'shared_dirs_default' => $this->appTakesSharedDirs($app) ? $this->sharedDirsDefault($app) : '',
+                'own_server' => $this->appHasOwnServer($app),
+                'search_enabled' => $this->searchEnabledForApp(),
+                'node_mode_label' => $this->nodeModeLabel($this->nodeInfo['mode'] ?? null),
+                'extra_php' => array_values(array_unique(array_filter([$currentPhp, $this->editPhp], fn ($v) => $v !== '' && ! in_array($v, $phpVersions, true)))),
+                'on_legacy_php' => in_array($currentPhp, $this->legacyPhpVersions, true),
+            ];
+        }
+
         return $this->view('app-detail', [
-            'phpVersions' => $this->installedPhpVersions !== [] || $this->legacyPhpVersions !== [] ? $this->installedPhpVersions : config('cipi-gui.php_versions'),
+            'phpVersions' => $phpVersions,
             'legacyPhpVersions' => $this->legacyPhpVersions,
-            'server' => $server,
+            'server' => $server ? ['id' => (int) $server->id, 'name' => (string) $server->name, 'host' => (string) $server->host] : null,
             'serverIp' => $serverIp,
             'sshCommand' => self::sshCommand((string) ($this->app['user'] ?? ''), $serverIp),
+            'head' => $head,
             'tabs' => $this->app ? $this->tabs() : [],
             'sectionNav' => [
                 'sections' => $this->app ? Sections::group($this->tabs(), self::TAB_GROUPS) : [],
@@ -3668,14 +3841,23 @@ class AppDetail extends Screen
                 'backLabel' => 'Apps',
                 'ariaLabel' => 'App sections',
             ],
+            'urls' => [
+                'apps' => route('cipi-gui.apps'),
+                'server_apps' => $server ? route('cipi-gui.apps', ['server' => $server->id]) : route('cipi-gui.apps'),
+                'server' => $server ? route('cipi-gui.server-manage', ['serverId' => $server->id]) : null,
+                'server_php' => route('cipi-gui.server-manage').'?tab=php',
+                'servers' => route('cipi-gui.servers'),
+            ],
+            // What the tab in front works out for itself, beside the state.
+            'tab' => $this->app ? $this->tabView($this->activeTab) : [],
             'artisanPresets' => Presets::get(Presets::ARTISAN),
-            'runPresets' => Presets::get($runKind = $this->runPresetKind()),
+            'runPresets' => Presets::get($runKind),
             'runKind' => $runKind,
             'appType' => $this->appType($this->app ?? []),
             'presetsCustom' => [Presets::ARTISAN => Presets::isCustom(Presets::ARTISAN), $runKind => Presets::isCustom($runKind)],
-            'canManageServer' => $server ? Access::canManageServer($this->panelUser(), $server->id) : false,
-            'canEditPresets' => Access::isAdmin($this->panelUser()),
-            'isAdmin' => Access::isAdmin($this->panelUser()),
+            'canManageServer' => $server ? Access::canManageServer($user, $server->id) : false,
+            'canEditPresets' => Access::isAdmin($user),
+            'isAdmin' => Access::isAdmin($user),
             'canManageNginx' => $this->app !== null && $this->canManageNginx(),
             'envSuggestions' => AppEnv::SUGGESTIONS,
             'envMaxLength' => AppEnv::MAX_LENGTH,
