@@ -6,6 +6,7 @@
 @php
     $status = $activeJobStatus ?? 'pending';
     $secrets = $status === 'completed' ? $this->jobSecrets() : [];
+    $backupFile = $status === 'completed' ? $this->jobBackupFile() : null;
 @endphp
 <div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="job-overlay-title"
      @if($jobRunning ?? false) wire:poll.{{ config('cipi-gui.job_poll_interval_ms', 1500) }}ms="pollJob" @endif>
@@ -88,6 +89,17 @@
                 </div>
             @endif
 
+            @if($backupFile !== null)
+                <div class="card p-4" data-backup-file>
+                    <div class="flex items-center gap-2 mb-2">
+                        <x-cipi::icon name="database" class="h-4 w-4 text-muted" />
+                        <p class="font-semibold text-strong">Backup saved on the server</p>
+                    </div>
+                    <p class="text-xs text-muted mb-2">The file stays there: Restore can read it back from this path.</p>
+                    <x-cipi::secret label="Backup file" :value="$backupFile" />
+                </div>
+            @endif
+
             @php $liveLines = ($jobRunning ?? false) ? $this->jobLiveLines() : []; @endphp
             {{-- Four things can stand here, one after the other: the wait, the output as it comes, the
                  output of the finished job, its result. Each has a wire:key, so one is never patched
@@ -101,7 +113,7 @@
                 </div>
             @elseif($activeJobOutput)
                 @include('cipi-gui::partials.terminal', ['lines' => explode("\n", $activeJobOutput), 'title' => 'cipi · '.($activeJobType ?? 'output'), 'terminalKey' => 'job-terminal-output'])
-            @elseif($activeJobResult && $secrets === [])
+            @elseif($activeJobResult && $secrets === [] && $backupFile === null)
                 @include('cipi-gui::partials.terminal', [
                     'lines' => explode("\n", json_encode($activeJobResult, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)),
                     'title' => 'result.json',
