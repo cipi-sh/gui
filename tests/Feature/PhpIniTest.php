@@ -82,7 +82,7 @@ class PhpIniTest extends TestCase
         session(['cipi_gui_server_id' => $this->server->id]);
     }
 
-    /** The answer of `cipi ini list [--app] --json`, from what is written at each scope. */
+    /** The answer of `cipi ini list [--app=<app>] --json`, from what is written at each scope. */
     private function iniView(?string $app): array
     {
         $settings = [];

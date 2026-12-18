@@ -897,7 +897,7 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
             $info['page_cache'] = ['cookies' => pageCacheCookies($body['cookies'])] + ($info['page_cache'] ?? []);
 
             return [200, ['data' => pageCacheView($name, $info, $s)]];
-        // The app's PHP settings: `cipi ini list <app> --json`, set and unset as jobs (API 1.63+ / Cipi 5.35.0+).
+        // The app's PHP settings: `cipi ini list --app=<app> --json`, set and unset as jobs (API 1.63+ / Cipi 5.35.0+).
         case $sub === '/ini' && $method === 'GET':
             if ($isNode) {
                 throw new DemoHttpError(422, "'{$name}' is a Node app: it has no PHP settings");
@@ -3067,7 +3067,7 @@ function demoIniCatalog(): array
     ];
 }
 
-/** What `cipi ini list [<app>] --json` answers: each setting with its value and who set it. */
+/** What `cipi ini list [--app=<app>] --json` answers: each setting with its value and who set it. */
 function demoIniView(array $s, ?string $app): array
 {
     $server = (array) ($s['php_ini'] ?? []);
