@@ -51,8 +51,18 @@ final class ScreenRunner
         self::hook($screen, 'boot');
         // What is kept in the address is read before mount(), as mount() expects.
         foreach (self::meta($screen)['url'] as $prop => $url) {
-            if (array_key_exists($url['as'], $query) && is_scalar($query[$url['as']])) {
-                self::assign($screen, $prop, $query[$url['as']]);
+            $value = $query[$url['as']] ?? null;
+            if (is_scalar($value)) {
+                self::assign($screen, $prop, $value);
+            } elseif (is_array($value) && is_array($screen->{$prop} ?? null)) {
+                // A map kept in the address (scope[zone]=…): names to texts, one level, a handful of them.
+                $map = [];
+                foreach (array_slice($value, 0, 20, true) as $key => $item) {
+                    if (is_scalar($item) && strlen((string) $key) <= 64) {
+                        $map[(string) $key] = (string) $item;
+                    }
+                }
+                self::assign($screen, $prop, $map);
             }
         }
         if (method_exists($screen, 'mount')) {

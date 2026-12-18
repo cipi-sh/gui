@@ -162,6 +162,15 @@ AUDIT = r"""
     });
   }
 
+  // A cell holds what is in it: text that runs out of its cell is drawn over the next column.
+  for (const table of root.querySelectorAll('table')) {
+    if (!vis(table)) continue;
+    const over = [...table.querySelectorAll('td, th')].filter(c => vis(c) && c.scrollWidth > c.clientWidth + 1);
+    if (over.length) out.push(`table: ${over.length} cells hold more than they are wide (text over the next column), e.g. "${over[0].textContent.trim().slice(0, 40)}"`);
+    const wrap = table.parentElement;
+    if (wrap && getComputedStyle(wrap).overflowX !== 'visible' && wrap.scrollWidth > wrap.clientWidth + 1 && !table.closest('[data-scrolls]')) out.push(`table: ${wrap.scrollWidth - wrap.clientWidth}px of it are out of sight to the right`);
+  }
+
   // A table in a card with a heading: its first column begins, and its last ends, where the heading's line does.
   for (const section of root.querySelectorAll('section')) {
     const head = section.querySelector(':scope > div > div > h2, :scope > div h2');

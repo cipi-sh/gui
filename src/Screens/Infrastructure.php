@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use CipiGui\Screens\Attributes\Computed;
 use CipiGui\Screens\Attributes\Locked;
 use CipiGui\Screens\Attributes\Url;
@@ -55,19 +56,25 @@ class Infrastructure extends Screen
 
     public string $search = '';
 
+    // Which form is open, on which row, and what an action answered: this screen's own, shown by the page.
     /** key of the action whose form is open */
+    #[Locked]
     public ?string $formAction = null;
 
     /** id of the row it runs on; null for a list action */
+    #[Locked]
     public ?string $formRow = null;
 
     /** @var array<string, mixed> */
     public array $form = [];
 
+    #[Locked]
     public ?string $resultTitle = null;
 
+    #[Locked]
     public ?string $resultText = null;
 
+    #[Locked]
     public ?string $resultPoll = null;
 
     public function mount(string $connector): void
@@ -92,6 +99,8 @@ class Infrastructure extends Screen
     public function hydrate(): void
     {
         abort_unless(Access::isAdmin(Auth::user()), 403);
+        // The address can say anything: a scope is names and ids, nothing else.
+        $this->scope = array_map('strval', array_filter($this->scope, 'is_scalar'));
     }
 
     #[Computed]
@@ -236,7 +245,7 @@ class Infrastructure extends Screen
     }
 
     /** @return list<Action> the actions that apply to a row */
-    public function rowActions(Section $section, array $row): array
+    protected function rowActions(Section $section, array $row): array
     {
         return array_values(array_filter($section->actions, fn (Action $action) => $action->appliesTo($row)));
     }
@@ -471,7 +480,7 @@ class Infrastructure extends Screen
      *
      * @return array{options: array<array-key, string>, error: string|null}
      */
-    public function options(Field $field): array
+    protected function options(Field $field): array
     {
         if (is_array($field->options)) {
             return ['options' => $field->options, 'error' => null];
@@ -509,6 +518,48 @@ class Infrastructure extends Screen
         }
     }
 
+    /** A list of choices as the page takes it. @return list<array{value: string, label: string}> */
+    private static function choices(array $options): array
+    {
+        $out = [];
+        foreach ($options as $value => $label) {
+            $out[] = ['value' => (string) $value, 'label' => is_scalar($label) ? (string) $label : (string) $value];
+        }
+
+        return $out;
+    }
+
+    /** An action as a button: its name, and what to ask before it runs when it has no form of its own. */
+    private static function button(Action $action): array
+    {
+        return [
+            'key' => $action->key,
+            'label' => $action->label,
+            'icon' => $action->icon,
+            'danger' => (bool) $action->danger,
+            'primary' => (bool) $action->primary,
+            'confirm' => ! $action->hasForm() ? $action->confirm : null,
+        ];
+    }
+
+    /** A field of a filter or of a form, with its choices read where they come from. */
+    private function fieldView(Field $field): array
+    {
+        $choosing = in_array($field->type, ['select', 'multiselect', 'suggest'], true);
+        $options = $choosing ? $this->options($field) : ['options' => [], 'error' => null];
+
+        return [
+            'name' => $field->name,
+            'label' => $field->label,
+            'type' => $field->type,
+            'required' => (bool) $field->required,
+            'placeholder' => $field->placeholder,
+            'help' => $field->help,
+            'options' => self::choices($options['options']),
+            'optionsError' => $options['error'],
+        ];
+    }
+
     public function render(): ScreenView
     {
         $definition = $this->definition();
@@ -520,8 +571,6 @@ class Infrastructure extends Screen
         }
 
         $tabs = $this->tabSections();
-        $groups = array_values(array_unique(array_filter(array_map(fn (Section $s) => $s->group, $tabs))));
-        $group = $section->group ?? ($section->parent !== null ? $definition->section($section->parent)?->group : null);
         $isTab = in_array($section->key, array_map(fn (Section $s) => $s->key, $tabs), true);
         $current = $this->currentAccount();
 
@@ -535,25 +584,102 @@ class Infrastructure extends Screen
             'dot' => $a->isHealthy() ? 'dot-green' : ($a->status ? 'dot-red' : ''),
         ])->all();
 
+        $error = $current !== null ? $this->listing['error'] : null;
+        $parent = ! $isTab && $section->parent !== null ? $definition->section($section->parent) : null;
+
+        // What the open list holds, as the page draws it: texts, links and the actions of each row. A row as the
+        // provider answered it stays here — it is found again by its id when an action runs on it.
+        $columns = [];
+        $rows = [];
+        $info = [];
+        if ($current !== null && $error === null && $section->kind === 'info') {
+            foreach ($this->listing['rows'] as $title => $values) {
+                $lines = [];
+                foreach (is_array($values) ? $values : [] as $label => $value) {
+                    $lines[] = [
+                        'label' => is_int($label) ? '' : (string) $label,
+                        'value' => match (true) {
+                            is_bool($value) => $value ? 'yes' : 'no',
+                            $value === null => '—',
+                            is_scalar($value) => (string) $value,
+                            default => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                        },
+                    ];
+                }
+                $info[] = ['title' => (string) $title, 'lines' => is_array($values) ? $lines : null, 'text' => is_array($values) ? null : (is_scalar($values) ? (string) $values : '')];
+            }
+        } elseif ($current !== null && $error === null) {
+            foreach ($section->columns as $column) {
+                $columns[] = ['label' => $column->label, 'format' => $column->format];
+            }
+            foreach ($this->visibleRows($section) as $row) {
+                $cells = [];
+                foreach ($section->columns as $column) {
+                    $text = $column->text($row);
+                    $value = $column->value($row);
+                    $cells[] = [
+                        'text' => Str::limit($text, 160),
+                        'href' => $text !== '' ? $column->href($row) : null,
+                        'tone' => match ($column->format) {
+                            'badge' => $column->color($row),
+                            'bool' => $value ? 'green' : 'gray',
+                            default => null,
+                        },
+                        'title' => $column->format === 'date' && is_scalar($value) ? (string) $value : null,
+                        'long' => mb_strlen($text) > 40,
+                    ];
+                }
+                $actions = $this->rowActions($section, $row);
+                $rows[] = [
+                    'id' => $section->rowId($row),
+                    'cells' => $cells,
+                    'opens' => array_values(array_map(self::button(...), array_filter($actions, fn (Action $a) => $a->opens !== null))),
+                    'menu' => array_values(array_map(self::button(...), array_filter($actions, fn (Action $a) => $a->opens === null))),
+                ];
+            }
+        }
+
+        $filters = [];
+        foreach ($current !== null ? $section->filters : [] as $filter) {
+            $filters[] = $this->fieldView($filter);
+        }
+
         return $this->view('infrastructure', [
-            'definition' => $definition,
-            'groups' => $groups,
-            'group' => $group,
-            'tabs' => $groups === [] ? $tabs : array_values(array_filter($tabs, fn (Section $s) => $s->group === $group)),
-            'section' => $section,
-            'current' => $current,
-            'rows' => match (true) {
-                $current === null => [],
-                $section->kind === 'info' => $this->listing['rows'],
-                default => $this->visibleRows($section),
-            },
-            'error' => $current !== null ? $this->listing['error'] : null,
-            'parent' => ! $isTab && $section->parent !== null ? $definition->section($section->parent) : null,
-            'formFields' => $formAction->fields ?? [],
-            'formLabel' => $formAction->label ?? '',
-            'formConfirm' => $formAction?->confirm,
-            'formDanger' => (bool) ($formAction->danger ?? false),
+            'definition' => [
+                'key' => $definition->key(),
+                'label' => $definition->label(),
+                'short' => $definition->short(),
+                'description' => $definition->description(),
+            ],
+            'urls' => [
+                'integrations' => route('cipi-gui.integrations'),
+                'accounts' => route('cipi-gui.integrations', ['category' => $definition->category()]),
+            ],
+            'current' => $current !== null ? ['uuid' => (string) $current->uuid, 'name' => (string) $current->name] : null,
+            'hasAccounts' => $this->accounts()->isNotEmpty(),
             'accountOptions' => $accountOptions,
+            'section' => [
+                'key' => $section->key,
+                'label' => $section->label,
+                'icon' => $section->icon,
+                'description' => $section->description,
+                'kind' => $section->kind,
+                'within' => $parent !== null ? (string) ($this->scope[$section->parentLabel] ?? '') : null,
+                'parent' => $parent?->label,
+            ],
+            'filters' => $filters,
+            'toolbar' => array_map(self::button(...), $current !== null ? $section->toolbar : []),
+            'columns' => $columns,
+            'rows' => $rows,
+            'info' => $info,
+            'searching' => trim($this->search) !== '',
+            'error' => $error,
+            'formOpen' => $formAction === null ? null : [
+                'label' => $formAction->label,
+                'confirm' => $formAction->confirm,
+                'danger' => (bool) $formAction->danger,
+                'fields' => array_map($this->fieldView(...), $formAction->fields),
+            ],
             'sectionNav' => [
                 'sections' => $grouped,
                 'activeTab' => $isTab ? $section->key : (string) $section->parent,

@@ -124,7 +124,19 @@ export function useScreen<S = Record<string, any>, D = Record<string, any>>(init
             const address = new URL(window.location.href);
             for (const [prop, { as, except }] of urlProps) {
                 const value = (next.state as Record<string, unknown>)[prop];
-                if (value == null || value === '' || value === except || String(value) === String(except)) {
+                if (value !== null && typeof value === 'object') {
+                    // A map (what a list opened from a row needs of that row): scope[zone]=…, one entry each; none when it is empty.
+                    for (const key of [...address.searchParams.keys()]) {
+                        if (key === as || key.startsWith(`${as}[`)) {
+                            address.searchParams.delete(key);
+                        }
+                    }
+                    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+                        if (item != null && typeof item !== 'object') {
+                            address.searchParams.set(`${as}[${key}]`, String(item));
+                        }
+                    }
+                } else if (value == null || value === '' || value === except || String(value) === String(except)) {
                     address.searchParams.delete(as);
                 } else {
                     address.searchParams.set(as, String(value));

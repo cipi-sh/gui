@@ -55,6 +55,12 @@ if (preg_match('#^/([a-z0-9-]+)(/api/.*)$#', $path, $m)) {
     $profile = explode('.', $host)[0];
 }
 
+// A stand-in provider, for the page of an integration: http://<demo>/boogle as the address of a Boogle account.
+if ($profile === 'boogle') {
+    require __DIR__.'/boogle.php';
+    boogleHandle($method, $path, $body, $query, $statePath);
+}
+
 if ($path === '/' || $path === '') {
     respond(200, ['name' => 'Cipi GUI demo API', 'version' => API_VERSION, 'profiles' => array_keys(loadState($statePath)['servers'])]);
 }
