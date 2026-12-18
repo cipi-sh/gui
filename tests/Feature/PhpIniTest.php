@@ -71,6 +71,8 @@ class PhpIniTest extends TestCase
                 $path === '/api/apps/shop/cache/cookies' => $this->putCookies($request),
                 $path === '/api/apps/shop' => Http::response(['data' => ['app' => 'shop', 'domain' => 'shop.example.com', 'php' => '8.5', 'engine' => 'mariadb', 'node' => false, 'aliases' => [], 'repository' => 'git@github.com:acme/shop.git', 'branch' => 'main']]),
                 $path === '/api/apps/spa' => Http::response(['data' => ['app' => 'spa', 'domain' => 'spa.example.com', 'node' => true, 'runtime' => 'node', 'node_mode' => 'static', 'aliases' => []]]),
+                $path === '/api/apps/rusty' => Http::response(['data' => ['app' => 'rusty', 'domain' => 'rusty.example.com', 'php' => '8.5', 'node' => false, 'framework' => 'laravel-rust', 'aliases' => []]]),
+                $path === '/api/apps/blog' => Http::response(['data' => ['app' => 'blog', 'domain' => 'blog.example.com', 'php' => '8.5', 'node' => false, 'custom' => true, 'framework' => 'wordpress', 'aliases' => []]]),
                 $path === '/api/php' => Http::response(['data' => ['default' => '8.5', 'installable' => ['8.4', '8.5'], 'versions' => [['version' => '8.4', 'status' => 'running', 'apps' => 1], ['version' => '8.5', 'status' => 'running', 'apps' => 2]]]]),
                 $path === '/api/status' => Http::response(['data' => ['system' => ['hostname' => 'vmi12334', 'cipi' => '5.35.0', 'ip' => '203.0.113.24'], 'resources' => [], 'services' => ['nginx' => 'running'], 'apps' => 2]]),
                 default => Http::response(['data' => []]),
@@ -284,7 +286,10 @@ class PhpIniTest extends TestCase
             ->assertSeeHtml('data-php-ini-no-fpm')
             ->assertSee('This app is not served by PHP-FPM');
 
+        // No PHP tab for an app PHP does not run; a custom PHP app (WordPress) has it.
         $this->assertArrayNotHasKey('php', Livewire::test(AppDetail::class, ['name' => 'spa'])->instance()->tabs());
+        $this->assertArrayNotHasKey('php', Livewire::test(AppDetail::class, ['name' => 'rusty'])->instance()->tabs());
+        $this->assertArrayHasKey('php', Livewire::test(AppDetail::class, ['name' => 'blog'])->instance()->tabs());
     }
 
     #[Test]

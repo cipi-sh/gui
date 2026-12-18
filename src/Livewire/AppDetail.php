@@ -644,7 +644,10 @@ class AppDetail extends Component
             // OPcache, which is always on) — and, next to it, WordPress's object cache or a
             // Laravel app's own Valkey.
             $tabs['cache'] = 'Cache';
+        }
+        if (! $isNode && ! in_array($this->appFramework($app), ['laravel-rust', 'laravel-go'], true)) {
             // The app's php.ini values: upload and memory limits, timeouts — its own, or the server's.
+            // Not for an app PHP does not run: Node, Laravel Rust, Laravel Go.
             $tabs['php'] = 'PHP';
         }
         if ($this->isOctaneApp($app)) {
