@@ -121,8 +121,10 @@ const CARD_COLS: Record<number, string> = { 1: '', 2: 'lg:grid-cols-2', 3: 'lg:g
 export function Cards({ cols = 2, className, children }: { cols?: 1 | 2 | 3 | string; className?: string; children: ReactNode }) {
     return (
         <InCards.Provider value>
-            <div data-cards className={cn('-mb-4 grid gap-x-4', typeof cols === 'number' ? CARD_COLS[cols] : cols, className)}>
-                {children}
+            <div className={cn('flow-root', className)}>
+                <div data-cards className={cn('-mb-4 grid gap-x-4', typeof cols === 'number' ? CARD_COLS[cols] : cols)}>
+                    {children}
+                </div>
             </div>
         </InCards.Provider>
     );

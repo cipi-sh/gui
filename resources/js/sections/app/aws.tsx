@@ -360,7 +360,7 @@ export function Aws({ s, ask }: SectionProps) {
                                             {!db && (
                                                 <>
                                                     <Check {...b.check('awsDbDedicated')}>{t("An instance of the app's own, instead of the one the server's apps share")}</Check>
-                                                    <Fields cols="sm:grid-cols-2 sm:max-w-md">
+                                                    <Fields cols="sm:grid-cols-2" className="sm:max-w-md">
                                                         <Field label={t('Class')} htmlFor="aws-db-class" error={s.error('awsDbClass')}>
                                                             <Input id="aws-db-class" className="font-mono" {...b.text('awsDbClass')} placeholder="db.t4g.micro" autoComplete="off" spellCheck={false} />
                                                         </Field>

@@ -3,6 +3,7 @@ import { ExternalLink, FileText, GitBranch, KeyRound, Lock, MoreHorizontal, Paus
 import type { ReactNode } from 'react';
 
 import { useConfirm } from '@/components/confirm';
+import { selectClass } from '@/components/details';
 import { Field, Fields } from '@/components/field';
 import { FilterMenu, type FilterOption } from '@/components/filter-menu';
 import { JobOverlay, type JobData, type JobState } from '@/components/job-overlay';
@@ -153,8 +154,6 @@ const APP_KINDS: [string, string, string][] = [
     ['custom', 'Custom PHP', 'Any PHP or static site — Git or SFTP only, your docroot'],
 ];
 
-const selectClass =
-    'h-9 w-full border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-50';
 
 function Optional() {
     return <span className="font-normal text-muted-foreground">({t('optional')})</span>;
@@ -413,7 +412,7 @@ function CreateDialog({ s }: { s: S }) {
                                     role="radio"
                                     aria-checked={kind === key}
                                     onClick={() => void s.call('setAppKind', key)}
-                                    className={cn('border p-3 text-left transition-colors', kind === key ? 'border-signal bg-signal-soft' : 'border-border hover:bg-muted/60')}
+                                    className={cn('border p-3 text-left transition-colors sm:last:odd:col-span-2', kind === key ? 'border-signal bg-signal-soft' : 'border-border hover:bg-muted/60')}
                                 >
                                     <strong className="block text-sm">{label}</strong>
                                     <span className="mt-0.5 block text-xs text-muted-foreground">{t(hint)}</span>
@@ -424,7 +423,7 @@ function CreateDialog({ s }: { s: S }) {
 
                     <Fields cols={2}>
                         <Field label={t('App name (Linux user)')} htmlFor="app-user" error={s.error('user')}>
-                            {text('user', { id: 'app-user', placeholder: 'myapp', autoFocus: true })}
+                            {text('user', { id: 'app-user', placeholder: 'myapp' })}
                         </Field>
                         <Field label={t('Primary domain')} htmlFor="app-domain" error={s.error('domain')}>
                             {text('domain', { id: 'app-domain', placeholder: t('app.example.com or *.example.com') })}

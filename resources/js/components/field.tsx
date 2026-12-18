@@ -23,8 +23,10 @@ const COLS: Record<number, string> = {
 export function Fields({ cols = 2, className, children }: { cols?: 1 | 2 | 3 | 4 | string; className?: string; children: ReactNode }) {
     return (
         <InFields.Provider value>
-            <div data-fields className={cn('-mb-4 grid gap-x-4', typeof cols === 'number' ? COLS[cols] : cols, className)}>
-                {children}
+            <div className={cn('flow-root', className)}>
+                <div data-fields className={cn('-mb-4 grid gap-x-4', typeof cols === 'number' ? COLS[cols] : cols)}>
+                    {children}
+                </div>
             </div>
         </InFields.Provider>
     );

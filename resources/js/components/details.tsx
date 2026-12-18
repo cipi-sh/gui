@@ -17,17 +17,13 @@ export function Detail({ label, children, mono, className }: { label: ReactNode;
     );
 }
 
+/** The classes of a native select: the same box as an input — height, border, fill, focus — with the browser's own list. */
+export const selectClass =
+    'h-9 w-full min-w-0 border border-input bg-transparent px-3 text-base outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30 [&>option]:bg-popover [&>option]:text-popover-foreground';
+
 /** The browser's own select, in the panel's dress: the right one for a long list on a phone. */
 export function NativeSelect({ className, ...props }: ComponentProps<'select'>) {
-    return (
-        <select
-            className={cn(
-                'h-9 w-full border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-50',
-                className,
-            )}
-            {...props}
-        />
-    );
+    return <select className={cn(selectClass, className)} {...props} />;
 }
 
 /** A line under a field or a heading that says what it is for. */
