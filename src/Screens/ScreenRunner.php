@@ -302,6 +302,10 @@ final class ScreenRunner
     private static function answer(string $name, Screen $screen): array
     {
         $view = $screen->render();
+        // A screen that runs jobs says what its overlay shows of the one it follows.
+        if (method_exists($screen, 'jobView')) {
+            $view->data['job'] = $screen->jobView();
+        }
         $state = self::stateOf($screen);
         $errors = $screen->getErrorBag()->toArray();
         $meta = self::meta($screen);

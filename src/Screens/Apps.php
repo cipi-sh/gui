@@ -1155,29 +1155,83 @@ class Apps extends Screen
 
         $errors = $scopeId === 0 ? $this->serverErrors : array_intersect_key($this->serverErrors, [$scopeId => true]);
 
+        // What the page reads of each row: what the list says of an app, worked out here.
+        $rows = array_map(function (array $app): array {
+            $kind = $this->appKind($app);
+            $linked = array_values(array_filter($app['databases'] ?? [], 'is_array'));
+
+            return [
+                'app' => (string) $app['app'],
+                'server_id' => (int) $app['server_id'],
+                'server_name' => (string) $app['server_name'],
+                'domain' => (string) ($app['domain'] ?? ''),
+                'aliases' => count($app['aliases'] ?? []),
+                'env' => (string) ($app['env'] ?? ''),
+                'branch' => (string) ($app['branch'] ?? ''),
+                'kind' => $kind,
+                'kind_label' => $this->appKindLabel($app),
+                'runtime_label' => $this->appRuntimeLabel($app),
+                'runtime' => $kind === 'node' ? 'Node '.(($app['node_version'] ?? '') ?: 'default') : 'PHP '.(($app['php'] ?? '') ?: '—'),
+                'octane' => ! empty($app['octane']) ? $this->runtimeLabel($app['octane'], $app['octane_port'] ?? null) : null,
+                'engine_label' => $kind === 'laravel' ? $this->engineLabel($app['engine'] ?? null) : null,
+                'linked' => array_map(fn (array $d) => ['name' => (string) ($d['name'] ?? ''), 'engine' => $this->engineLabel($d['engine'] ?? null)], $linked),
+                'has_repository' => ($app['repository'] ?? '') !== '',
+                'suspended' => (bool) ($app['suspended'] ?? false),
+                'force_https' => (bool) ($app['force_https'] ?? false),
+                'basic_auth' => (bool) ($app['basic_auth'] ?? false),
+                'redirect_to' => ! empty($app['redirect']['enabled']) ? (string) ($app['redirect']['to'] ?? '') : null,
+                'preview_of' => $app['preview_of'] ?? null,
+                'nested' => (bool) ($app['nested'] ?? false),
+                'has_nested' => (bool) ($app['has_nested'] ?? false),
+                'nested_last' => (bool) ($app['nested_last'] ?? false),
+                'can' => array_map('boolval', $app['can'] ?? []),
+                'url' => route('cipi-gui.apps.show', ['name' => $app['app'], 'server' => $app['server_id']]),
+                'site_url' => $this->siteUrl($app),
+                'icon' => \Illuminate\Support\Facades\URL::signedRoute('cipi-gui.site-icon', ['site' => $this->siteUrl($app), 'name' => $app['app']], absolute: false),
+                'last_deploy' => $this->deploysLoaded ? $this->lastDeployCell($app) : null,
+            ];
+        }, AppGroups::rows($visible));
+
+        $brief = fn (?CipiServer $server): ?array => $server ? ['id' => (int) $server->id, 'name' => (string) $server->name, 'host' => (string) $server->host] : null;
+        $user = $this->panelUser();
+        $preset = $this->nodePreset();
+
         return $this->view('apps', [
-            'servers' => $servers,
+            'servers' => $servers->map($brief)->values()->all(),
             'fleet' => $this->fleet,
             'multiServer' => $this->fleet && $servers->count() > 1,
-            'createServers' => $createServers,
+            'createServers' => $createServers->map($brief)->values()->all(),
             'canCreate' => $createServers->isNotEmpty(),
-            'scopeServer' => $scopeServer,
+            'scopeServer' => $brief($scopeServer),
             'scopeId' => $scopeId,
-            'serverCounts' => $serverCounts,
-            'serverErrors' => $errors,
+            'serverErrors' => array_map(fn (int $id) => ['id' => $id, 'name' => $servers->firstWhere('id', $id)?->name ?? 'Server '.$id, 'message' => $errors[$id]], array_keys($errors)),
+            'scopeFailed' => $scopeId !== 0 ? isset($this->serverErrors[$scopeId]) : ($this->apps === [] && $this->serverErrors !== []),
             'scopedCount' => count($scoped),
-            'visibleApps' => AppGroups::rows($visible),
+            'rows' => $rows,
             'visibleCount' => count($visible),
             'visiblePreviews' => AppGroups::previewCount($visible),
-            'counts' => $counts,
             'typeFilter' => $type,
             'typeLabel' => self::APP_TYPES[$type] ?? '',
             'serverOptions' => $serverOptions,
             'typeOptions' => $typeOptions,
-            'createServer' => $servers->firstWhere('id', $this->createServerId),
-            'phpVersions' => $this->installedPhpVersions !== [] ? $this->installedPhpVersions : config('cipi-gui.php_versions'),
-            'legacyPhpVersions' => $this->legacyPhpVersions,
-            'presets' => self::NODE_PRESETS,
+            'isAdmin' => Access::isAdmin($user),
+            'otherServers' => ! $this->fleet && $servers->count() === 1 && Access::visibleServers($user)->count() > 1,
+            'urls' => [
+                'servers' => route('cipi-gui.servers'),
+                'php' => route('cipi-gui.server-manage', ['serverId' => $this->createServerId ?: null]).'?tab=php',
+            ],
+            // The create dialog.
+            'createServer' => $brief($servers->firstWhere('id', $this->createServerId)),
+            'phpVersions' => array_values($this->installedPhpVersions !== [] ? $this->installedPhpVersions : config('cipi-gui.php_versions')),
+            'presets' => array_map(fn (array $p) => (string) $p['label'], self::NODE_PRESETS),
+            'preset' => ['build' => (string) ($preset['build'] ?? ''), 'start' => (string) ($preset['start'] ?? ''), 'output' => (string) ($preset['output'] ?? '')],
+            'ownServer' => $this->createHasOwnServer(),
+            'engines' => array_map(fn (array $item) => [
+                'engine' => (string) $item['engine'],
+                'label' => (string) ($item['label'] ?? $this->engineLabel($item['engine'])),
+                'default' => ! empty($item['default']),
+                'port' => $item['port'] ?? null,
+            ], $this->availableEngines),
             'buildPlaceholder' => BuildCommand::PLACEHOLDER,
             'buildMaxLength' => BuildCommand::MAX_LENGTH,
             'envSuggestions' => AppEnv::SUGGESTIONS,

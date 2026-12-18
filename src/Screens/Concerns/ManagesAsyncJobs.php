@@ -187,6 +187,35 @@ trait ManagesAsyncJobs
     }
 
     /**
+     * What the page's job overlay reads, beside the state: everything this
+     * trait works out from the job — its secrets, the lines it printed, what
+     * a deploy, a cipi.yml apply or an uninstall left behind. Sent with every
+     * answer of a screen that runs jobs (ScreenRunner::answer()).
+     *
+     * @return array<string, mixed>
+     */
+    public function jobView(): array
+    {
+        if (! $this->showJobOverlay && ! $this->jobRunning) {
+            return ['poll_ms' => (int) config('cipi-gui.job_poll_interval_ms', 1500)];
+        }
+        $done = in_array($this->activeJobStatus, ['completed', 'failed'], true);
+
+        return [
+            'poll_ms' => (int) config('cipi-gui.job_poll_interval_ms', 1500),
+            'secrets' => $this->jobSecrets(),
+            'backup_file' => $this->jobBackupFile(),
+            'live_lines' => $this->jobLiveLines(),
+            'published' => $this->jobDeployPublished(),
+            'repository' => $done ? $this->jobRepositoryAccess() : null,
+            'build' => $done ? $this->jobBuild() : null,
+            'yml' => $done ? $this->jobYmlApply() : null,
+            'engine_gone' => $this->activeJobStatus === 'completed' ? $this->jobEngineUninstall() : null,
+            'app' => is_string($this->activeJobResult['app'] ?? null) ? $this->activeJobResult['app'] : null,
+        ];
+    }
+
+    /**
      * One-time secrets returned by a finished job (app create, db create/password,
      * webhook rotation, basic auth) as label → value rows for the overlay.
      *
