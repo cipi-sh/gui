@@ -354,11 +354,15 @@ class Servers extends Screen
         $abilities = (array) config('cipi-gui.token_abilities', []);
 
         return $this->view('servers', [
-            'servers' => CipiServer::orderBy('name')->get(),
+            'servers' => CipiServer::orderBy('name')->get()->map(fn (CipiServer $server) => $server->forPage() + [
+                'hostname' => $server->hostname ?: null,
+                'token_hint' => $server->token_hint,
+                'manage' => route('cipi-gui.server-manage', ['serverId' => $server->id], false),
+            ])->all(),
             'tokenCommand' => 'sudo cipi api token create --name=gui --abilities='.implode(',', $abilities),
             'abilityCount' => count($abilities),
             'panelIp' => Cache::get(self::PANEL_IP_CACHE_KEY),
-            'deleting' => $this->confirmDeleteId ? CipiServer::find($this->confirmDeleteId) : null,
+            'deleting' => $this->confirmDeleteId ? CipiServer::find($this->confirmDeleteId)?->name : null,
             // The column this page shares with Integrations: the servers, and what else the panel is connected to.
             'sectionNav' => \CipiGui\Support\ConnectionsNav::for(\CipiGui\Support\ConnectionsNav::SERVERS),
         ]);
