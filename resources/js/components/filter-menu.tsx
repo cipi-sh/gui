@@ -15,7 +15,7 @@ export function FilterMenu({ name, options, value, onChange }: { name: string; o
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className={filtered ? 'border-signal/60 bg-signal-soft' : undefined}>
+                <Button variant="outline" className={filtered ? 'border-signal/60 bg-signal-soft' : undefined}>
                     <span className="text-muted-foreground">{t(name)}</span>
                     <span className="max-w-40 truncate font-medium">{current ? t(current.label) : ''}</span>
                     <ChevronDown className="size-3.5 opacity-60" />

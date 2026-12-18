@@ -94,12 +94,12 @@ export function Yml({ s, ask }: SectionProps) {
             >
                 <Details>
                     <Detail label={t('Environment')}>
-                        <span className="font-mono text-[0.82rem]">{view.env}</span>{' '}
+                        <span className="font-mono text-[0.8125rem]">{view.env}</span>{' '}
                         <span className="text-xs text-muted-foreground">
                             · {t('reads')} <code className="font-mono">{view.files[0]}</code> {t('first, then')} <code className="font-mono">{view.files[1]}</code>
                         </span>
                     </Detail>
-                    <Detail label={t('File')}>{file !== null ? <span className="font-mono text-[0.82rem]">{file}</span> : <span className="text-muted-foreground">{t('No cipi.yml in the current release')}</span>}</Detail>
+                    <Detail label={t('File')}>{file !== null ? <span className="font-mono text-[0.8125rem]">{file}</span> : <span className="text-muted-foreground">{t('No cipi.yml in the current release')}</span>}</Detail>
                     {file !== null && <Detail label={t('Valid')}>{yml.valid === false ? t('No — see the errors below') : t('Yes')}</Detail>}
                 </Details>
 
@@ -138,7 +138,7 @@ export function Yml({ s, ask }: SectionProps) {
                                     <ul className="divide-y divide-border border border-border">
                                         {changes.map((change, i) => (
                                             <li key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                                                <span className="min-w-0 font-mono text-[0.82rem]">{change.summary}</span>
+                                                <span className="min-w-0 font-mono text-[0.8125rem]">{change.summary}</span>
                                                 {change.kind !== '' && <Badge variant="muted">{change.kind}</Badge>}
                                             </li>
                                         ))}

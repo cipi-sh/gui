@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { useConfirm } from '@/components/confirm';
 import { Check, Hint } from '@/components/details';
-import { Field } from '@/components/field';
+import { Field, Fields } from '@/components/field';
 import { JobOverlay } from '@/components/job-overlay';
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
 import { Notice } from '@/components/notice';
@@ -35,7 +35,7 @@ function Elapsed({ seconds }: { seconds: number }) {
         return () => clearInterval(id);
     }, []);
 
-    return <span className="font-mono text-xs tabular-nums">{duration(Math.max(0, (now - start) / 1000))}</span>;
+    return <span className="font-mono text-xs">{duration(Math.max(0, (now - start) / 1000))}</span>;
 }
 
 function DeployBanner({ s, ask }: { s: AppScreen; ask: Ask }) {
@@ -109,7 +109,7 @@ function CloneDialog({ s }: { s: AppScreen }) {
                     <Field label={t('Domain')} htmlFor="clone-domain" error={s.error('cloneDomain')}>
                         <Input id="clone-domain" {...b.text('cloneDomain')} placeholder={`staging.${domain}`} autoComplete="off" autoFocus />
                     </Field>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <Fields cols={2}>
                         <Field
                             label={
                                 <>
@@ -142,7 +142,7 @@ function CloneDialog({ s }: { s: AppScreen }) {
                                 <Input id="clone-branch" className="font-mono" {...b.text('cloneBranch')} placeholder={st.app.branch || 'main'} autoComplete="off" />
                             </Field>
                         )}
-                    </div>
+                    </Fields>
                     <Check {...b.check('cloneWithDb')}>
                         {custom ? t('Copy the data of the databases') : t('Copy the data of the database')} <span className="text-muted-foreground">— {t('otherwise the copy starts with empty ones')}</span>
                     </Check>

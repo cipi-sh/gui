@@ -4,7 +4,7 @@ import { Cpu, Download, Lightbulb, RefreshCw, Repeat, Wrench } from 'lucide-reac
 import { Detail, Details, Hint, NativeSelect } from '@/components/details';
 import { Field } from '@/components/field';
 import { Notice } from '@/components/notice';
-import { Section } from '@/components/page';
+import { Cards, Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -190,7 +190,7 @@ export function Octane({ s, ask }: SectionProps) {
                 )}
             </Section>
 
-            <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Cards cols={2}>
                 <Section
                     title={
                         <span className="flex items-center gap-2">
@@ -208,7 +208,7 @@ export function Octane({ s, ask }: SectionProps) {
                     </div>
                 </Section>
                 <Section title={t('On the server')}>
-                    <Details className="[&_dd]:font-mono [&_dd]:text-[0.8rem]">
+                    <Details className="[&_dd]:font-mono [&_dd]:text-[0.8125rem]">
                         <Detail label={t('What it runs')}>sudo cipi frankenphp php {app}</Detail>
                         <Detail label={t('Switch PHP')}>sudo cipi frankenphp php {app} 8.5</Detail>
                         <Detail label={t('Update the build')}>sudo cipi frankenphp upgrade {app}</Detail>
@@ -218,7 +218,7 @@ export function Octane({ s, ask }: SectionProps) {
                         </Detail>
                     </Details>
                 </Section>
-            </div>
+            </Cards>
         </div>
     );
 }

@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Measure a page as the browser lays it out and say what does not line up.
+   dev/smoke/align.py [--width=1440,834,390] [--shots] <path> ...      (GUI=http://127.0.0.1:8000)
+
+   Checked: the page never scrolls sideways; controls that share a line (inputs, selects, buttons) share its
+   centre and, when they are of one kind, its height; fields of a row have their labels on one line and their
+   controls on the next; cards of a row begin and end together and their headings are one height; text that
+   is cut ("…") is listed, to decide whether it should be. Exit code 1 when something is out of line."""
+import asyncio, os, re, sys
+from playwright.async_api import async_playwright
+
+BASE = os.environ.get('GUI', 'http://127.0.0.1:8000')
+CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
+args = sys.argv[1:]
+widths = [1440, 834, 390]
+for a in args:
+    if a.startswith('--width='):
+        widths = [int(x) for x in a.split('=', 1)[1].split(',')]
+shots = '--shots' in args
+paths = [a for a in args if not a.startswith('--')]
+
+AUDIT = r"""
+() => {
+  const out = [];
+  const root = document.querySelector('main') || document.body;
+  const vis = el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && cs.display !== 'none' && r.bottom > 0; };
+  const name = el => { const t = (el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.id || el.textContent || el.tagName).trim().replace(/\s+/g, ' '); return el.tagName.toLowerCase() + '“' + t.slice(0, 28) + '”'; };
+  const de = document.documentElement;
+  if (de.scrollWidth > de.clientWidth + 1) {
+    // Who pushes it: the innermost elements that end past the right edge and are not inside something that scrolls.
+    const wide = [];
+    for (const el of document.body.querySelectorAll('*')) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.right <= de.clientWidth + 1) continue;
+      let scrolls = false;
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === 'auto' || o === 'scroll' || o === 'hidden' || o === 'clip') { scrolls = true; break; } }
+      if (scrolls) continue;
+      if ([...el.children].some(c => c.getBoundingClientRect().right > de.clientWidth + 1)) continue;
+      wide.push(`${name(el)} [${(el.className && el.className.baseVal === undefined ? String(el.className) : '').slice(0, 60)}] ends at ${Math.round(r.right)}`);
+    }
+    out.push(`page scrolls sideways (${de.scrollWidth}px in ${de.clientWidth}px): ` + wide.slice(0, 4).join(' | '));
+  }
+
+  // Anything wider than the page's column.
+  const col = root.getBoundingClientRect();
+  for (const el of root.querySelectorAll('section, form, table, pre, [data-fields], [data-cards]')) {
+    if (!vis(el)) continue;
+    const r = el.getBoundingClientRect();
+    let clipped = false;
+    for (let p = el.parentElement; p && p !== root; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o !== 'visible') { clipped = true; break; } }
+    if (!clipped && r.right > col.right + 1) out.push(`${name(el)} is ${Math.round(r.right - col.right)}px wider than the page`);
+  }
+
+  // Controls on one line: one centre; one height for inputs and selects, and for buttons of one size.
+  const kind = el => el.matches('input, select, [role=combobox]') ? 'field' : 'button';
+  const controls = [...root.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]), select, button, a[data-slot=button], [role=combobox]')]
+    .filter(vis).filter(el => getComputedStyle(el).position !== 'absolute' && !el.closest('nav') && !el.closest('[role=tablist]') && !el.closest('[data-env-grip]') && !el.closest('summary'));
+  const scope = el => el.closest('[data-fields], form, [data-slot=dialog-content], [role=dialog], header, section > div, section') || root;
+  const seen = new Set();
+  controls.forEach((a, i) => {
+    const ra = a.getBoundingClientRect();
+    for (let j = i + 1; j < controls.length; j++) {
+      const b = controls[j];
+      if (scope(a) !== scope(b)) continue;
+      const rb = b.getBoundingClientRect();
+      const overlap = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+      if (overlap < 0.6 * Math.min(ra.height, rb.height)) continue;
+      // Only neighbours: nothing wide between them.
+      if (Math.abs(ra.left - rb.left) > 900) continue;
+      const dc = Math.abs((ra.top + ra.height / 2) - (rb.top + rb.height / 2));
+      const key = name(a) + '|' + name(b);
+      if (dc > 1 && !seen.has(key)) { seen.add(key); out.push(`off one line by ${dc.toFixed(1)}px: ${name(a)} and ${name(b)}`); }
+      else if (Math.abs(ra.height - rb.height) > 1 && !seen.has(key) && (kind(a) === 'field' || kind(b) === 'field') && Math.min(ra.height, rb.height) >= 28 && !(a.dataset.size === 'icon' || b.dataset.size === 'icon')) {
+        seen.add(key); out.push(`heights ${Math.round(ra.height)} and ${Math.round(rb.height)} on one line: ${name(a)} and ${name(b)}`);
+      }
+    }
+  });
+
+  // Fields of a row: labels on one line, controls on the next.
+  for (const grid of root.querySelectorAll('[data-fields]')) {
+    if (!vis(grid)) continue;
+    const rows = new Map();
+    for (const f of grid.querySelectorAll(':scope > [data-field]')) {
+      if (!vis(f)) continue;
+      const top = Math.round(f.getBoundingClientRect().top);
+      if (!rows.has(top)) rows.set(top, []);
+      rows.get(top).push(f);
+    }
+    for (const fields of rows.values()) {
+      const tops = fields.map(f => f.children[1] && f.children[1].getBoundingClientRect().top).filter(v => v !== undefined);
+      if (Math.max(...tops) - Math.min(...tops) > 1) out.push(`controls of a row of fields start ${(Math.max(...tops) - Math.min(...tops)).toFixed(1)}px apart near ${name(fields[0])}`);
+    }
+  }
+
+  // Cards of a row: begin and end together, headings of one height.
+  for (const grid of root.querySelectorAll('[data-cards]')) {
+    if (!vis(grid)) continue;
+    const rows = new Map();
+    for (const c of grid.querySelectorAll(':scope > section')) {
+      if (!vis(c)) continue;
+      const top = Math.round(c.getBoundingClientRect().top);
+      if (!rows.has(top)) rows.set(top, []);
+      rows.get(top).push(c);
+    }
+    for (const cards of rows.values()) {
+      if (cards.length < 2) continue;
+      const bottoms = cards.map(c => c.getBoundingClientRect().bottom);
+      const heads = cards.map(c => c.children[0].getBoundingClientRect().bottom);
+      if (Math.max(...bottoms) - Math.min(...bottoms) > 1) out.push(`cards of a row end ${(Math.max(...bottoms) - Math.min(...bottoms)).toFixed(0)}px apart near ${name(cards[0].querySelector('h2') || cards[0])}`);
+      if (Math.max(...heads) - Math.min(...heads) > 1) out.push(`headings of a row of cards are ${(Math.max(...heads) - Math.min(...heads)).toFixed(0)}px apart near ${name(cards[0].querySelector('h2') || cards[0])}`);
+    }
+  }
+
+  // Left edges: the cards and notices of the page's column start on one line.
+  const lefts = new Map();
+  for (const el of root.querySelectorAll('section, [role=alert], [role=status]')) {
+    if (!vis(el) || el.closest('[data-slot=dialog-content], [role=dialog]')) continue;
+    if (el.parentElement.closest('section')) continue;
+    const left = Math.round(el.getBoundingClientRect().left);
+    lefts.set(left, (lefts.get(left) || 0) + 1);
+  }
+
+  // Text that is cut.
+  const cut = [];
+  for (const el of root.querySelectorAll('*')) {
+    if (!vis(el) || el.children.length > 2) continue;
+    const cs = getComputedStyle(el);
+    if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) cut.push(name(el));
+    else if (el.matches('input[type=text], input:not([type])') && el.value && el.scrollWidth > el.clientWidth + 2) cut.push('value of ' + name(el));
+  }
+  return { issues: out, cut: [...new Set(cut)].slice(0, 12) };
+}
+"""
+
+
+async def main():
+    bad = 0
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
+        for width in widths:
+            ctx = await browser.new_context(viewport={'width': width, 'height': 900}, device_scale_factor=2 if shots else 1)
+            page = await ctx.new_page()
+            await page.goto(BASE + '/login', wait_until='networkidle')
+            await page.fill('input[type=email]', 'admin@cipi.local')
+            await page.fill('input[type=password]', 'admin')
+            await page.keyboard.press('Enter')
+            await page.wait_for_url(lambda url: '/login' not in url, timeout=8000)
+            for spec in paths:
+                path, _, shot = spec.partition('@@')
+                await page.goto(BASE + path, wait_until='networkidle')
+                await page.wait_for_timeout(1800)
+                result = await page.evaluate(AUDIT)
+                state = 'ok  ' if not result['issues'] else 'FIX '
+                print(f"{state}{width:>5}  {path}")
+                # One line per kind of fault: a list of forty rows says it once, with how many times.
+                kinds = {}
+                for issue in result['issues']:
+                    bad += 1
+                    key = re.sub(r'“[^”]*”', '“…”', issue)
+                    kinds.setdefault(key, []).append(issue)
+                for same in kinds.values():
+                    print('          · ' + same[0] + (f'   (×{len(same)})' if len(same) > 1 else ''))
+                if result['cut']:
+                    print('          cut: ' + '; '.join(result['cut']))
+                if shots:
+                    os.makedirs('/tmp/gshots', exist_ok=True)
+                    await page.screenshot(path=f"/tmp/gshots/{shot or path.strip('/').replace('/', '_').replace('?', '_').replace('&', '_').replace('=', '-') or 'home'}-{width}.png", full_page=True)
+            await ctx.close()
+        await browser.close()
+    sys.exit(1 if bad else 0)
+
+
+asyncio.run(main())

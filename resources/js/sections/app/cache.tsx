@@ -2,9 +2,9 @@ import { Check as CheckIcon, Database, ExternalLink, EyeOff, Lightbulb, RefreshC
 import type { ReactNode } from 'react';
 
 import { Check, Detail, Details, Hint, NativeSelect } from '@/components/details';
-import { Field } from '@/components/field';
+import { Field, Fields } from '@/components/field';
 import { Notice } from '@/components/notice';
-import { Section } from '@/components/page';
+import { Cards, Section } from '@/components/page';
 import { Secret, SecretList } from '@/components/secret';
 import { Terminal } from '@/components/terminal';
 import { Badge } from '@/components/ui/badge';
@@ -33,7 +33,7 @@ function Figures({ items }: { items: [ReactNode, ReactNode][] }) {
             {items.map(([label, value], i) => (
                 <div key={i} className="border border-border p-3">
                     <p className="text-xs text-muted-foreground">{label}</p>
-                    <p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
+                    <p className="mt-0.5 text-lg font-semibold">{value}</p>
                 </div>
             ))}
         </div>
@@ -138,7 +138,7 @@ function PageCache({ s, ask }: SectionProps) {
                                 void s.call('savePageCache');
                             }}
                         >
-                            <div className="grid items-start gap-4 sm:grid-cols-2">
+                            <Fields cols={2}>
                                 <Field
                                     label={t('Keep a page for')}
                                     htmlFor="cache-ttl"
@@ -163,7 +163,7 @@ function PageCache({ s, ask }: SectionProps) {
                                         <Options options={view.size_choices} />
                                     </NativeSelect>
                                 </Field>
-                            </div>
+                            </Fields>
                             {view.has_storage && (
                                 <Field label={t('Keep the pages')} htmlFor="cache-storage" error={s.error('cacheStorage')}>
                                     <NativeSelect id="cache-storage" className="sm:max-w-xs" {...b.text('cacheStorage', true)}>
@@ -411,7 +411,7 @@ function AppValkey({ s, ask }: SectionProps) {
                 <>
                     <Details>
                         <Detail label={t('Instance')}>
-                            <span className="font-mono text-[0.82rem]">127.0.0.1:{vk.port ?? '—'}</span> · {vk.instance ?? '—'}
+                            <span className="font-mono text-[0.8125rem]">127.0.0.1:{vk.port ?? '—'}</span> · {vk.instance ?? '—'}
                         </Detail>
                         <Detail label={t('Memory')}>{vk.memory ?? '—'}</Detail>
                         <Detail label={t('Keys')}>{vk.keys !== undefined && vk.keys !== null ? number(Number(vk.keys)) : '—'}</Detail>
@@ -574,7 +574,7 @@ export function Cache({ s, ask }: SectionProps) {
             {head.kind === 'custom' ? <ObjectCache s={s} ask={ask} /> : head.is_laravel ? <AppValkey s={s} ask={ask} /> : null}
 
             {(view.has_exclude || view.has_cookies) && (
-                <div className="grid items-start gap-4 lg:grid-cols-2">
+                <Cards cols={2}>
                     {view.has_exclude && (
                         <OwnList
                             s={s}
@@ -611,7 +611,7 @@ export function Cache({ s, ask }: SectionProps) {
                             command={`sudo cipi cache ${app} cookies add wmc_current_currency`}
                         />
                     )}
-                </div>
+                </Cards>
             )}
 
             {on && mayClear && (
@@ -656,7 +656,7 @@ export function Cache({ s, ask }: SectionProps) {
                         )}
                     </Detail>
                     <Detail label={t('From this page')}>
-                        {t('Empty the cache now, above — or this on the server:')} <code className="font-mono text-[0.82rem]">sudo cipi cache {app} clear</code>.{' '}
+                        {t('Empty the cache now, above — or this on the server:')} <code className="font-mono text-[0.8125rem]">sudo cipi cache {app} clear</code>.{' '}
                         {t('It is immediate however many pages there are: the old ones are deleted afterwards, at the lowest priority.')}
                     </Detail>
                     <Detail label={t('Anything else')}>{t("One command, as the app's own user (no password asked, and it can empty this app's cache only) — every page, or the ones named:")}</Detail>
@@ -695,7 +695,7 @@ export function Cache({ s, ask }: SectionProps) {
                 <Hint className="mt-4">{t('Or leave it to the time above: with pages kept :ttl, an edit shows up by itself within that time.', { ttl: tServer(view.ttl_label) })}</Hint>
             </Section>
 
-            <div className="grid items-start gap-4 lg:grid-cols-3">
+            <Cards cols={3}>
                 <Section title={<Title icon={<Lightbulb />}>{t('Not OPcache — the other cache')}</Title>}>
                     <div className="grid gap-3 text-sm text-muted-foreground [&_strong]:text-foreground">
                         <p>
@@ -746,7 +746,7 @@ export function Cache({ s, ask }: SectionProps) {
                         )}
                     </ul>
                 </Section>
-            </div>
+            </Cards>
 
             {head.is_laravel && (
                 <Notice type="info" title={t('A Laravel app chooses its pages')}>

@@ -3,7 +3,7 @@ import { ExternalLink, FileText, GitBranch, KeyRound, Lock, MoreHorizontal, Paus
 import type { ReactNode } from 'react';
 
 import { useConfirm } from '@/components/confirm';
-import { Field } from '@/components/field';
+import { Field, Fields } from '@/components/field';
 import { FilterMenu, type FilterOption } from '@/components/filter-menu';
 import { JobOverlay, type JobData, type JobState } from '@/components/job-overlay';
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
@@ -422,16 +422,16 @@ function CreateDialog({ s }: { s: S }) {
                         </div>
                     </div>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <Fields cols={2}>
                         <Field label={t('App name (Linux user)')} htmlFor="app-user" error={s.error('user')}>
                             {text('user', { id: 'app-user', placeholder: 'myapp', autoFocus: true })}
                         </Field>
                         <Field label={t('Primary domain')} htmlFor="app-domain" error={s.error('domain')}>
                             {text('domain', { id: 'app-domain', placeholder: t('app.example.com or *.example.com') })}
                         </Field>
-                    </div>
+                    </Fields>
 
-                    <div className="grid items-start gap-4 sm:grid-cols-[2fr_1fr]">
+                    <Fields cols="sm:grid-cols-[2fr_1fr]">
                         <Field
                             label={
                                 <>
@@ -474,7 +474,7 @@ function CreateDialog({ s }: { s: S }) {
                         >
                             {text('branch', { id: 'app-branch', placeholder: t("the repository's own") })}
                         </Field>
-                    </div>
+                    </Fields>
 
                     <Field
                         label={t('Environment')}
@@ -499,7 +499,7 @@ function CreateDialog({ s }: { s: S }) {
                                     {t('Node apps need an up-to-date Cipi on the server (sudo cipi self-update && sudo cipi api update) and the node-view ability on the token.')}
                                 </Notice>
                             )}
-                            <div className="grid gap-4 sm:grid-cols-3">
+                            <Fields cols={3}>
                                 <Field label={t('Framework')} htmlFor="node-framework">
                                     <select id="node-framework" className={selectClass} value={st.nodeFramework} onChange={(e) => s.set('nodeFramework', e.target.value, true)}>
                                         <option value="">{t('None (set commands)')}</option>
@@ -522,8 +522,8 @@ function CreateDialog({ s }: { s: S }) {
                                         {nodeVersions}
                                     </select>
                                 </Field>
-                            </div>
-                            <div className="grid gap-4 sm:grid-cols-2">
+                            </Fields>
+                            <Fields cols={2}>
                                 <Field label={t('Build command')} htmlFor="node-build">
                                     {text('nodeBuild', { id: 'node-build', className: 'font-mono', placeholder: d.preset.build || 'npm run build' })}
                                 </Field>
@@ -541,7 +541,7 @@ function CreateDialog({ s }: { s: S }) {
                                         {text('nodeOutput', { id: 'node-output', className: 'font-mono', placeholder: d.preset.output || 'dist' })}
                                     </Field>
                                 )}
-                            </div>
+                            </Fields>
                         </>
                     ) : kind === 'rust' || kind === 'go' ? (
                         <>
@@ -557,7 +557,7 @@ function CreateDialog({ s }: { s: S }) {
                                         : t("The database of this app will be :engine. Laravel's skeleton builds the PostgreSQL driver only, so the deploy adds database-mysql to the features it builds.", { engine: rustEngineLabel })}
                                 </Notice>
                             )}
-                            <div className="grid gap-4 sm:grid-cols-3">
+                            <Fields cols={3}>
                                 <Field
                                     label={
                                         <>
@@ -576,7 +576,7 @@ function CreateDialog({ s }: { s: S }) {
                                 <Field label={t('Health path')} htmlFor="rust-health" error={s.error('nodeHealthPath')}>
                                     {text('nodeHealthPath', { id: 'rust-health', className: 'font-mono', placeholder: '/up' })}
                                 </Field>
-                            </div>
+                            </Fields>
                             {kind === 'go' && (
                                 <Field
                                     label={
@@ -605,7 +605,7 @@ function CreateDialog({ s }: { s: S }) {
                         </>
                     ) : (
                         <>
-                            <div className="grid gap-4 sm:grid-cols-2">
+                            <Fields cols={2}>
                                 <Field label={t('PHP version')} htmlFor="app-php" error={s.error('php')}>
                                     <select id="app-php" className={selectClass} value={st.php} onChange={(e) => s.set('php', e.target.value)}>
                                         {d.phpVersions.map((version) => (
@@ -680,7 +680,7 @@ function CreateDialog({ s }: { s: S }) {
                                         </select>
                                     </Field>
                                 )}
-                            </div>
+                            </Fields>
                             {(kind === 'wordpress' || kind === 'symfony') && (
                                 <Field
                                     label={
@@ -738,7 +738,7 @@ function CreateDialog({ s }: { s: S }) {
                     )}
 
                     {kind !== 'laravel' && (
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        <Fields cols={2}>
                             {['wordpress', 'symfony', 'rust', 'go'].includes(kind) ? (
                                 <Field label={t('Database')} htmlFor="app-db" error={s.error('dbName')}>
                                     {text('dbName', { id: 'app-db', className: 'font-mono', placeholder: t('named like the app'), maxLength: 64, disabled: st.noDb })}
@@ -771,14 +771,14 @@ function CreateDialog({ s }: { s: S }) {
                                     </select>
                                 </Field>
                             )}
-                            <p className="text-xs text-muted-foreground sm:col-span-2">
+                            <p className="pb-4 text-xs leading-relaxed text-muted-foreground sm:col-span-2">
                                 {t('Created with the app and shown as its own: a user of the same name and a generated password, which the result of the job shows once.')}{' '}
                                 {kind === 'wordpress' && t("On MySQL/MariaDB, and already written to the app's .env with its salts.")}
                                 {(kind === 'rust' || kind === 'go') && t("Already written to the app's .env as DATABASE_URL.")}
                                 {kind === 'symfony' && t("Already written to the app's .env.local as DATABASE_URL, with Messenger on it and a Valkey instance of the app's own as REDIS_URL.")}
                                 {kind === 'custom' && t('WordPress and the like ask for exactly these: database name, user, password, host 127.0.0.1.')}
                             </p>
-                        </div>
+                        </Fields>
                     )}
 
                     {kind !== 'custom' && (

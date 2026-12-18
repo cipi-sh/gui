@@ -155,7 +155,7 @@ export function MetricsChart({ config, title }: { config: ChartConfig; title: st
                                             <p key={i} className="flex items-center gap-2">
                                                 <span className="inline-block size-2 shrink-0" style={{ background: SERIES[line.color] ?? SERIES.accent }} />
                                                 <span className="text-muted-foreground">{t(line.name)}</span>
-                                                <span className="ml-auto pl-3 font-mono tabular-nums">
+                                                <span className="ml-auto pl-3 font-mono">
                                                     {formatMetric(row[`s${i}`], unit)}
                                                     {row[`p${i}`] !== undefined ? ` · ${t('peak')} ${formatMetric(row[`p${i}`], unit)}` : ''}
                                                 </span>

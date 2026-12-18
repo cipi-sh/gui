@@ -4,7 +4,7 @@ import { useRef } from 'react';
 import { Detail, Details, Hint } from '@/components/details';
 import { Field } from '@/components/field';
 import { Notice } from '@/components/notice';
-import { Section } from '@/components/page';
+import { Cards, Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -153,7 +153,7 @@ export function Domains({ s, ask }: SectionProps) {
 
     return (
         <div className="grid gap-4">
-            <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Cards cols={2}>
                 <Section title={t('Domains')} description={t('The primary domain plus aliases served by the same vhost.')}>
                     <ul className="divide-y divide-border border border-border">
                         <li className="flex items-center justify-between gap-3 px-3 py-2">
@@ -247,7 +247,7 @@ export function Domains({ s, ask }: SectionProps) {
                     </Hint>
                     {canEdit && <OwnCertificate s={s} ask={ask} />}
                 </Section>
-            </div>
+            </Cards>
 
             <Section
                 title={t('www ↔ apex')}

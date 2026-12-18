@@ -1,12 +1,15 @@
 import { Check, Copy, LoaderCircle } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 
 import { Icon } from '@/components/icon';
 import { copyText } from '@/lib/http';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
-/** The top of a page: what it is, a line about it, what can be done from here. */
+/**
+ * The top of a page: where it is, what it is with what can be done from here
+ * on the same line, then a line (or a row of badges) about it across the page.
+ */
 export function PageHeader({
     title,
     subtitle,
@@ -21,14 +24,14 @@ export function PageHeader({
     className?: string;
 }) {
     return (
-        <div className={cn('mb-6 flex flex-wrap items-end justify-between gap-4', className)}>
-            <div className="min-w-[14rem] flex-1">
-                {eyebrow && <div className="mb-1 text-xs text-muted-foreground">{eyebrow}</div>}
-                <h1 className="truncate text-2xl font-bold tracking-tight">{title}</h1>
-                {subtitle && <div className="mt-1 text-sm text-muted-foreground">{subtitle}</div>}
+        <header className={cn('mb-6', className)}>
+            {eyebrow && <div className="mb-1.5 text-xs text-muted-foreground">{eyebrow}</div>}
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+                <h1 className="min-w-0 truncate text-2xl leading-9 font-bold tracking-tight">{title}</h1>
+                {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
             </div>
-            {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
-        </div>
+            {subtitle && <div className="mt-2 text-sm text-muted-foreground">{subtitle}</div>}
+        </header>
     );
 }
 
@@ -55,7 +58,7 @@ export function Stat({ label, value, meta, loading, tone }: { label: ReactNode; 
                 <div className="mt-2 h-8 w-24 animate-pulse bg-muted" />
             ) : (
                 <>
-                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{value}</p>
+                    <p className="mt-1 text-2xl font-bold tracking-tight">{value}</p>
                     {meta && <p className={cn('mt-0.5 text-xs text-muted-foreground', tone === 'danger' && 'text-danger', tone === 'warning' && 'text-warning')}>{meta}</p>}
                 </>
             )}
@@ -97,7 +100,7 @@ export function Copyable({ value, label, className, children }: { value: string;
             }}
         >
             <span className="truncate">{children ?? value}</span>
-            {copied ? <Check className="size-3 shrink-0 text-signal" /> : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />}
+            {copied ? <Check className="size-3 shrink-0 text-signal" /> : <Copy className="size-3 shrink-0 opacity-40 transition-opacity group-hover:opacity-100" />}
         </button>
     );
 }
@@ -106,20 +109,66 @@ export function Spinner({ className }: { className?: string }) {
     return <LoaderCircle className={cn('size-4 animate-spin', className)} aria-hidden />;
 }
 
-/** A section of a page with a heading: a card. */
-export function Section({ title, description, actions, children, className }: { title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+const InCards = createContext(false);
+
+const CARD_COLS: Record<number, string> = { 1: '', 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3' };
+
+/**
+ * Cards side by side that line up: the headings of a row are one height, so
+ * the rules under them are one line across the page, and the cards end
+ * together. Each card is two rows of this grid — its heading, its content.
+ */
+export function Cards({ cols = 2, className, children }: { cols?: 1 | 2 | 3 | string; className?: string; children: ReactNode }) {
     return (
-        <section className={cn('border bg-card', className)}>
-            {(title || actions) && (
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-                    <div className="min-w-[12rem] flex-1">
-                        {title && <h2 className="text-base font-semibold">{title}</h2>}
-                        {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
-                    </div>
-                    {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
-                </div>
-            )}
-            <div className="p-5">{children}</div>
+        <InCards.Provider value>
+            <div data-cards className={cn('-mb-4 grid gap-x-4', typeof cols === 'number' ? CARD_COLS[cols] : cols, className)}>
+                {children}
+            </div>
+        </InCards.Provider>
+    );
+}
+
+/** A section of a page with a heading: a card. `flush` is for a table or a list that runs to the card's edges. */
+export function Section({
+    title,
+    description,
+    actions,
+    children,
+    className,
+    flush = false,
+}: {
+    title?: ReactNode;
+    description?: ReactNode;
+    actions?: ReactNode;
+    children: ReactNode;
+    className?: string;
+    flush?: boolean;
+}) {
+    const lined = useContext(InCards);
+    const head = (title || actions) && (
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b px-5 py-4">
+            <div className="min-w-[12rem] flex-1">
+                {title && <h2 className="text-base leading-6 font-semibold">{title}</h2>}
+                {description && <p className="mt-1 text-sm leading-relaxed text-muted-foreground [&_code]:font-mono [&_code]:text-[0.92em] [&_code]:text-foreground/80">{description}</p>}
+            </div>
+            {actions && <div className="flex min-h-6 max-w-full flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+    );
+    const body = <div className={cn('min-w-0', !flush && 'p-5')}>{children}</div>;
+
+    if (lined) {
+        return (
+            <section className={cn('row-span-2 mb-4 grid min-w-0 grid-rows-subgrid gap-y-0 border bg-card', className)}>
+                {head || <div />}
+                {body}
+            </section>
+        );
+    }
+
+    return (
+        <section className={cn('min-w-0 border bg-card', className)}>
+            {head}
+            {body}
         </section>
     );
 }

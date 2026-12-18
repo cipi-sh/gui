@@ -3,7 +3,7 @@ import { ExternalLink, FileText, Globe, KeyRound, List, Power, RefreshCw, Rocket
 import type { FormEvent } from 'react';
 
 import { Check, Detail, Details, Hint, NativeSelect } from '@/components/details';
-import { Field } from '@/components/field';
+import { Field, FieldActions, Fields } from '@/components/field';
 import { Notice } from '@/components/notice';
 import { Copyable, Section } from '@/components/page';
 import { Terminal } from '@/components/terminal';
@@ -274,7 +274,7 @@ export function Serverless({ s, ask }: SectionProps) {
                                         <Input id="sls-routes" className="font-mono" {...b.text('slsRoutes')} placeholder="/pdf/, /exports/" autoComplete="off" spellCheck={false} />
                                     </Field>
                                 ) : (
-                                    <div className="grid items-start gap-4 lg:grid-cols-3">
+                                    <Fields cols={3}>
                                         <Field
                                             label={t('From S3, as they are in public/')}
                                             htmlFor="sls-assets"
@@ -299,9 +299,9 @@ export function Serverless({ s, ask }: SectionProps) {
                                         >
                                             <Input id="sls-origin" className="font-mono" {...b.text('slsOrigin')} placeholder={t("empty: the instance's public name")} autoComplete="off" spellCheck={false} />
                                         </Field>
-                                    </div>
+                                    </Fields>
                                 )}
-                                <div className="grid items-start gap-4 sm:grid-cols-3">
+                                <Fields cols={3}>
                                     <Field label={t('Memory (MB)')} htmlFor="sls-memory" error={s.error('slsMemory')}>
                                         <Input id="sls-memory" type="number" min={128} max={10240} step={64} {...b.text('slsMemory')} />
                                     </Field>
@@ -311,7 +311,7 @@ export function Serverless({ s, ask }: SectionProps) {
                                     <Field label={t('Concurrency')} htmlFor="sls-concurrency" error={s.error('slsConcurrency')} hint={t("Requests at the same time, at most: it also caps the connections to this server's database.")}>
                                         <Input id="sls-concurrency" type="number" min={1} max={1000} {...b.text('slsConcurrency')} />
                                     </Field>
-                                </div>
+                                </Fields>
                                 <div className="flex flex-wrap gap-2">
                                     <Button type="submit" disabled={busy}>
                                         {on ? t('Save the settings') : t('Turn Lambda on')}
@@ -371,12 +371,12 @@ export function Serverless({ s, ask }: SectionProps) {
                             description={t("What CloudWatch has: Laravel's log (it writes to stderr on Lambda), PHP's errors, the time and memory of each request.")}
                         >
                             <form
-                                className="flex flex-wrap items-end gap-3"
                                 onSubmit={(e) => {
                                     e.preventDefault();
                                     void s.call('readServerlessLogs');
                                 }}
                             >
+                                <Fields cols="sm:grid-cols-[14rem_10rem_auto]">
                                 <Field label={t('Function')} htmlFor="sls-log-fn">
                                     <NativeSelect id="sls-log-fn" {...b.text('slsLogFunction')}>
                                         <option value="web">{t('web — the requests')}</option>
@@ -398,9 +398,12 @@ export function Serverless({ s, ask }: SectionProps) {
                                         ))}
                                     </NativeSelect>
                                 </Field>
-                                <Button type="submit" variant="outline" disabled={s.isBusy('readServerlessLogs')}>
-                                    {t('Read')}
-                                </Button>
+                                <FieldActions>
+                                    <Button type="submit" variant="outline" disabled={s.isBusy('readServerlessLogs')}>
+                                        {t('Read')}
+                                    </Button>
+                                </FieldActions>
+                                </Fields>
                             </form>
                             {st.appSlsLogsError ? (
                                 <p className="text-sm text-danger">{tServer(st.appSlsLogsError)}</p>

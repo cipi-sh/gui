@@ -52,7 +52,7 @@ export function SectionLayout({ nav, onSelect, children }: { nav: SectionNavData
                             const inner = (
                                 <>
                                     <span className="truncate">{t(label)}</span>
-                                    {counts[tab] ? <span className="text-xs text-muted-foreground tabular-nums">{counts[tab]}</span> : null}
+                                    {counts[tab] ? <span className="text-xs text-muted-foreground num">{counts[tab]}</span> : null}
                                 </>
                             );
 

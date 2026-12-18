@@ -61,7 +61,7 @@ function Elapsed({ start, end }: { start: number; end: number | null }) {
     const seconds = Math.max(0, Math.round(((end ? end * 1000 : now) - start * 1000) / 1000));
     const text = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 
-    return <span className="font-mono text-xs tabular-nums text-muted-foreground">{text}</span>;
+    return <span className="font-mono text-xs text-muted-foreground">{text}</span>;
 }
 
 function Changes({ n }: { n: number }) {

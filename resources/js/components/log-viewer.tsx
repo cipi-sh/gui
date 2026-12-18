@@ -53,7 +53,7 @@ export function LogViewer({ s }: { s: Screen<any, any> }) {
                         <Button variant="outline" size="sm" title={t('Older lines')} onClick={() => void s.call('nextPage')}>
                             ← {t('Older')}
                         </Button>
-                        <span className="px-1 text-sm text-muted-foreground tabular-nums">{t('Page :n', { n: st.page })}</span>
+                        <span className="px-1 text-sm text-muted-foreground">{t('Page :n', { n: st.page })}</span>
                         <Button variant="outline" size="sm" title={t('Newer lines')} disabled={Number(st.page) <= 1} onClick={() => void s.call('prevPage')}>
                             {t('Newer')} →
                         </Button>

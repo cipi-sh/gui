@@ -1,8 +1,8 @@
 import { KeyRound, ShieldCheck } from 'lucide-react';
 
 import { Hint } from '@/components/details';
-import { Field } from '@/components/field';
-import { Section } from '@/components/page';
+import { Field, Fields } from '@/components/field';
+import { Cards, Section } from '@/components/page';
 import { Secret, SecretList } from '@/components/secret';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,7 +26,7 @@ export function Access({ s, ask }: SectionProps) {
     const canEdit = Boolean(st.can?.edit);
 
     return (
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Cards cols={2}>
             <Section
                 title={
                     <span className="flex items-center gap-2">
@@ -113,14 +113,14 @@ export function Access({ s, ask }: SectionProps) {
                             void s.call('enableBasicAuth');
                         }}
                     >
-                        <div className="grid items-start gap-4 sm:grid-cols-2">
+                        <Fields cols={2}>
                             <Field label={t('Username')} htmlFor="ba-user" error={s.error('basicAuthUser')}>
                                 <Input id="ba-user" {...b.text('basicAuthUser')} autoComplete="off" />
                             </Field>
                             <Field label={t('Password')} htmlFor="ba-pass" error={s.error('basicAuthPassword')}>
                                 <Input id="ba-pass" type="password" {...b.text('basicAuthPassword')} placeholder={t('Leave empty to generate')} autoComplete="new-password" />
                             </Field>
-                        </div>
+                        </Fields>
                         <div>
                             <Button type="submit" disabled={s.isBusy('enableBasicAuth')}>
                                 {t('Enable basic auth')}
@@ -149,7 +149,7 @@ export function Access({ s, ask }: SectionProps) {
                     <div className="grid gap-4">
                         {disabled.length > 0 ? (
                             <p className="text-sm">
-                                {t('Disabled:')} <span className="font-mono text-[0.82rem]">{disabled.join(', ')}</span>
+                                {t('Disabled:')} <span className="font-mono text-[0.8125rem]">{disabled.join(', ')}</span>
                             </p>
                         ) : (
                             <p className="text-sm text-muted-foreground">{t('Nothing is disabled: the app can call any function PHP has.')}</p>
@@ -201,6 +201,6 @@ export function Access({ s, ask }: SectionProps) {
                     </div>
                 )}
             </Section>
-        </div>
+        </Cards>
     );
 }

@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { ExternalLink, GitBranch, Plus, RefreshCw, Trash2 } from 'lucide-react';
 
 import { Check, Hint, NativeSelect } from '@/components/details';
-import { Field } from '@/components/field';
+import { Field, Fields } from '@/components/field';
 import { Notice } from '@/components/notice';
 import { Empty, Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +27,7 @@ export function Previews({ s, ask }: SectionProps) {
     return (
         <div className="grid gap-4">
             <Section
-                className="[&>div:last-child]:p-0"
+                flush
                 title={
                     <span className="flex items-center gap-2">
                         <GitBranch className="size-4" /> {t('Previews')}
@@ -180,7 +180,7 @@ export function Previews({ s, ask }: SectionProps) {
                                 void s.call('createPreview');
                             }}
                         >
-                            <div className="grid items-start gap-4 sm:grid-cols-2">
+                            <Fields cols={2}>
                                 <Field
                                     label={t('Branch')}
                                     htmlFor="preview-branch"
@@ -202,7 +202,7 @@ export function Previews({ s, ask }: SectionProps) {
                                         ))}
                                     </NativeSelect>
                                 </Field>
-                            </div>
+                            </Fields>
                             <Check {...b.check('previewKeep')}>{t('Keep it when the branch is deleted')}</Check>
                             {st.previewRefused && (
                                 <Notice type="danger" title={t('Refused — nothing was created')}>

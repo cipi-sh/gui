@@ -107,18 +107,18 @@ function ServerCard({ server, entry, loaded, open }: { server: ServerRow; entry:
                         <div>
                             <div className="mb-1.5 flex items-baseline justify-between text-xs">
                                 <span className="text-muted-foreground uppercase">{t('CPU')}</span>
-                                <span className="font-semibold tabular-nums">{cpu ?? '—'}%</span>
+                                <span className="font-semibold">{cpu ?? '—'}%</span>
                             </div>
                             <Meter percent={cpu} />
                         </div>
                         <div>
                             <div className="mb-1.5 flex items-baseline justify-between text-xs">
                                 <span className="text-muted-foreground uppercase">{t('Memory')}</span>
-                                <span className="font-semibold tabular-nums">{memPercent ?? '—'}%</span>
+                                <span className="font-semibold">{memPercent ?? '—'}%</span>
                             </div>
                             <Meter percent={memPercent} />
                             {mem.used_mb != null && mem.total_mb != null && (
-                                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                                <p className="mt-1 text-xs text-muted-foreground">
                                     {number(mem.used_mb / 1024, 1)} / {number(mem.total_mb / 1024, 1)} GB
                                 </p>
                             )}
@@ -126,11 +126,11 @@ function ServerCard({ server, entry, loaded, open }: { server: ServerRow; entry:
                         <div>
                             <div className="mb-1.5 flex items-baseline justify-between text-xs">
                                 <span className="text-muted-foreground uppercase">{t('Disk')}</span>
-                                <span className="font-semibold tabular-nums">{server.disk.percent ?? '—'}%</span>
+                                <span className="font-semibold">{server.disk.percent ?? '—'}%</span>
                             </div>
                             <Meter percent={server.disk.percent} />
                             {server.disk.used !== '' && server.disk.total !== '' && (
-                                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                                <p className="mt-1 text-xs text-muted-foreground">
                                     {server.disk.used} / {server.disk.total}
                                 </p>
                             )}
@@ -138,7 +138,7 @@ function ServerCard({ server, entry, loaded, open }: { server: ServerRow; entry:
                         <div>
                             <div className="mb-1.5 flex items-baseline justify-between text-xs">
                                 <span className="text-muted-foreground uppercase">{t('Apps')}</span>
-                                <span className="font-semibold tabular-nums">{status?.apps ?? 0}</span>
+                                <span className="font-semibold">{status?.apps ?? 0}</span>
                             </div>
                             {php && <p className="text-xs text-muted-foreground">PHP {php}</p>}
                         </div>

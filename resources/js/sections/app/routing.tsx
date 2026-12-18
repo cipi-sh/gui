@@ -1,7 +1,7 @@
 import { Check, Hint, NativeSelect } from '@/components/details';
-import { Field } from '@/components/field';
+import { Field, Fields } from '@/components/field';
 import { Notice } from '@/components/notice';
-import { Section } from '@/components/page';
+import { Cards, Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -106,7 +106,7 @@ export function Routing({ s, ask }: SectionProps) {
 
     return (
         <div className="grid gap-4">
-            <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Cards cols={2}>
                 <Section
                     title={t('Whole-app redirect')}
                     description={t('Every hostname redirects in one hop — handy for moved or retired sites. ACME challenges stay reachable.')}
@@ -119,11 +119,11 @@ export function Routing({ s, ask }: SectionProps) {
                             void s.call('saveAppRedirect');
                         }}
                     >
-                        <Field label={t('Target URL')} htmlFor="redirect-to" error={s.error('redirectTo')}>
-                            <Input id="redirect-to" {...b.text('redirectTo')} placeholder="https://new.example.com" disabled={!canEdit} />
-                        </Field>
-                        <div className="flex flex-wrap items-end gap-4">
-                            <Field label={t('Status')} htmlFor="redirect-code" className="w-44">
+                        <Fields cols="sm:grid-cols-[minmax(0,1fr)_11rem]">
+                            <Field label={t('Target URL')} htmlFor="redirect-to" error={s.error('redirectTo')}>
+                                <Input id="redirect-to" {...b.text('redirectTo')} placeholder="https://new.example.com" disabled={!canEdit} />
+                            </Field>
+                            <Field label={t('Status')} htmlFor="redirect-code">
                                 <NativeSelect id="redirect-code" {...b.text('redirectCode')} disabled={!canEdit}>
                                     {CODES.map(([code, label]) => (
                                         <option key={code} value={code}>
@@ -132,10 +132,10 @@ export function Routing({ s, ask }: SectionProps) {
                                     ))}
                                 </NativeSelect>
                             </Field>
-                            <Check {...b.check('redirectKeepPath')} className="pb-2" disabled={!canEdit}>
-                                {t('Keep path and query')}
-                            </Check>
-                        </div>
+                        </Fields>
+                        <Check {...b.check('redirectKeepPath')} disabled={!canEdit}>
+                            {t('Keep path and query')}
+                        </Check>
                         {canEdit && (
                             <div className="flex flex-wrap gap-2">
                                 <Button type="submit" disabled={s.isBusy('saveAppRedirect')}>
@@ -194,16 +194,14 @@ export function Routing({ s, ask }: SectionProps) {
                                 void s.call('addPathRedirect');
                             }}
                         >
-                            <div className="grid items-start gap-4 sm:grid-cols-2">
+                            <Fields cols="sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_5.5rem]">
                                 <Field label={t('From')} htmlFor="pr-from" error={s.error('pathRedirectFrom')}>
                                     <Input id="pr-from" className="font-mono" {...b.text('pathRedirectFrom')} placeholder="/blog/" />
                                 </Field>
                                 <Field label={t('To')} htmlFor="pr-to" error={s.error('pathRedirectTo')}>
                                     <Input id="pr-to" {...b.text('pathRedirectTo')} placeholder="https://blog.example.com/" />
                                 </Field>
-                            </div>
-                            <div className="flex flex-wrap items-end gap-4">
-                                <Field label={t('Status')} htmlFor="pr-code" className="w-28">
+                                <Field label={t('Status')} htmlFor="pr-code">
                                     <NativeSelect id="pr-code" {...b.text('pathRedirectCode')}>
                                         {CODES.map(([code]) => (
                                             <option key={code} value={code}>
@@ -212,9 +210,9 @@ export function Routing({ s, ask }: SectionProps) {
                                         ))}
                                     </NativeSelect>
                                 </Field>
-                                <Check {...b.check('pathRedirectKeepPath')} className="pb-2">
-                                    {t('Keep path')}
-                                </Check>
+                            </Fields>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <Check {...b.check('pathRedirectKeepPath')}>{t('Keep path')}</Check>
                                 <Button type="submit" variant="outline" disabled={s.isBusy('addPathRedirect')}>
                                     {t('Add redirect')}
                                 </Button>
@@ -222,7 +220,7 @@ export function Routing({ s, ask }: SectionProps) {
                         </form>
                     )}
                 </Section>
-            </div>
+            </Cards>
 
             <Section title={t('Prefix reverse proxies')} description={t('Send a path prefix to another service. Ports Cipi already uses (SSH, databases, Valkey, Meilisearch, other apps) are refused.')}>
                 {(st.proxies ?? []).length === 0 ? (
@@ -271,12 +269,13 @@ export function Routing({ s, ask }: SectionProps) {
                 )}
                 {canEdit && (
                     <form
-                        className="mt-4 grid items-start gap-4 lg:grid-cols-[1fr_2fr_8rem]"
+                        className="mt-5 grid gap-4"
                         onSubmit={(e) => {
                             e.preventDefault();
                             void s.call('addProxy');
                         }}
                     >
+                        <Fields cols="sm:grid-cols-[1fr_2fr_8rem]">
                         <Field label={t('Prefix')} htmlFor="px-prefix" error={s.error('proxyPrefix')}>
                             <Input id="px-prefix" className="font-mono" {...b.text('proxyPrefix')} placeholder="/api/" />
                         </Field>
@@ -286,7 +285,8 @@ export function Routing({ s, ask }: SectionProps) {
                         <Field label={t('Timeout (s)')} htmlFor="px-timeout" error={s.error('proxyTimeout')}>
                             <Input id="px-timeout" type="number" min={1} max={3600} {...b.text('proxyTimeout')} />
                         </Field>
-                        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 lg:col-span-3">
+                        </Fields>
+                        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                             <Check {...b.check('proxyStripPrefix')}>{t('Strip prefix')}</Check>
                             <Check {...b.check('proxyPreserveHost')}>{t('Preserve Host header')}</Check>
                             <Check {...b.check('proxyBuffering')}>{t('Buffering')}</Check>

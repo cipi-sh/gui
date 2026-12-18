@@ -134,7 +134,7 @@ function Row({
                 setArmed(false);
             }}
             className={cn(
-                'grid grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,3fr)_2rem] items-center gap-2 border-l-2 border-transparent py-1 pl-1',
+                'grid grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,3fr)_2.25rem] items-center gap-2 border-l-2 border-transparent py-1 pl-1',
                 state === 'new' && 'border-l-signal',
                 state === 'changed' && 'border-l-warning',
                 drag.from === index && 'opacity-40',
@@ -180,7 +180,7 @@ function Row({
                     </button>
                 )}
             </div>
-            <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-danger" aria-label={t('Remove :key', { key: row.key })} onClick={() => void s.call('removeEnvKey', row.key)}>
+            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-danger" aria-label={t('Remove :key', { key: row.key })} onClick={() => void s.call('removeEnvKey', row.key)}>
                 <Trash2 />
             </Button>
         </div>
@@ -230,7 +230,7 @@ export function Environment({ s }: SectionProps) {
                     <>
                         <div className="relative">
                             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input type="search" className="w-44 pl-8" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Filter keys…')} aria-label={t('Filter variables')} />
+                            <Input type="search" className="h-8 w-44 pl-8" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Filter keys…')} aria-label={t('Filter variables')} />
                         </div>
                         <Button variant="outline" size="sm" title={t('Paste a block of KEY=value lines: they are split into the list')} onClick={() => void s.call('openEnvText', 'paste')}>
                             <Plus /> {t('Paste variables')}
@@ -238,7 +238,7 @@ export function Environment({ s }: SectionProps) {
                         <Button variant="outline" size="sm" title={t('The whole .env as text, as it is: comments, blank lines and spaces')} onClick={() => void s.call('openEnvText', 'edit')}>
                             <Code /> {t('Edit as text')}
                         </Button>
-                        <Button variant="outline" size="icon" aria-label={t('Reload')} disabled={s.isBusy('loadEnv')} onClick={() => void s.call('loadEnv')}>
+                        <Button variant="outline" size="icon" className="size-8" aria-label={t('Reload')} disabled={s.isBusy('loadEnv')} onClick={() => void s.call('loadEnv')}>
                             <RefreshCw />
                         </Button>
                     </>
@@ -275,19 +275,20 @@ export function Environment({ s }: SectionProps) {
                                 )}
                             </div>
                             <form
-                                className="mt-3 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] gap-2 border-t border-border pt-3 pl-8"
+                                className="mt-3 grid grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-2 border-t border-border pt-3 pl-1"
                                 onSubmit={(e) => {
                                     e.preventDefault();
                                     void s.call('addEnvRow');
                                 }}
                             >
+                                <span aria-hidden="true" />
                                 <Input className="font-mono text-xs" value={st.envNewKey ?? ''} onChange={(e) => s.set('envNewKey', e.target.value)} placeholder="NEW_KEY" autoComplete="off" aria-label={t('New key')} />
                                 <Input className="font-mono text-xs" value={st.envNewValue ?? ''} onChange={(e) => s.set('envNewValue', e.target.value)} placeholder="value" autoComplete="off" aria-label={t('New value')} />
                                 <Button type="submit" variant="outline">
                                     <Plus /> {t('Add')}
                                 </Button>
                             </form>
-                            {s.error('envNewKey') && <p className="mt-1 pl-8 text-xs text-destructive">{s.error('envNewKey')}</p>}
+                            {s.error('envNewKey') && <p className="mt-1 pl-9 text-xs text-destructive">{s.error('envNewKey')}</p>}
                         </>
                     )}
 

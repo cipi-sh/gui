@@ -3,9 +3,9 @@ import { Clock, KeyRound, Link2, Play, RefreshCw, Rocket, SquareTerminal, Undo2,
 import type { ReactNode } from 'react';
 
 import { Hint, NativeSelect } from '@/components/details';
-import { Field } from '@/components/field';
+import { Field, Fields } from '@/components/field';
 import { Notice } from '@/components/notice';
-import { Copyable, Section } from '@/components/page';
+import { Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { Value, ValueAction } from '@/components/value';
 import { bind } from '@/lib/bind';
 import { ago } from '@/lib/format';
 import { t, tn, tServer } from '@/lib/i18n';
@@ -95,30 +96,23 @@ function Webhook({ s, ask }: SectionProps) {
                         )}
                     </Hint>
                     {!(hook.ready ?? true) && (hook.needs ?? '') !== '' && <Notice type="warn">{t('Pushes cannot deploy yet: :needs', { needs: tServer(hook.needs) })}</Notice>}
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="min-w-0">
-                            <p className="text-xs text-muted-foreground">{t('Payload URL')}</p>
-                            <Copyable value={String(hook.url ?? '')} label={t('Copy the webhook URL')} className="break-all" />
-                        </div>
-                        <div className="min-w-0">
-                            <p className="text-xs text-muted-foreground">{t('Secret')}</p>
-                            {st.webhookSecret ? (
-                                <span className="flex flex-wrap items-center gap-2">
-                                    <Copyable value={st.webhookSecret} label={t('Copy the webhook secret')} className="break-all" />
-                                    <button type="button" className="text-xs text-signal underline-offset-2 hover:underline" onClick={() => void s.call('toggleWebhookSecret')}>
-                                        {t('Hide')}
-                                    </button>
-                                </span>
-                            ) : (
-                                <span className="flex items-center gap-2 font-mono text-sm">
-                                    ••••••••••••
-                                    <button type="button" className="font-sans text-xs text-signal underline-offset-2 hover:underline" disabled={s.isBusy('toggleWebhookSecret')} onClick={() => void s.call('toggleWebhookSecret')}>
-                                        {t('Show')}
-                                    </button>
-                                </span>
-                            )}
-                        </div>
-                    </div>
+                    <Fields cols={2}>
+                        <Field label={t('Payload URL')}>
+                            <Value value={String(hook.url ?? '')} label={t('Copy the webhook URL')} />
+                        </Field>
+                        <Field label={t('Secret')}>
+                            <Value
+                                value={st.webhookSecret ?? ''}
+                                shown={st.webhookSecret ? undefined : '••••••••••••••••'}
+                                label={t('Copy the webhook secret')}
+                                action={
+                                    <ValueAction disabled={s.isBusy('toggleWebhookSecret')} onClick={() => void s.call('toggleWebhookSecret')}>
+                                        {st.webhookSecret ? t('Hide') : t('Show')}
+                                    </ValueAction>
+                                }
+                            />
+                        </Field>
+                    </Fields>
                     <Hint>
                         {hook.registered ? (
                             <>
@@ -226,19 +220,16 @@ function DeployKey({ s, ask }: SectionProps) {
                             <Notice type="success">{t('New key made.')}</Notice>
                         ))}
 
-                    <div className="grid gap-3">
+                    <div className="grid gap-4">
                         {publicKey !== '' && (
-                            <div className="min-w-0">
-                                <p className="text-xs text-muted-foreground">{t('Public key')}</p>
-                                <Copyable value={publicKey} label={t('Copy the deploy key')} className="break-all text-xs" />
-                            </div>
+                            <Field label={t('Public key')}>
+                                <Value value={publicKey} label={t('Copy the deploy key')} wrap />
+                            </Field>
                         )}
                         {dk.fingerprint && (
-                            <div className="min-w-0">
-                                <p className="text-xs text-muted-foreground">{t('Fingerprint')}</p>
-                                <span className="font-mono text-xs break-all">{dk.fingerprint}</span>
-                                {dk.type && <span className="text-xs text-muted-foreground"> · {dk.type}</span>}
-                            </div>
+                            <Field label={t('Fingerprint')}>
+                                <Value value={String(dk.fingerprint)} shown={<>{dk.fingerprint}{dk.type ? <span className="font-sans text-muted-foreground"> · {dk.type}</span> : null}</>} label={t('Copy the fingerprint')} />
+                            </Field>
                         )}
                         {needed &&
                             (registered ? (
@@ -397,7 +388,7 @@ function Audit({ s }: SectionProps) {
                     </Button>
                 </>
             }
-            className="[&>div:last-child]:p-0"
+            flush
         >
             {st.auditUnsupported ? (
                 <p className="p-5 text-sm text-muted-foreground">{t('The audit needs an up-to-date Cipi on the server (sudo cipi self-update && sudo cipi api update) and the deploy-manage ability.')}</p>
@@ -445,7 +436,7 @@ function Audit({ s }: SectionProps) {
                                     <Badge variant={live.state === 'interrupted' ? 'medium' : 'brand'}>{live.state === 'queued' ? t('queued') : live.state === 'interrupted' ? t('interrupted') : t('in progress')}</Badge>
                                 </TableCell>
                                 <TableCell className="font-mono text-xs">{live.from_release !== '' ? `${live.from_release} → …` : '…'}</TableCell>
-                                <TableCell className="hidden text-right tabular-nums md:table-cell">{live.took ?? '—'}</TableCell>
+                                <TableCell className="hidden text-right num md:table-cell">{live.took ?? '—'}</TableCell>
                                 <TableCell className="hidden lg:table-cell">
                                     <Badge variant="muted">{live.trigger ?? '—'}</Badge>
                                 </TableCell>
@@ -458,7 +449,7 @@ function Audit({ s }: SectionProps) {
 
                             return (
                                 <TableRow key={`${row.seq}-${row.index}`}>
-                                    <TableCell className="hidden text-muted-foreground tabular-nums lg:table-cell">{row.seq}</TableCell>
+                                    <TableCell className="hidden text-muted-foreground num lg:table-cell">{row.seq}</TableCell>
                                     <TableCell>
                                         <span className="block whitespace-nowrap" title={row.raw_ts}>
                                             {row.ts ? ago(row.ts) : '—'}
@@ -489,7 +480,7 @@ function Audit({ s }: SectionProps) {
                                             </span>
                                         )}
                                     </TableCell>
-                                    <TableCell className="hidden text-right tabular-nums md:table-cell">{row.took ?? '—'}</TableCell>
+                                    <TableCell className="hidden text-right num md:table-cell">{row.took ?? '—'}</TableCell>
                                     <TableCell className="hidden lg:table-cell">
                                         <Badge variant="muted">{row.origin}</Badge>
                                         {row.trigger && <span className="text-xs text-muted-foreground"> {row.trigger}</span>}
@@ -593,14 +584,14 @@ function Pipeline({ s }: SectionProps) {
                     {type !== 'laravel' ? (
                         // No artisan hooks outside Laravel: the releases kept, the two clocks, the snapshot — and what each recipe adds.
                         <>
-                            <div className="grid items-start gap-4 sm:grid-cols-3">
+                            <Fields cols={3}>
                                 {keep}
                                 {timeouts(
                                     t('Install and build time limit'),
                                     ` ${t('each, for installing the packages and for the build. 60 to 3600; 1800 unless changed.')}`,
                                     t('per command: the clone, the switch. 60 to 1800; 300 unless changed.'),
                                 )}
-                            </div>
+                            </Fields>
                             <div className="grid gap-2 sm:grid-cols-2">
                                 {['symfony', 'laravel-rust', 'laravel-go'].includes(type) && (
                                     <Hook s={s} name="dcMigrate" title="migrate">
@@ -652,18 +643,18 @@ function Pipeline({ s }: SectionProps) {
                                       : t('queue:restart and horizon:terminate can both stay on: horizon:terminate runs only where laravel/horizon is installed and is skipped everywhere else.')}{' '}
                                 {t("Either way Cipi restarts the app's workers after each deploy.")}
                             </Hint>
-                            <div className="grid items-start gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                            <Fields cols="sm:grid-cols-[10rem_minmax(0,1fr)]">
                                 {keep}
                                 {build()}
-                            </div>
+                            </Fields>
                             {st.dcTimeouts && (
-                                <div className="grid items-start gap-4 sm:grid-cols-2">
+                                <Fields cols={2}>
                                     {timeouts(
                                         t('Asset build time limit'),
                                         `. ${t('How long the asset build may run before the deploy is stopped. 60 to 3600; 1800 unless changed.')}`,
                                         t('per command: the clone, Composer, the migrations. 60 to 1800; 300 unless changed.'),
                                     )}
-                                </div>
+                                </Fields>
                             )}
                             <Field
                                 label={

@@ -3,7 +3,7 @@ import { CircleCheck, CircleX, Cloud, Database, Info, KeyRound, List, Mail, Pack
 import type { FormEvent, ReactNode } from 'react';
 
 import { Check, Hint } from '@/components/details';
-import { Field } from '@/components/field';
+import { Field, Fields } from '@/components/field';
 import { Notice } from '@/components/notice';
 import { Copyable, Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
@@ -268,14 +268,14 @@ export function Aws({ s, ask }: SectionProps) {
                                             <strong>{t('Copy existing files to the bucket.')}</strong>{' '}
                                             <span className="text-muted-foreground">{t('Nothing is deleted, on either side; a copy that stops goes on where it was when run again.')}</span>
                                         </p>
-                                        <div className="grid items-start gap-3 sm:grid-cols-2">
+                                        <Fields cols={2}>
                                             <Field label={t('Folder in ~/shared')} htmlFor="aws-sync-from" error={s.error('awsSyncFrom')}>
                                                 <Input id="aws-sync-from" className="font-mono" {...b.text('awsSyncFrom')} placeholder={wp ? 'wp-content/uploads' : 'storage/app/public'} autoComplete="off" spellCheck={false} />
                                             </Field>
                                             <Field label={t('Prefix in the bucket')} htmlFor="aws-sync-to" error={s.error('awsSyncTo')}>
                                                 <Input id="aws-sync-to" className="font-mono" {...b.text('awsSyncTo')} placeholder={wp ? 'wp-content/uploads/' : 'avatars/'} autoComplete="off" spellCheck={false} />
                                             </Field>
-                                        </div>
+                                        </Fields>
                                         <div>
                                             <Button type="submit" variant="outline" disabled={busy}>
                                                 <Upload /> {t('Copy')}
@@ -360,14 +360,14 @@ export function Aws({ s, ask }: SectionProps) {
                                             {!db && (
                                                 <>
                                                     <Check {...b.check('awsDbDedicated')}>{t("An instance of the app's own, instead of the one the server's apps share")}</Check>
-                                                    <div className="grid items-start gap-3 sm:grid-cols-2 sm:max-w-md">
+                                                    <Fields cols="sm:grid-cols-2 sm:max-w-md">
                                                         <Field label={t('Class')} htmlFor="aws-db-class" error={s.error('awsDbClass')}>
                                                             <Input id="aws-db-class" className="font-mono" {...b.text('awsDbClass')} placeholder="db.t4g.micro" autoComplete="off" spellCheck={false} />
                                                         </Field>
                                                         <Field label={t('Storage (GB)')} htmlFor="aws-db-storage" error={s.error('awsDbStorage')}>
                                                             <Input id="aws-db-storage" inputMode="numeric" {...b.text('awsDbStorage')} placeholder="20" autoComplete="off" />
                                                         </Field>
-                                                    </div>
+                                                    </Fields>
                                                     <Hint>
                                                         {t('Class and storage are for an instance created now: a shared instance that is there already is used as it is. Creating one takes 5 to 15 minutes, and AWS bills it by the hour for as long as it exists.')}
                                                     </Hint>
@@ -507,7 +507,7 @@ export function Aws({ s, ask }: SectionProps) {
                                                     <TableBody>
                                                         {queues.queues.map((queue: any, i: number) => (
                                                             <TableRow key={queue.queue ?? i}>
-                                                                <TableCell className="font-mono text-[0.82rem]">
+                                                                <TableCell className="font-mono text-[0.8125rem]">
                                                                     {queue.queue ?? ''}
                                                                     {i === 0 && (
                                                                         <Badge variant="muted" className="ml-2 font-sans">
@@ -516,8 +516,8 @@ export function Aws({ s, ask }: SectionProps) {
                                                                     )}
                                                                 </TableCell>
                                                                 <TableCell className="font-mono text-xs">{queue.name ?? ''}</TableCell>
-                                                                <TableCell className="text-right tabular-nums">{Number.isFinite(Number(queue.waiting ?? NaN)) ? number(Number(queue.waiting)) : '—'}</TableCell>
-                                                                <TableCell className="text-right tabular-nums">{Number.isFinite(Number(queue.in_flight ?? NaN)) ? number(Number(queue.in_flight)) : '—'}</TableCell>
+                                                                <TableCell className="text-right num">{Number.isFinite(Number(queue.waiting ?? NaN)) ? number(Number(queue.waiting)) : '—'}</TableCell>
+                                                                <TableCell className="text-right num">{Number.isFinite(Number(queue.in_flight ?? NaN)) ? number(Number(queue.in_flight)) : '—'}</TableCell>
                                                             </TableRow>
                                                         ))}
                                                     </TableBody>

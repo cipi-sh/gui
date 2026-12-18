@@ -2,8 +2,8 @@ import { Link } from '@inertiajs/react';
 import { Heart, RefreshCw, Search } from 'lucide-react';
 
 import { Check, Detail, Details, Hint, NativeSelect } from '@/components/details';
-import { Field } from '@/components/field';
-import { Copyable, Section } from '@/components/page';
+import { Field, FieldActions, Fields } from '@/components/field';
+import { Cards, Copyable, Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,7 +36,7 @@ export function Overview({ s, ask }: SectionProps) {
     );
 
     return (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <Cards cols={2}>
             <Section title={t('Details')}>
                 <Details>
                     <Detail label={t('Type')}>
@@ -47,7 +47,7 @@ export function Overview({ s, ask }: SectionProps) {
                     {head.is_laravel && (
                         <>
                             <Detail label={t('Database')}>
-                                {head.engine_label} · <span className="font-mono text-[0.82rem]">{app.app}</span>
+                                {head.engine_label} · <span className="font-mono text-[0.8125rem]">{app.app}</span>
                             </Detail>
                             {app.node_version && <Detail label={t('Asset build')}>{t('Node :version (pinned)', { version: app.node_version })}</Detail>}
                         </>
@@ -69,9 +69,9 @@ export function Overview({ s, ask }: SectionProps) {
                         {app.branch || '—'}
                     </Detail>
                     <Detail label={t('Environment')}>
-                        <span className="font-mono text-[0.82rem]">{app.env}</span>{' '}
-                        <span className="text-xs text-muted-foreground">
-                            · {t('deploys read')} <code className="font-mono">cipi-{app.env}.yml</code>, {t('then')} <code className="font-mono">cipi.yml</code>
+                        <span className="font-mono text-[0.8125rem]">{app.env}</span>
+                        <span className="block text-xs leading-5 text-muted-foreground">
+                            {t('deploys read')} <code>cipi-{app.env}.yml</code>, {t('then')} <code>cipi.yml</code>
                         </span>
                     </Detail>
                     <Detail label={t('Domains')}>
@@ -146,11 +146,11 @@ export function Overview({ s, ask }: SectionProps) {
                             void s.call('saveApp');
                         }}
                     >
-                        <div className="grid items-start gap-4 sm:grid-cols-2">
-                            <Field label={t('Primary domain')} htmlFor="edit-domain" error={s.error('editDomain')}>
+                        <Fields cols={2}>
+                            <Field className="sm:col-span-2" label={t('Primary domain')} htmlFor="edit-domain" error={s.error('editDomain')}>
                                 <Input id="edit-domain" {...b.text('editDomain')} placeholder={t('app.example.com or *.example.com')} autoComplete="off" spellCheck={false} />
                             </Field>
-                            <Field label={t('Repository')} htmlFor="edit-repo" error={s.error('editRepository')}>
+                            <Field className="sm:col-span-2" label={t('Repository')} htmlFor="edit-repo" error={s.error('editRepository')}>
                                 <Input id="edit-repo" className="font-mono" {...b.text('editRepository')} placeholder="git@github.com:org/repo.git" autoComplete="off" spellCheck={false} />
                                 <Check {...b.check('editPublic', true)}>{t('A public repository that is not yours')}</Check>
                                 {st.editPublic && (
@@ -244,7 +244,7 @@ export function Overview({ s, ask }: SectionProps) {
                                     )}
                                 </>
                             )}
-                        </div>
+                        </Fields>
                         {head.takes_shared_dirs && (
                             <Field
                                 label={t('Shared directories')}
@@ -299,12 +299,12 @@ export function Overview({ s, ask }: SectionProps) {
                     </Hint>
                 ) : (
                     <form
-                        className="grid items-start gap-4 sm:grid-cols-[minmax(0,2fr)_10rem_auto]"
                         onSubmit={(e) => {
                             e.preventDefault();
                             void s.call('saveHealth');
                         }}
                     >
+                        <Fields cols="sm:grid-cols-[minmax(0,2fr)_10rem] lg:grid-cols-[minmax(0,2fr)_10rem_auto]">
                         <Field
                             label="URL"
                             htmlFor="health-url"
@@ -316,7 +316,7 @@ export function Overview({ s, ask }: SectionProps) {
                         <Field label={t('Expected status')} htmlFor="health-expect" error={s.error('healthExpect')}>
                             <Input id="health-expect" type="number" min={100} max={599} {...b.text('healthExpect')} disabled={!canEdit} />
                         </Field>
-                        <div className="flex flex-wrap items-center gap-2 sm:pt-6">
+                        <FieldActions className="sm:col-span-2 lg:col-span-1">
                             {canEdit && <Button type="submit">{st.healthEnabled ? t('Update') : t('Enable healthcheck')}</Button>}
                             {st.healthEnabled && (
                                 <>
@@ -339,7 +339,8 @@ export function Overview({ s, ask }: SectionProps) {
                                     {t('Got :got · expected :expect', { got: st.healthCheckResult.got ?? '?', expect: st.healthCheckResult.expect ?? '?' })}
                                 </span>
                             )}
-                        </div>
+                        </FieldActions>
+                        </Fields>
                     </form>
                 )}
             </Section>
@@ -428,6 +429,6 @@ export function Overview({ s, ask }: SectionProps) {
                     </Details>
                 </Section>
             ) : null}
-        </div>
+        </Cards>
     );
 }

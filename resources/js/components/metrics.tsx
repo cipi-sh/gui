@@ -3,10 +3,10 @@ import { RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Check, Detail, Details, Hint, NativeSelect } from '@/components/details';
-import { Field } from '@/components/field';
+import { Field, Fields } from '@/components/field';
 import { MetricsChart, SERIES, Spark } from '@/components/metrics-chart';
 import { Notice } from '@/components/notice';
-import { Dot, Section } from '@/components/page';
+import { Cards, Dot, Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,7 +31,7 @@ function Kpis({ kpis }: { kpis: Kpi[] }) {
             {kpis.map((kpi) => (
                 <div key={kpi.label} className={cn('relative flex min-h-24 flex-col overflow-hidden border border-border bg-card p-3', kpi.spark && 'pb-9')}>
                     <span className="text-xs text-muted-foreground">{t(kpi.label)}</span>
-                    <span className="mt-0.5 text-xl font-semibold tabular-nums">
+                    <span className="mt-0.5 text-xl font-semibold">
                         {kpi.value}
                         {kpi.small && <small className="ml-0.5 text-xs font-normal text-muted-foreground">{kpi.small}</small>}
                     </span>
@@ -52,7 +52,7 @@ function Uptime({ row }: { row: UptimeRow }) {
     return (
         <div className={cn('grid items-center gap-3 py-1.5', row.label !== null ? 'grid-cols-[8rem_minmax(0,1fr)_4.5rem]' : 'grid-cols-[minmax(0,1fr)_4.5rem]')}>
             {row.label !== null && row.url && (
-                <Link href={row.url} className="truncate font-mono text-[0.82rem] hover:underline">
+                <Link href={row.url} className="truncate font-mono text-[0.8125rem] hover:underline">
                     {row.label}
                 </Link>
             )}
@@ -61,7 +61,7 @@ function Uptime({ row }: { row: UptimeRow }) {
                     <span key={i} title={bar.title} className={cn('h-full flex-1', TONE_BG[bar.tone] ?? TONE_BG.none)} />
                 ))}
             </div>
-            <span className={cn('text-right text-sm font-medium tabular-nums', TONE_TEXT[row.tone] ?? TONE_TEXT.none)}>{row.pct}</span>
+            <span className={cn('text-right text-sm font-medium num', TONE_TEXT[row.tone] ?? TONE_TEXT.none)}>{row.pct}</span>
         </div>
     );
 }
@@ -75,7 +75,7 @@ function Events({ events }: { events: EventRow[] }) {
         <div className="grid gap-2">
             {events.map((event, i) => (
                 <div key={i} className="grid grid-cols-[6.5rem_0.75rem_minmax(0,1fr)] items-baseline gap-2 text-sm">
-                    <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{event.time}</span>
+                    <span className="text-xs whitespace-nowrap text-muted-foreground">{event.time}</span>
                     <span className={cn('inline-block size-2 self-center', TONE_BG[event.tone] ?? TONE_BG.none)} />
                     <div className="min-w-0">
                         <b className="font-medium">{tServer(event.what)}</b>
@@ -98,7 +98,7 @@ function ChartCard({ chart }: { chart: any }) {
                     <div className="text-sm font-semibold">{t(chart.title)}</div>
                     <div className="truncate text-xs text-muted-foreground">{tServer(chart.hint)}</div>
                 </div>
-                {chart.last !== null && <span className="text-sm font-medium tabular-nums">{chart.last}</span>}
+                {chart.last !== null && <span className="text-sm font-medium num">{chart.last}</span>}
             </div>
             {legend && (
                 <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-2 text-xs text-muted-foreground">
@@ -162,7 +162,8 @@ function Settings({ s }: { s: Screen<any, any> }) {
                     void s.call('saveRetention');
                 }}
             >
-                <fieldset disabled={!can} className="grid items-start gap-3 sm:grid-cols-4">
+                <fieldset disabled={!can}>
+                    <Fields cols={4}>
                     <Field label={t('Minutes, days')} htmlFor="m-raw" error={s.error('rawDays')}>
                         <Input id="m-raw" type="number" min={1} max={90} {...num('rawDays')} />
                     </Field>
@@ -181,6 +182,7 @@ function Settings({ s }: { s: Screen<any, any> }) {
                     <Field label={t('Events, days')} htmlFor="m-ev" error={s.error('eventsDays')}>
                         <Input id="m-ev" type="number" min={7} max={730} {...num('eventsDays')} />
                     </Field>
+                </Fields>
                 </fieldset>
                 <Hint>
                     {t('Every minute is kept for the first period, then an average and a peak per rollup until the second. A shorter retention removes older data at the next hourly prune. Defaults: 7 days, 15 minutes, 30 days, 90 days.')}
@@ -204,7 +206,8 @@ function Settings({ s }: { s: Screen<any, any> }) {
                     void s.call('saveHeartbeat');
                 }}
             >
-                <fieldset disabled={!can} className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+                <fieldset disabled={!can}>
+                    <Fields cols="sm:grid-cols-[minmax(0,1fr)_8rem]">
                     <Field label={t('Heartbeat URL')} htmlFor="m-hb" error={s.error('heartbeatUrl')}>
                         <Input id="m-hb" type="url" {...b.text('heartbeatUrl')} placeholder="https://hc-ping.com/…" autoComplete="off" />
                     </Field>
@@ -217,6 +220,7 @@ function Settings({ s }: { s: Screen<any, any> }) {
                             ))}
                         </NativeSelect>
                     </Field>
+                </Fields>
                 </fieldset>
                 <Hint>
                     {hb.enabled ? (
@@ -407,7 +411,7 @@ export function Metrics({ s }: { s: Screen<any, any> }) {
 
             {!forApp ? (
                 <>
-                    <Section className="[&>div:last-child]:p-0" title={t('Apps')} description={t("Latest minute · requests and 5xx from each app's access log · the last hour of requests.")}>
+                    <Section flush title={t('Apps')} description={t("Latest minute · requests and 5xx from each app's access log · the last hour of requests.")}>
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -446,17 +450,17 @@ export function Metrics({ s }: { s: Screen<any, any> }) {
                                             {row.health === null ? (
                                                 <span className="text-xs text-muted-foreground">{t('no check')}</span>
                                             ) : (
-                                                <span className="inline-flex items-center gap-1.5 text-sm tabular-nums">
+                                                <span className="inline-flex items-center gap-1.5 text-sm num">
                                                     <Dot tone={row.health.tone} /> {row.health.text}
                                                 </span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="hidden text-right tabular-nums md:table-cell">{row.cpu}</TableCell>
-                                        <TableCell className="hidden text-right tabular-nums md:table-cell">{row.mem}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{row.req}</TableCell>
-                                        <TableCell className={cn('text-right tabular-nums', row.has_errors && 'font-medium text-danger')}>{row.errors}</TableCell>
-                                        <TableCell className={cn('hidden text-right tabular-nums lg:table-cell', TONE_TEXT[row.uptime24.tone])}>{row.uptime24.text}</TableCell>
-                                        <TableCell className={cn('hidden text-right tabular-nums xl:table-cell', TONE_TEXT[row.uptime30.tone])}>{row.uptime30.text}</TableCell>
+                                        <TableCell className="hidden text-right num md:table-cell">{row.cpu}</TableCell>
+                                        <TableCell className="hidden text-right num md:table-cell">{row.mem}</TableCell>
+                                        <TableCell className="text-right num">{row.req}</TableCell>
+                                        <TableCell className={cn('text-right num', row.has_errors && 'font-medium text-danger')}>{row.errors}</TableCell>
+                                        <TableCell className={cn('hidden text-right num lg:table-cell', TONE_TEXT[row.uptime24.tone])}>{row.uptime24.text}</TableCell>
+                                        <TableCell className={cn('hidden text-right num xl:table-cell', TONE_TEXT[row.uptime30.tone])}>{row.uptime30.text}</TableCell>
                                         <TableCell className="hidden xl:table-cell">
                                             <Spark spark={row.spark} className="h-6 w-24" />
                                         </TableCell>
@@ -466,7 +470,7 @@ export function Metrics({ s }: { s: Screen<any, any> }) {
                         </Table>
                     </Section>
 
-                    <div className="grid items-start gap-4 lg:grid-cols-2">
+                    <Cards cols={2}>
                         <Block title={t('Uptime — 30 days')} hint={t('Healthcheck URL probed every minute; one bar per day.')}>
                             {(page.uptime ?? []).length === 0 ? (
                                 <p className="text-sm text-muted-foreground">
@@ -479,12 +483,12 @@ export function Metrics({ s }: { s: Screen<any, any> }) {
                         <Block title={t('Events')} hint={t('Monitor checks changing state, healthcheck incidents, releases, heartbeat.')}>
                             <Events events={page.events ?? []} />
                         </Block>
-                    </div>
+                    </Cards>
 
                     <Settings s={s} />
                 </>
             ) : (
-                <div className="grid items-start gap-4 lg:grid-cols-2">
+                <Cards cols={2}>
                     <Block title={t('Uptime — 30 days')} hint={tServer(page.uptimeHint)}>
                         {page.uptime ? (
                             <>
@@ -510,7 +514,7 @@ export function Metrics({ s }: { s: Screen<any, any> }) {
                     <Block title={t('Events')} hint={t('Releases put live, healthcheck incidents.')}>
                         <Events events={page.events ?? []} />
                     </Block>
-                </div>
+                </Cards>
             )}
         </div>
     );
