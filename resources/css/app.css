@@ -72,6 +72,10 @@
     --chart-3: #5b675f;
     --chart-4: #1d4f7a;
     --chart-5: #b45309;
+    /* The series of a chart, in their fixed order: checked for colour-blind separation and contrast on the card. */
+    --series-1: #4d7c0f;
+    --series-2: #2563eb;
+    --series-3: #b45309;
 }
 
 .dark {
@@ -117,6 +121,9 @@
     --chart-3: #9aa69e;
     --chart-4: #7cc0ee;
     --chart-5: #fbbf24;
+    --series-1: #72b114;
+    --series-2: #3b82f6;
+    --series-3: #d97706;
 }
 
 @theme inline {

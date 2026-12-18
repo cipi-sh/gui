@@ -291,6 +291,10 @@ class LogViewer extends Screen
 
     public function render(): ScreenView
     {
-        return $this->view('log-viewer');
+        return $this->view('log-viewer', [
+            'types' => array_map(fn (string $type) => ['value' => $type, 'label' => $this->logLabel($type)], $this->logTypeOptions()),
+            'own' => $this->ownLogType(),
+            'label' => $this->logType === 'all' ? 'all logs' : $this->logLabel($this->logType),
+        ]);
     }
 }

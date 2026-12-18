@@ -6,6 +6,7 @@ use CipiGui\Screens\Concerns\InteractsWithCipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
+use CipiGui\Support\Clock;
 use CipiGui\Support\Metrics as M;
 use CipiGui\Screens\Attributes\Locked;
 
@@ -401,10 +402,182 @@ class Metrics extends Screen
 
     public function render(): ScreenView
     {
+        $ready = $this->loaded && ! $this->unsupported;
+        $charts = [];
+        foreach ($ready ? $this->charts() : [] as $key => $c) {
+            $chart = $c['chart'];
+            $first = $chart['series'][0] ?? null;
+            $last = $first && ! empty($first['points']) ? end($first['points'])[1] : null;
+            $charts[] = [
+                'key' => (string) $key,
+                'title' => $c['title'],
+                'hint' => $c['hint'],
+                'last' => $last !== null ? M::format($last, $chart['unit']) : null,
+                'chart' => $chart,
+            ];
+        }
+        $ranges = [];
+        foreach (M::RANGES as $key => $label) {
+            $ranges[] = ['value' => (string) $key, 'label' => $label];
+        }
+
         return $this->view('metrics', [
             'canManage' => $this->canManage(),
             'poll' => M::pollSeconds($this->range),
-            'charts' => $this->loaded && ! $this->unsupported ? $this->charts() : [],
+            'ranges' => $ranges,
+            'charts' => $charts,
+            'page' => $ready ? $this->pageView() : null,
+            'serversUrl' => route('cipi-gui.servers'),
         ]);
+    }
+
+    /**
+     * What the page shows beside the charts, worked out here: the figures of
+     * the last minute with their sparklines, the apps, the uptime, the events.
+     *
+     * @return array<string, mixed>
+     */
+    protected function pageView(): array
+    {
+        $collector = (array) ($this->overview['collector'] ?? []);
+        $lastRun = $collector['last_run'] ?? null;
+        $spark = function (string $metric, string $color = 'accent'): ?array {
+            $p = M::spark($this->seriesValues($metric));
+
+            return $p ? ['area' => $p['area'], 'line' => $p['line'], 'color' => $color] : null;
+        };
+        $level = fn ($v, $warn, $bad) => ! is_numeric($v) ? '' : ($v >= $bad ? 'bad' : ($v >= $warn ? 'warn' : ''));
+        $pct = fn ($v) => is_numeric($v) ? M::format($v, '%', 2) : '—';
+        $tone = fn ($v) => substr(M::uptimeClass($v), 3);
+        $uptimeRow = function (array $u, ?string $label) use ($pct, $tone): array {
+            $bars = [];
+            foreach (M::uptimeDays((array) ($u['days'] ?? []), 30) as $b) {
+                $bars[] = [
+                    'title' => Clock::format($b['ts'], 'D j M').' — '.($b['pct'] === null ? 'no checks' : M::format($b['pct'], '%', 2)),
+                    'tone' => $tone($b['pct']),
+                ];
+            }
+
+            return [
+                'label' => $label,
+                'url' => $label !== null ? route('cipi-gui.apps.show', ['name' => $label, 'server' => $this->serverId, 'tab' => 'metrics']) : null,
+                'bars' => $bars,
+                'pct' => $pct($u['uptime'] ?? null),
+                'tone' => $tone($u['uptime'] ?? null),
+            ];
+        };
+
+        $view = [
+            'last' => $lastRun ? Clock::format((int) $lastRun, 'H:i') : null,
+            'read' => Clock::format($this->fetchedAt, 'H:i:s'),
+            'sqlite' => ($collector['sqlite'] ?? true) !== false,
+            'enabled' => ($collector['enabled'] ?? true) !== false,
+            'staleMinutes' => $lastRun && $lastRun < time() - 600 ? intdiv(time() - (int) $lastRun, 60) : null,
+            'events' => $this->eventRows($this->events, $this->app === null),
+        ];
+
+        if ($this->app === null) {
+            $host = (array) ($this->overview['host']['values'] ?? []);
+            $apps = (array) ($this->overview['apps'] ?? []);
+            $cpu = $host['cpu'] ?? null;
+            $disk = $host['disk'] ?? null;
+            $withHealth = array_values(array_filter($apps, fn ($a) => ! empty($a['health'])));
+            $passing = count(array_filter($withHealth, fn ($a) => ($a['values']['http_ok'] ?? null) == 1));
+
+            $rows = [];
+            foreach ($apps as $a) {
+                $v = (array) ($a['values'] ?? []);
+                $u = (array) ($a['uptime'] ?? []);
+                $ok = $v['http_ok'] ?? null;
+                $sp = M::spark((array) ($a['spark']['req'] ?? []));
+                $rows[] = [
+                    'app' => (string) $a['app'],
+                    'url' => route('cipi-gui.apps.show', ['name' => $a['app'], 'server' => $this->serverId, 'tab' => 'metrics']),
+                    'suspended' => ! empty($a['suspended']),
+                    'health' => empty($a['health']) ? null : [
+                        'tone' => $ok == 1 ? 'ok' : ($ok === null ? 'idle' : 'bad'),
+                        'text' => (isset($v['http_code']) ? (int) $v['http_code'] : '—').' · '.M::format($v['http_ms'] ?? null, 'ms'),
+                    ],
+                    'cpu' => M::format($v['cpu'] ?? null, '%'),
+                    'mem' => M::format($v['mem_mb'] ?? null, 'mb'),
+                    'req' => M::format($v['req'] ?? null, 'count'),
+                    'errors' => M::format($v['http_5xx'] ?? null, 'count'),
+                    'has_errors' => is_numeric($v['http_5xx'] ?? null) && $v['http_5xx'] > 0,
+                    'uptime24' => ['text' => $pct($u['24h'] ?? null), 'tone' => $tone($u['24h'] ?? null)],
+                    'uptime30' => ['text' => $pct($u['30d'] ?? null), 'tone' => $tone($u['30d'] ?? null)],
+                    'spark' => $sp ? ['area' => $sp['area'], 'line' => $sp['line'], 'color' => 'accent'] : null,
+                ];
+            }
+
+            return $view + [
+                'kpis' => [
+                    ['label' => 'CPU', 'value' => M::format($cpu, '%'), 'bar' => ['width' => min(100, (float) $cpu), 'level' => $level($cpu, 75, 90)], 'spark' => $spark('cpu')],
+                    ['label' => 'Memory', 'value' => M::format($host['mem'] ?? null, '%'), 'sub' => M::format($host['mem_used_mb'] ?? null, 'mb').' in use · swap '.M::format($host['swap'] ?? null, '%'), 'spark' => $spark('mem', 'info')],
+                    ['label' => 'Load', 'value' => M::format($host['load1'] ?? null, '', 2), 'sub' => '1-minute average', 'spark' => $spark('load1', 'env')],
+                    ['label' => 'Disk /', 'value' => M::format($disk, '%', 0), 'bar' => ['width' => min(100, (float) $disk), 'level' => $level($disk, 80, 90)]],
+                    ['label' => 'Network', 'value' => '↓ '.M::format($host['net_rx'] ?? null, 'bps'), 'sub' => '↑ '.M::format($host['net_tx'] ?? null, 'bps'), 'spark' => $spark('net_rx', 'info')],
+                    ['label' => 'Healthchecks', 'value' => $withHealth ? $passing.' / '.count($withHealth) : '—', 'sub' => $withHealth ? 'answering as expected' : 'none set — from an app\'s overview'],
+                ],
+                'apps' => $rows,
+                'uptime' => array_map(fn ($u) => $uptimeRow((array) $u, (string) ($u['app'] ?? '?')), array_values((array) ($this->uptime['apps'] ?? []))),
+            ];
+        }
+
+        $row = $this->appRow();
+        $vals = (array) ($row['values'] ?? []);
+        $u = (array) ($row['uptime'] ?? []);
+        $hasHealth = ! empty($row['health']);
+        $incidents = array_reverse((array) ($this->uptime['events'] ?? []));
+
+        return $view + [
+            'hasHealth' => $hasHealth,
+            'kpis' => [
+                ['label' => 'Uptime 24h', 'value' => $hasHealth ? $pct($u['24h'] ?? null) : '—', 'sub' => $hasHealth ? '7d '.$pct($u['7d'] ?? null).' · 30d '.$pct($u['30d'] ?? null) : 'No healthcheck — set one in Overview'],
+                ['label' => 'Response', 'value' => M::format($vals['http_ms'] ?? null, 'ms'), 'sub' => $hasHealth ? 'HTTP '.(isset($vals['http_code']) ? (int) $vals['http_code'] : '—').' · '.($row['health']['url'] ?? '') : 'healthcheck URL', 'spark' => $spark('http_ms', 'info')],
+                ['label' => 'Requests', 'value' => M::format($vals['req'] ?? null, 'count'), 'small' => '/min', 'spark' => $spark('req')],
+                ['label' => '5xx', 'value' => M::format($vals['http_5xx'] ?? null, 'count'), 'small' => '/min', 'spark' => $spark('http_5xx', 'danger')],
+                ['label' => 'CPU', 'value' => M::format($vals['cpu'] ?? null, '%'), 'sub' => 'of one core', 'spark' => $spark('cpu')],
+                ['label' => 'Memory', 'value' => M::format($vals['mem_mb'] ?? null, 'mb'), 'sub' => isset($vals['fpm_procs']) ? (int) $vals['fpm_procs'].' FPM children'.(isset($vals['fpm_max']) ? ' of '.(int) $vals['fpm_max'] : '') : (isset($vals['procs']) ? (int) $vals['procs'].' processes' : ''), 'spark' => $spark('mem_mb', 'env')],
+            ],
+            'uptimeHint' => $hasHealth ? 'Probed every minute: '.($row['health']['url'] ?? '').' (expects '.($row['health']['expect'] ?? 200).')' : 'No healthcheck on this app.',
+            'uptime' => $hasHealth && ! empty($this->uptime) ? [
+                'row' => $uptimeRow($this->uptime, null),
+                'down' => (int) round((float) ($this->uptime['down_minutes'] ?? 0)),
+                'checks' => (int) ($this->uptime['checks'] ?? 0),
+                'avg' => M::format($this->uptime['avg_ms'] ?? null, 'ms'),
+                'incidents' => (int) ($this->uptime['incidents'] ?? 0),
+                'events' => $this->eventRows(array_map(fn ($e) => $e + ['source' => 'health', 'subject' => $this->app], $incidents), false),
+            ] : null,
+        ];
+    }
+
+    /**
+     * A timeline of events, newest first, as its lines are read.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @return list<array<string, mixed>>
+     */
+    protected function eventRows(array $events, bool $showSubject): array
+    {
+        $rows = [];
+        foreach (array_slice($events, 0, 25) as $e) {
+            $source = (string) ($e['source'] ?? '');
+            $status = (string) ($e['status'] ?? '');
+            $rows[] = [
+                'time' => Clock::format((int) ($e['ts'] ?? 0), 'M j, H:i'),
+                'tone' => $source === 'deploy' && $status !== 'crit' ? 'deploy' : substr(M::eventClass($status), 3),
+                'what' => match ($source) {
+                    'deploy' => 'Deploy',
+                    'health' => $status === 'ok' ? 'Back up' : 'Down',
+                    'monitor' => 'Monitor · '.($e['subject'] ?? ''),
+                    'heartbeat' => 'Heartbeat',
+                    default => ucfirst($source),
+                },
+                'subject' => $showSubject && in_array($source, ['deploy', 'health'], true) ? (string) ($e['subject'] ?? '') : null,
+                'summary' => (string) preg_replace('/^(down|back up|deploy) — /', '', (string) ($e['summary'] ?? '')),
+            ];
+        }
+
+        return $rows;
     }
 }

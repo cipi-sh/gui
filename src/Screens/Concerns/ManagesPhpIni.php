@@ -122,6 +122,52 @@ trait ManagesPhpIni
     }
 
     /** Send what changed in the form: one job, one restart of PHP-FPM. */
+    /**
+     * The PHP settings as their page reads them: the settings in their two
+     * groups, each with the name of its field, and what the heading says.
+     *
+     * @return array<string, mixed>|null null before the server answered
+     */
+    public function phpIniView(): ?array
+    {
+        if ($this->phpIni === null) {
+            return null;
+        }
+
+        $groups = [];
+        $moreOwn = 0;
+        foreach ($this->phpIniGroups() as $group => $settings) {
+            $groups[$group] = [];
+            foreach ($settings as $setting) {
+                $own = ! empty($setting['set']);
+                if ($group === 'more' && $own) {
+                    $moreOwn++;
+                }
+                $groups[$group][] = [
+                    'key' => (string) $setting['key'],
+                    'field' => self::phpIniField((string) $setting['key']),
+                    'type' => (string) ($setting['type'] ?? ''),
+                    'value' => (string) ($setting['value'] ?? ''),
+                    'description' => (string) ($setting['description'] ?? ''),
+                    'source' => (string) ($setting['source'] ?? 'unset'),
+                    'server_value' => (string) ($setting['server_value'] ?? ''),
+                    'set' => $own,
+                ];
+            }
+        }
+
+        return [
+            'app' => $this->phpIniApp(),
+            'write' => $this->phpIniMayWrite(),
+            'groups' => $groups,
+            'own' => count(array_filter((array) ($this->phpIni['settings'] ?? []), fn ($s) => ! empty($s['set']))),
+            'more_own' => $moreOwn,
+            'fpm' => (bool) ($this->phpIni['fpm'] ?? true),
+            'versions' => array_values(array_filter((array) ($this->phpIni['versions'] ?? []), 'is_string')),
+            'php' => (string) ($this->phpIni['php'] ?? ''),
+        ];
+    }
+
     public function savePhpIni(): void
     {
         if (! $this->phpIniMayWrite() || $this->phpIni === null) {

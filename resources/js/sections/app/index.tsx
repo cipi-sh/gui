@@ -1,14 +1,19 @@
 import type { ComponentType } from 'react';
 
 import { Access } from './access';
+import { Aws } from './aws';
 import { Cache } from './cache';
 import { Deploy } from './deploy';
 import { Domains } from './domains';
 import { Environment } from './env';
+import { Health, Php } from './health';
+import { AppLogs, AppMetrics } from './mounted';
 import { Octane } from './octane';
 import { Overview } from './overview';
 import { Previews } from './previews';
 import { Routing } from './routing';
+import { Sbom } from './sbom';
+import { Serverless } from './serverless';
 import { Artisan, AuthJson, Commands } from './tools';
 import type { SectionProps } from './types';
 import { Yml } from './yml';
@@ -28,4 +33,11 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     artisan: Artisan,
     run: Commands,
     access: Access,
+    php: Php,
+    health: Health,
+    sbom: Sbom,
+    aws: Aws,
+    serverless: Serverless,
+    metrics: AppMetrics,
+    logs: AppLogs,
 };

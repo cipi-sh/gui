@@ -25,5 +25,6 @@ export type ScreenPayload<S = Record<string, any>, D = Record<string, any>> = {
     children: Record<string, string>;
     events: { name: string; params: Record<string, any> }[];
     redirect: string | null;
+    download?: { name: string; type: string; content: string } | null;
     snapshot: string;
 };

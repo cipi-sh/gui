@@ -73,6 +73,7 @@ final class ScreenRunner
     public static function act(string $snapshot, array $updates = [], ?array $call = null): array
     {
         [$name, $screen] = self::hydrate($snapshot);
+        $download = null;
 
         try {
             foreach ($updates as $path => $value) {
@@ -81,7 +82,7 @@ final class ScreenRunner
             if ($call !== null) {
                 $method = self::action($screen, (string) ($call['method'] ?? ''));
                 if ($method !== null) {
-                    $screen->{$method}(...array_values((array) ($call['params'] ?? [])));
+                    $download = self::download($screen->{$method}(...array_values((array) ($call['params'] ?? []))));
                 }
             }
         } catch (ValidationException $e) {
@@ -89,7 +90,35 @@ final class ScreenRunner
             $screen->setErrorBag(new MessageBag(array_merge($screen->getErrorBag()->toArray(), $e->errors())));
         }
 
-        return self::answer($name, $screen);
+        return self::answer($name, $screen) + ($download !== null ? ['download' => $download] : []);
+    }
+
+    /**
+     * An action that answers with a file (a report, an export): its name, its
+     * type and its bytes go back with the state, and the page saves it. For
+     * files a screen builds in memory — never a path on the disk.
+     *
+     * @return array{name: string, type: string, content: string}|null
+     */
+    private static function download(mixed $returned): ?array
+    {
+        if (! $returned instanceof \Symfony\Component\HttpFoundation\StreamedResponse) {
+            return null;
+        }
+        ob_start();
+        try {
+            $returned->sendContent();
+        } finally {
+            $content = (string) ob_get_clean();
+        }
+        $disposition = (string) $returned->headers->get('Content-Disposition', '');
+        $name = preg_match('/filename="?([^";]+)"?/', $disposition, $m) === 1 ? basename($m[1]) : 'download';
+
+        return [
+            'name' => $name,
+            'type' => (string) $returned->headers->get('Content-Type', 'application/octet-stream'),
+            'content' => base64_encode($content),
+        ];
     }
 
     /**

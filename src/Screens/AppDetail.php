@@ -3893,6 +3893,174 @@ class AppDetail extends Screen
         ];
     }
 
+    /** @return array<string, mixed> */
+    protected function tabViewPhp(): array
+    {
+        return ['ini' => $this->phpIniView()];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewHealth(): array
+    {
+        $st = $this->appStatus;
+        if (! is_array($st)) {
+            return ['status' => null];
+        }
+        $tone = fn (string $class) => ['badge-green' => 'success', 'badge-amber' => 'medium', 'badge-red' => 'destructive'][$class] ?? 'muted';
+        $sched = is_array($st['scheduler'] ?? null) ? $st['scheduler'] : null;
+        $checks = array_values((array) ($st['checks'] ?? []));
+        [$schedLabel, $schedClass] = $this->schedulerStateBadge($sched['state'] ?? null);
+        $valkey = is_array($st['valkey'] ?? null) ? $st['valkey'] : null;
+
+        $processes = [];
+        foreach ((array) ($st['processes'] ?? []) as $proc) {
+            $processes[] = [
+                'name' => (string) ($proc['name'] ?? '—'),
+                'role' => (string) ($proc['role'] ?? ''),
+                'state' => strtolower((string) ($proc['state'] ?? 'unknown')),
+                'tone' => $tone($this->processStateClass($proc['state'] ?? null)),
+            ];
+        }
+        $databases = [];
+        foreach ((array) ($st['databases'] ?? []) as $db) {
+            $databases[] = [
+                'name' => (string) ($db['name'] ?? '—'),
+                'engine' => $this->engineLabel($db['engine'] ?? null),
+                'size' => $this->statusBytes($db['bytes'] ?? null),
+                'tables' => isset($db['tables']) ? (int) $db['tables'] : null,
+            ];
+        }
+
+        return ['status' => [
+            'crit' => (int) ($st['summary']['crit'] ?? count(array_filter($checks, fn ($c) => ($c['level'] ?? '') === 'crit'))),
+            'warn' => (int) ($st['summary']['warn'] ?? count(array_filter($checks, fn ($c) => ($c['level'] ?? '') === 'warn'))),
+            'checked_at' => Clock::local($st['checked_at'] ?? null)?->toIso8601String(),
+            'checks' => array_map(fn ($c) => [
+                'check' => (string) ($c['check'] ?? ''),
+                'level' => (string) ($c['level'] ?? ''),
+                'message' => (string) ($c['message'] ?? $c['check'] ?? ''),
+            ], $checks),
+            'scheduler' => [
+                'state' => (string) ($sched['state'] ?? 'n/a'),
+                'label' => $schedLabel,
+                'tone' => $tone($schedClass),
+                'enabled' => (bool) ($sched['enabled'] ?? false),
+                'last_run' => ! empty($sched['last_run']) ? Clock::local($sched['last_run'])?->format('Y-m-d H:i') : null,
+                'age' => $this->statusAge($sched['age_seconds'] ?? null),
+                'last_exit' => isset($sched['last_exit']) ? (int) $sched['last_exit'] : null,
+            ],
+            'processes' => $processes,
+            'databases' => $databases,
+            'valkey' => $valkey === null ? null : [
+                'reachable' => (bool) ($valkey['reachable'] ?? true),
+                'port' => $valkey['port'] ?? '?',
+                'own' => ($valkey['target'] ?? '') === 'own',
+                'used' => $this->statusBytes($valkey['used_memory'] ?? null),
+                'max' => ! empty($valkey['maxmemory']) ? $this->statusBytes($valkey['maxmemory']) : null,
+                'keys' => isset($valkey['keys']) ? (int) $valkey['keys'] : null,
+            ],
+        ]];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewSbom(): array
+    {
+        $sb = $this->sbom;
+        if (! is_array($sb)) {
+            return ['sbom' => null];
+        }
+        $groups = [];
+        foreach ($this->sbomGroups() as $eco => $list) {
+            $rows = [];
+            foreach ($list as $c) {
+                $group = (string) ($c['group'] ?? '');
+                $rows[] = [
+                    'name' => $this->sbomName($c),
+                    'kind' => str_starts_with($group, 'wordpress-') ? substr($group, 10) : null,
+                    'purl' => (string) ($c['purl'] ?? ''),
+                    'version' => (string) ($c['version'] ?? ''),
+                    'license' => ! empty($c['licenses']) ? implode(' OR ', (array) $c['licenses']) : '',
+                    'dev' => ! empty($c['dev']),
+                ];
+            }
+            $groups[] = ['eco' => (string) $eco, 'label' => $this->sbomEcosystemLabel((string) $eco), 'rows' => $rows];
+        }
+        $counts = [];
+        foreach ((is_array($sb['counts'] ?? null) ? $sb['counts'] : []) as $eco => $n) {
+            $counts[] = ['eco' => (string) $eco, 'count' => (int) $n];
+        }
+
+        return ['sbom' => [
+            'total' => (int) ($sb['total'] ?? 0),
+            'counts' => $counts,
+            'release' => (string) ($sb['release'] ?? '?'),
+            'commit' => ! empty($sb['commit']) ? substr((string) $sb['commit'], 0, 12) : null,
+            'sources' => array_values(array_map('strval', (array) ($sb['sources'] ?? []))),
+            'generated_at' => Clock::local($sb['generated_at'] ?? null)?->toIso8601String(),
+            'warnings' => array_values(array_map('strval', (array) ($sb['warnings'] ?? []))),
+            'groups' => $groups,
+        ]];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewAws(): array
+    {
+        $aa = $this->appAws;
+        $db = is_array($aa['database'] ?? null) ? $aa['database'] : null;
+        $cache = is_array($aa['cache'] ?? null) ? $aa['cache'] : null;
+
+        return [
+            'target_label' => is_array($aa) ? $this->awsTargetLabel((string) ($aa['target'] ?? '')) : '',
+            'server_url' => $this->serverId ? route('cipi-gui.server-manage', ['serverId' => $this->serverId, 'tab' => 'aws']) : null,
+            'db_engine' => $db ? \CipiGui\Support\AwsData::engineLabel($db['engine'] ?? null, $db['version'] ?? null) : '',
+            'db_since' => $db && ! empty($db['since']) ? (Clock::local($db['since'])?->toIso8601String() ?? (string) $db['since']) : null,
+            'cache_engine' => $cache ? \CipiGui\Support\AwsData::engineLabel('valkey', $cache['version'] ?? null) : '',
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewServerless(): array
+    {
+        $as = $this->appSls ?? [];
+        $primary = is_array($as['primary'] ?? null) ? $as['primary'] : [];
+        $env = is_array($as['env'] ?? null) ? $as['env'] : [];
+        $iso = fn ($value) => Clock::local($value ?: null)?->toIso8601String();
+
+        return [
+            'server_url' => $this->serverId ? route('cipi-gui.server-manage', ['serverId' => $this->serverId, 'tab' => 'serverless']) : null,
+            'deployed_at' => $iso($as['deployed_at'] ?? null),
+            'synced_at' => $iso($env['synced_at'] ?? null),
+            'cutover_at' => $iso($primary['cutover_at'] ?? null),
+            'failback_at' => $iso($primary['failback_at'] ?? null),
+        ];
+    }
+
+    /**
+     * Metrics and logs are screens of their own, mounted in the page: opened
+     * with this app and this server, chosen here and signed.
+     *
+     * @return array<string, mixed>
+     */
+    protected function tabViewMetrics(): array
+    {
+        $this->child('metrics', ['serverId' => $this->serverId, 'app' => $this->appName]);
+
+        return [];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewLogs(): array
+    {
+        $this->child('log-viewer', [
+            'app' => $this->appName,
+            'serverId' => $this->serverId,
+            'isCustomApp' => (bool) ($this->app['custom'] ?? false),
+            'appType' => $this->appType($this->app ?? []),
+        ]);
+
+        return [];
+    }
+
     /**
      * The choices of a select, in their order, as the page reads them — with
      * the value in use first when it is not one of them.

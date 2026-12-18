@@ -141,6 +141,17 @@ export function useScreen<S = Record<string, any>, D = Record<string, any>>(init
             emit(event.name, event.params ?? {});
             window.dispatchEvent(new CustomEvent(`cipi:${event.name}`, { detail: event.params ?? {} }));
         }
+        // A file the action made (a report, an export): saved from here.
+        if (next.download) {
+            const bytes = Uint8Array.from(atob(next.download.content), (c) => c.charCodeAt(0));
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([bytes], { type: next.download.type }));
+            link.download = next.download.name;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+        }
         if (next.redirect) {
             router.visit(next.redirect);
         }

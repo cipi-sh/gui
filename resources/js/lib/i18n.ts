@@ -23,7 +23,8 @@ export function locale(): string {
 export function t(text: string, replace?: Record<string, string | number | null | undefined>): string {
     let line = messages[text] ?? text;
     if (replace) {
-        for (const [key, value] of Object.entries(replace)) {
+        // The longest name first: ":pages" is not ":page" followed by an s.
+        for (const [key, value] of Object.entries(replace).sort((a, b) => b[0].length - a[0].length)) {
             line = line.split(`:${key}`).join(value == null ? '' : String(value));
         }
     }

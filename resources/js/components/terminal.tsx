@@ -18,6 +18,7 @@ export function Terminal({
     follow = false,
     className,
     maxHeight = '24rem',
+    empty,
 }: {
     lines: string[] | string;
     title?: string;
@@ -26,6 +27,8 @@ export function Terminal({
     follow?: boolean;
     className?: string;
     maxHeight?: string;
+    /** What to say when there is not a line. */
+    empty?: string;
 }) {
     const list = Array.isArray(lines) ? lines : String(lines ?? '').split('\n');
     const text = list.join('\n');
@@ -83,6 +86,7 @@ export function Terminal({
                     pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
                 }}
             >
+                {text === '' && empty && <div className="text-[#9AA69E]">{empty}</div>}
                 {list.map((line, i) => (
                     <div key={i} className={cn(line.startsWith('$ ') && 'text-[#A3E635]')}>
                         {line === '' ? '\u00a0' : line}

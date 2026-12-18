@@ -508,6 +508,11 @@ function handle(string $method, string $route, array $body, array $query, string
         return ipWhitelistRoute($method, $p(1), $body, $s);
     }
 
+    // Metrics: the last minute, the history, uptime, events, the collector's settings
+    if ($r('/metrics(/series|/uptime|/events|/settings|/heartbeat|/heartbeat/test)?')) {
+        return metricsRoute($method, $p(1), $body, $query, $s);
+    }
+
     throw new DemoHttpError(404, "No demo route for {$method} /api{$route}");
 }
 
@@ -1179,6 +1184,30 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
             }
 
             return [200, ['data' => ['app' => $name, 'enabled' => $sub === '/search/enable']]];
+    }
+
+    if ($method === 'GET' && $sub === '/status') {
+        return [200, ['data' => demoAppStatus($name, $a, $s)]];
+    }
+    if ($method === 'GET' && $sub === '/sbom') {
+        return [200, demoAppSbom($name, $a, (string) ($query['format'] ?? 'summary'), ! empty($query['dev']))];
+    }
+    if ($method === 'GET' && $sub === '/metrics') {
+        return [200, ['data' => demoSeries($name, array_filter(explode(',', (string) ($query['metrics'] ?? ''))), (string) ($query['range'] ?? '24h'), $a)]];
+    }
+    if ($sub === '/disable-functions') {
+        $a['disable_functions'] ??= [];
+        if ($method === 'POST') {
+            $names = array_values(array_filter(array_map('strval', (array) ($body['functions'] ?? [])), fn ($f) => preg_match('/^[a-z_][a-z0-9_]*$/', $f) === 1));
+            if ($names === []) {
+                throw new DemoHttpError(422, 'Name at least one PHP function to disable.');
+            }
+
+            return $job('app-disable-functions', ['functions' => $names]);
+        }
+        if ($method === 'GET') {
+            return [200, ['data' => ['app' => $name, 'functions' => $a['disable_functions'], 'suggested' => ['exec', 'passthru', 'shell_exec', 'system', 'proc_open', 'popen']]]];
+        }
     }
 
     throw new DemoHttpError(404, "No demo route for {$method} /api/apps/{$name}{$sub}");
@@ -2573,6 +2602,14 @@ function runJob(array &$s, string $type, array $p): array
 
             return [true, implode("\n", $lines), ['scope' => $own ? 'app' : 'server'] + ($own ? ['app' => $app] : []) + ['unset' => array_values($p['keys']), 'restarted' => $versions]];
 
+        case 'app-disable-functions':
+            $have = (array) ($s['apps'][$app]['disable_functions'] ?? []);
+            $s['apps'][$app]['disable_functions'] = array_values(array_unique(array_merge($have, (array) $p['functions'])));
+            $version = (string) ($s['apps'][$app]['info']['php'] ?? '');
+
+            return [true, "  ✓ disable_functions of '{$app}': ".implode(', ', $s['apps'][$app]['disable_functions'])."\n  ✓ php{$version}-fpm restarted",
+                ['app' => $app, 'functions' => $s['apps'][$app]['disable_functions'], 'restarted' => [$version]]];
+
         case 'php-install':
             $v = $p['version'];
             foreach ($s['php']['versions'] as $row) {
@@ -3746,5 +3783,364 @@ function demoAcme(string $profile): array
 
     return ['ca' => 'custom', 'server' => 'https://ca.internal.example.com:9000/acme/acme/directory', 'eab' => false, 'eab_kid' => null,
         'set_at' => '2026-12-15T09:00:00Z', 'reachable' => true, 'error' => null, 'certificates' => ['shopstg.example.net', 'panel.staging.example.net']];
+}
+
+// ── Metrics (cipi metrics): invented, steady figures for the demo ────────────
+
+/** A number in [0, 1) that is always the same for the same words: the demo's figures do not jump at every read. */
+function demoNoise(string ...$parts): float
+{
+    return (hexdec(substr(md5(implode('|', $parts)), 0, 7)) % 100000) / 100000;
+}
+
+/** How busy the hour is, 0.25 at night to 1 in the afternoon. */
+function demoDayCurve(int $ts): float
+{
+    $hour = ($ts % 86400) / 3600;
+
+    return 0.25 + 0.75 * max(0.0, sin(($hour - 6) / 24 * 2 * M_PI)) ** 0.8;
+}
+
+/** One figure of a metric at a minute, for the server (subject "host") or an app. */
+function demoMetricAt(string $subject, string $metric, int $ts, array $app = []): ?float
+{
+    $slot = intdiv($ts, 300);
+    $n = demoNoise($subject, $metric, (string) $slot);
+    $day = demoDayCurve($ts);
+    $weight = 0.4 + demoNoise($subject, 'weight') * 1.6;    // how big the app is
+    $info = $app['info'] ?? [];
+    $isNode = ! empty($info['node']);
+
+    if ($subject === 'host') {
+        return match ($metric) {
+            'cpu' => round(8 + 30 * $day + 9 * $n, 1),
+            'mem' => round(57 + 6 * $day + 2 * $n, 1),
+            'mem_used_mb' => round(4600 + 500 * $day + 160 * $n),
+            'load1' => round(0.25 + 1.2 * $day + 0.35 * $n, 2),
+            'disk' => 43.0,
+            'net_rx' => round(40000 + 900000 * $day * (0.6 + 0.8 * $n)),
+            'net_tx' => round(90000 + 2400000 * $day * (0.6 + 0.8 * $n)),
+            'swap' => 3.0,
+            default => null,
+        };
+    }
+
+    $req = round((6 + 220 * $day * (0.7 + 0.6 * $n)) * $weight);
+    $slow = demoNoise($subject, 'slow', (string) intdiv($ts, 3600)) > 0.96;
+    $hasHealth = ! empty($app['health']['enabled']);
+
+    return match ($metric) {
+        'req' => $req,
+        'http_5xx' => demoNoise($subject, '5xx', (string) $slot) > 0.93 ? (float) (1 + (int) (3 * $n)) : 0.0,
+        'http_ms' => $hasHealth ? round((70 + 60 * $day + 40 * $n) * ($slow ? 3.2 : 1)) : null,
+        'http_ok' => $hasHealth ? 1.0 : null,
+        'cpu' => round((2 + 22 * $day * (0.6 + 0.8 * $n)) * min(1.6, $weight), 1),
+        'mem_mb' => round((150 + 70 * $day + 25 * $n) * (0.7 + 0.4 * $weight)),
+        'fpm_procs' => $isNode || ! empty($info['octane']) ? null : (float) max(2, round(2 + 6 * $day * $weight * (0.6 + 0.6 * $n))),
+        'fpm_max' => $isNode || ! empty($info['octane']) ? null : 12.0,
+        'fpm_saturated' => $isNode || ! empty($info['octane']) ? null : (demoNoise($subject, 'sat', (string) $slot) > 0.985 ? 1.0 : 0.0),
+        'workers_up' => $isNode || ! empty($info['custom']) ? null : 2.0,
+        'workers_total' => $isNode || ! empty($info['custom']) ? null : 2.0,
+        default => null,
+    };
+}
+
+/** ~240 points of [ts, avg, max] per metric, as `cipi metrics series` gives them. */
+function demoSeries(string $subject, array $metrics, string $range, array $app = []): array
+{
+    $seconds = ['1h' => 3600, '6h' => 21600, '24h' => 86400, '7d' => 604800, '30d' => 2592000][$range] ?? 86400;
+    $step = max(60, (int) (ceil($seconds / 240 / 60) * 60));
+    $to = intdiv(time(), $step) * $step;
+    $from = $to - $seconds;
+    $series = [];
+    foreach ($metrics as $metric) {
+        $points = [];
+        for ($t = $from; $t <= $to; $t += $step) {
+            $v = demoMetricAt($subject, $metric, $t, $app);
+            if ($v === null) {
+                continue;
+            }
+            // The peak of the points a rollup stands for: a little over their average.
+            $peak = $step > 60 ? round($v * (1.08 + 0.25 * demoNoise($subject, $metric, 'peak', (string) $t)), 2) : $v;
+            $points[] = [$t, $v, $peak];
+        }
+        $series[$metric] = $points;
+    }
+
+    return ['subject' => $subject, 'range' => $range, 'step' => $step, 'from' => $from, 'to' => $to, 'series' => $series];
+}
+
+/** The days of the last month an app answered its healthcheck, in percent; a day or two below 100. */
+function demoUptimeDays(string $app): array
+{
+    $today = intdiv(time(), 86400);
+    $days = [];
+    for ($i = 29; $i >= 0; $i--) {
+        $day = $today - $i;
+        $n = demoNoise($app, 'uptime', (string) $day);
+        $days[] = [$day * 86400, $n > 0.95 ? round(97.5 + 2 * demoNoise($app, 'dip', (string) $day), 2) : ($n > 0.88 ? 99.93 : 100.0)];
+    }
+
+    return $days;
+}
+
+function demoMetricsEvents(array $s, ?string $app): array
+{
+    $now = intdiv(time(), 60) * 60;
+    $events = [];
+    foreach ($s['apps'] as $name => $a) {
+        if ($app !== null && $app !== $name) {
+            continue;
+        }
+        foreach (array_slice($a['audit'] ?? [], 0, 4) as $record) {
+            $ts = strtotime((string) ($record['ts'] ?? '')) ?: 0;
+            if ($ts > 0) {
+                $failed = ($record['event'] ?? '') === 'failed';
+                $events[] = ['ts' => $ts, 'source' => 'deploy', 'subject' => $name, 'status' => $failed ? 'crit' : 'ok',
+                    'summary' => 'deploy — release '.($record['release'] ?? '?').($failed ? ' failed' : ' is live')];
+            }
+        }
+        if (! empty($a['health']['enabled']) && demoNoise($name, 'incident') > 0.5) {
+            $at = $now - 3600 * (5 + (int) (40 * demoNoise($name, 'incident-at')));
+            $events[] = ['ts' => $at, 'source' => 'health', 'subject' => $name, 'status' => 'crit', 'summary' => 'down — HTTP 502 from '.($a['health']['url'] ?? '')];
+            $events[] = ['ts' => $at + 240, 'source' => 'health', 'subject' => $name, 'status' => 'ok', 'summary' => 'back up — after 4 min'];
+        }
+    }
+    if ($app === null) {
+        $events[] = ['ts' => $now - 3600 * 9, 'source' => 'monitor', 'subject' => 'disk', 'status' => 'warn', 'summary' => '/ at 81%: above the 80% threshold'];
+        $events[] = ['ts' => $now - 3600 * 7, 'source' => 'monitor', 'subject' => 'disk', 'status' => 'ok', 'summary' => '/ back to 43% after the log rotation'];
+    }
+    usort($events, fn ($x, $y) => $y['ts'] <=> $x['ts']);
+
+    return $events;
+}
+
+function metricsRoute(string $method, string $sub, array $body, array $query, array &$s): array
+{
+    $s['metrics'] ??= [
+        'enabled' => true, 'probe' => true,
+        'retention' => ['raw_days' => 7, 'rollup_days' => 30, 'resolution_minutes' => 15, 'events_days' => 90],
+        'heartbeat' => ['enabled' => false, 'every' => 1],
+        'openmetrics' => ['enabled' => false],
+    ];
+    $m = &$s['metrics'];
+    $now = intdiv(time(), 60) * 60;
+    $appName = isset($query['app']) && is_string($query['app']) && isset($s['apps'][$query['app']]) ? $query['app'] : null;
+
+    if ($method === 'GET' && $sub === '') {
+        $apps = [];
+        foreach ($s['apps'] as $name => $a) {
+            $health = ! empty($a['health']['enabled']) ? ['url' => $a['health']['url'], 'expect' => (int) ($a['health']['expect'] ?? 200)] : null;
+            $values = [];
+            foreach (['cpu', 'mem_mb', 'req', 'http_5xx', 'http_ms', 'http_ok', 'fpm_procs', 'fpm_max', 'workers_up', 'workers_total'] as $metric) {
+                $v = demoMetricAt($name, $metric, $now, $a);
+                if ($v !== null) {
+                    $values[$metric] = $v;
+                }
+            }
+            if ($health !== null) {
+                $values['http_code'] = $health['expect'];
+            }
+            $days = array_column(demoUptimeDays($name), 1);
+            $spark = [];
+            for ($t = $now - 3540; $t <= $now; $t += 60) {
+                $spark[] = demoMetricAt($name, 'req', $t, $a);
+            }
+            $apps[] = [
+                'app' => $name,
+                'suspended' => ! empty($a['info']['suspended']),
+                'health' => $health,
+                'values' => $values,
+                'uptime' => $health ? ['24h' => end($days), '7d' => round(array_sum(array_slice($days, -7)) / 7, 2), '30d' => round(array_sum($days) / count($days), 2)] : [],
+                'spark' => ['req' => $spark],
+            ];
+        }
+        $host = [];
+        foreach (['cpu', 'mem', 'mem_used_mb', 'load1', 'disk', 'net_rx', 'net_tx', 'swap'] as $metric) {
+            $host[$metric] = demoMetricAt('host', $metric, $now);
+        }
+
+        return [200, ['data' => [
+            'collector' => ['enabled' => (bool) $m['enabled'], 'sqlite' => true, 'last_run' => $m['enabled'] ? $now : $now - 7200],
+            'host' => ['ts' => $now, 'values' => $host],
+            'apps' => $apps,
+        ]]];
+    }
+    if ($method === 'GET' && $sub === '/series') {
+        return [200, ['data' => demoSeries('host', array_filter(explode(',', (string) ($query['metrics'] ?? ''))), (string) ($query['range'] ?? '24h'))]];
+    }
+    if ($method === 'GET' && $sub === '/events') {
+        return [200, ['data' => ['events' => array_slice(demoMetricsEvents($s, $appName), 0, max(1, min(500, (int) ($query['limit'] ?? 100))))]]];
+    }
+    if ($method === 'GET' && $sub === '/uptime') {
+        $one = function (string $name) use ($s): array {
+            $days = demoUptimeDays($name);
+            $pcts = array_column($days, 1);
+            $uptime = round(array_sum($pcts) / count($pcts), 3);
+            $down = (int) round((100 - $uptime) / 100 * 30 * 1440);
+
+            return ['app' => $name, 'days' => $days, 'uptime' => $uptime, 'checks' => 30 * 1440, 'down_minutes' => $down,
+                'avg_ms' => demoMetricAt($name, 'http_ms', intdiv(time(), 300) * 300, $s['apps'][$name]), 'incidents' => $down > 0 ? max(1, intdiv($down, 12)) : 0,
+                'events' => array_values(array_filter(demoMetricsEvents($s, $name), fn ($e) => $e['source'] === 'health'))];
+        };
+        if ($appName !== null) {
+            return [200, ['data' => empty($s['apps'][$appName]['health']['enabled']) ? [] : $one($appName)]];
+        }
+        $rows = [];
+        foreach ($s['apps'] as $name => $a) {
+            if (! empty($a['health']['enabled'])) {
+                $rows[] = array_diff_key($one($name), ['events' => true]);
+            }
+        }
+
+        return [200, ['data' => ['apps' => $rows]]];
+    }
+    if ($sub === '/settings') {
+        if ($method !== 'GET') {
+            foreach (['enabled', 'probe'] as $flag) {
+                if (array_key_exists($flag, $body)) {
+                    $m[$flag] = (bool) $body[$flag];
+                }
+            }
+            foreach (['raw_days' => [1, 90], 'rollup_days' => [1, 400], 'resolution_minutes' => [5, 60], 'events_days' => [7, 730]] as $key => [$min, $max]) {
+                if (isset($body[$key])) {
+                    $m['retention'][$key] = max($min, min($max, (int) $body[$key]));
+                }
+            }
+        }
+
+        return [200, ['data' => $m + ['database' => ['bytes' => 18874368, 'samples' => 10080, 'rollups' => 2880, 'events' => 214]]]];
+    }
+    if ($sub === '/heartbeat') {
+        if ($method === 'DELETE') {
+            $m['heartbeat'] = ['enabled' => false, 'every' => 1];
+        } else {
+            $url = (string) ($body['url'] ?? '');
+            if (! preg_match('#^https://[^/\s]+#', $url, $hm)) {
+                throw new DemoHttpError(422, 'The heartbeat URL must be an https:// address.');
+            }
+            $m['heartbeat'] = ['enabled' => true, 'every' => max(1, min(60, (int) ($body['every'] ?? 1))), 'url_host' => parse_url($url, PHP_URL_HOST), 'last_ok' => true, 'last_code' => 200];
+        }
+
+        return [200, ['data' => $m['heartbeat']]];
+    }
+    if ($method === 'POST' && $sub === '/heartbeat/test') {
+        return [200, ['data' => ['code' => 200, 'host' => $m['heartbeat']['url_host'] ?? '', 'ok' => true]]];
+    }
+
+    throw new DemoHttpError(404, "No demo route for {$method} /api/metrics{$sub}");
+}
+
+// ── App → Health and SBOM (cipi app status, cipi app sbom) ───────────────────
+
+/** How the app is doing inside: scheduler, processes, databases, Valkey, what its .env gets wrong. */
+function demoAppStatus(string $name, array $a, array $s): array
+{
+    $info = $a['info'];
+    $isNode = ! empty($info['node']);
+    $isCustom = ! empty($info['custom']);
+    $isLaravel = ! $isNode && ! $isCustom;
+    $now = time();
+    $checks = [];
+    if ($isLaravel && ($a['env']['APP_DEBUG'] ?? 'false') === 'true') {
+        $checks[] = ['check' => 'app_debug', 'level' => 'crit', 'message' => 'APP_DEBUG=true in production: errors show the code, the queries and the environment to every visitor.'];
+    }
+    if ($isLaravel && ($a['env']['LOG_LEVEL'] ?? '') === 'debug') {
+        $checks[] = ['check' => 'log_level', 'level' => 'warn', 'message' => 'LOG_LEVEL=debug: the log grows by megabytes a day.'];
+    }
+    if ($isLaravel && ($a['env']['SESSION_DRIVER'] ?? '') === 'file') {
+        $checks[] = ['check' => 'session_driver', 'level' => 'info', 'message' => 'SESSION_DRIVER=file: sessions are lost at every deploy. Valkey keeps them.'];
+    }
+    $processes = [];
+    if ($isLaravel) {
+        $processes[] = ['name' => "{$name}-worker-default:{$name}-worker-default_00", 'role' => 'queue worker', 'state' => 'RUNNING'];
+        $processes[] = ['name' => "{$name}-worker-default:{$name}-worker-default_01", 'role' => 'queue worker', 'state' => 'RUNNING'];
+        if (! empty($info['octane'])) {
+            $processes[] = ['name' => "{$name}-octane", 'role' => 'octane', 'state' => 'RUNNING'];
+        }
+    } elseif ($isNode && ($info['node_mode'] ?? '') === 'ssr') {
+        $processes[] = ['name' => "{$name}-node", 'role' => 'node server', 'state' => 'RUNNING'];
+    }
+    $databases = [];
+    if ($isLaravel) {
+        $databases[] = ['name' => $name, 'engine' => $info['engine'] ?? 'mariadb', 'bytes' => (int) (48e6 + 9e8 * demoNoise($name, 'db')), 'tables' => 24 + (int) (60 * demoNoise($name, 'tables'))];
+    }
+    foreach ((array) ($info['databases'] ?? []) as $db) {
+        $databases[] = ['name' => $db['name'] ?? '', 'engine' => $db['engine'] ?? 'mariadb', 'bytes' => (int) (2e7 + 2e8 * demoNoise((string) ($db['name'] ?? ''), 'db')), 'tables' => 12];
+    }
+
+    return [
+        'app' => $name,
+        'checked_at' => gmdate('c', $now),
+        'summary' => ['crit' => count(array_filter($checks, fn ($c) => $c['level'] === 'crit')), 'warn' => count(array_filter($checks, fn ($c) => $c['level'] === 'warn'))],
+        'checks' => $checks,
+        'scheduler' => $isLaravel
+            ? ['state' => 'ok', 'enabled' => true, 'last_run' => gmdate('c', $now - 23), 'age_seconds' => 23, 'last_exit' => 0]
+            : ['state' => 'n/a', 'enabled' => false],
+        'processes' => $processes,
+        'databases' => $databases,
+        'valkey' => $isLaravel ? [
+            'reachable' => true, 'target' => (($s['valkey'][$name] ?? 'shared') === 'own') ? 'own' : 'shared', 'port' => (($s['valkey'][$name] ?? 'shared') === 'own') ? 6381 : 6379,
+            'used_memory' => (int) (6e6 + 4e7 * demoNoise($name, 'valkey')), 'maxmemory' => 268435456, 'keys' => 900 + (int) (9000 * demoNoise($name, 'keys')),
+        ] : null,
+    ];
+}
+
+/** What the release is made of, as `cipi app sbom` reads it from the lock files: a summary, or a CycloneDX / SPDX document. */
+function demoAppSbom(string $name, array $a, string $format, bool $dev): array
+{
+    $info = $a['info'];
+    $isNode = ! empty($info['node']);
+    $composer = [
+        ['laravel/framework', 'v13.2.0', 'MIT'], ['laravel/octane', 'v2.9.1', 'MIT'], ['laravel/horizon', 'v5.33.0', 'MIT'], ['laravel/scout', 'v10.15.2', 'MIT'],
+        ['livewire/livewire', 'v3.6.4', 'MIT'], ['filament/filament', 'v4.1.3', 'MIT'], ['spatie/laravel-permission', '6.21.0', 'MIT'], ['spatie/laravel-medialibrary', '11.13.0', 'MIT'],
+        ['guzzlehttp/guzzle', '7.10.0', 'MIT'], ['monolog/monolog', '3.9.0', 'MIT'], ['nesbot/carbon', '3.10.1', 'MIT'], ['symfony/http-foundation', 'v7.3.4', 'MIT'],
+        ['league/flysystem', '3.30.0', 'MIT'], ['meilisearch/meilisearch-php', 'v1.15.0', 'MIT'], ['cipi/agent', '2.4.0', 'MIT'], ['ramsey/uuid', '4.9.0', 'MIT'],
+    ];
+    $composerDev = [['phpunit/phpunit', '12.3.8', 'BSD-3-Clause'], ['laravel/pint', 'v1.24.0', 'MIT'], ['fakerphp/faker', 'v1.24.1', 'MIT'], ['mockery/mockery', '1.6.12', 'BSD-3-Clause']];
+    $npm = [['vite', '7.1.5', 'MIT'], ['tailwindcss', '4.1.13', 'MIT'], ['alpinejs', '3.15.0', 'MIT'], ['axios', '1.12.2', 'MIT'], ['laravel-vite-plugin', '2.0.1', 'MIT']];
+    if ($isNode) {
+        $composer = $composerDev = [];
+        $npm = [['next', '15.5.3', 'MIT'], ['react', '19.1.1', 'MIT'], ['react-dom', '19.1.1', 'MIT'], ['tailwindcss', '4.1.13', 'MIT'], ['zod', '4.1.8', 'MIT'], ['typescript', '5.9.2', 'Apache-2.0']];
+    }
+    $components = [];
+    foreach ($composer as [$n, $v, $l]) {
+        [$group, $pkg] = explode('/', $n);
+        $components[] = ['ecosystem' => 'composer', 'group' => $group, 'name' => $pkg, 'version' => $v, 'licenses' => [$l], 'purl' => "pkg:composer/{$n}@{$v}", 'dev' => false];
+    }
+    if ($dev) {
+        foreach ($composerDev as [$n, $v, $l]) {
+            [$group, $pkg] = explode('/', $n);
+            $components[] = ['ecosystem' => 'composer', 'group' => $group, 'name' => $pkg, 'version' => $v, 'licenses' => [$l], 'purl' => "pkg:composer/{$n}@{$v}", 'dev' => true];
+        }
+    }
+    foreach ($npm as [$n, $v, $l]) {
+        $components[] = ['ecosystem' => 'npm', 'group' => '', 'name' => $n, 'version' => $v, 'licenses' => [$l], 'purl' => "pkg:npm/{$n}@{$v}", 'dev' => false];
+    }
+    $release = (string) (($a['audit'][0]['release'] ?? null) ?: '1');
+    $commit = (string) ($a['audit'][0]['commit'] ?? '');
+    $counts = [];
+    foreach ($components as $c) {
+        $counts[$c['ecosystem']] = ($counts[$c['ecosystem']] ?? 0) + 1;
+    }
+
+    if ($format === 'cyclonedx') {
+        return ['bomFormat' => 'CycloneDX', 'specVersion' => '1.6', 'version' => 1,
+            'metadata' => ['timestamp' => gmdate('c'), 'component' => ['type' => 'application', 'name' => $name, 'version' => $release]],
+            'components' => array_map(fn ($c) => ['type' => 'library', 'name' => ($c['group'] !== '' ? $c['group'].'/' : '').$c['name'], 'version' => $c['version'], 'purl' => $c['purl'],
+                'licenses' => array_map(fn ($l) => ['license' => ['id' => $l]], $c['licenses'])], $components)];
+    }
+    if ($format === 'spdx') {
+        return ['spdxVersion' => 'SPDX-2.3', 'dataLicense' => 'CC0-1.0', 'SPDXID' => 'SPDXRef-DOCUMENT', 'name' => "{$name}-{$release}",
+            'creationInfo' => ['created' => gmdate('c'), 'creators' => ['Tool: cipi']],
+            'packages' => array_map(fn ($c, $i) => ['SPDXID' => 'SPDXRef-Package-'.$i, 'name' => ($c['group'] !== '' ? $c['group'].'/' : '').$c['name'], 'versionInfo' => $c['version'],
+                'licenseConcluded' => implode(' OR ', $c['licenses']), 'downloadLocation' => 'NOASSERTION'], $components, array_keys($components))];
+    }
+
+    return ['data' => [
+        'app' => $name, 'release' => $release, 'commit' => $commit, 'generated_at' => gmdate('c'),
+        'sources' => array_values(array_filter([$composer ? 'composer.lock' : null, 'package-lock.json'])),
+        'total' => count($components), 'counts' => $counts, 'components' => $components, 'warnings' => [],
+    ]];
 }
 
