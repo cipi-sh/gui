@@ -3,6 +3,7 @@ import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 
+import { Crash } from '@/components/crash';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeAppearance } from '@/hooks/use-appearance';
@@ -58,7 +59,9 @@ createInertiaApp({
         useShared(shared);
         createRoot(el).render(
             <TooltipProvider delayDuration={200}>
-                <App {...props} />
+                <Crash>
+                    <App {...props} />
+                </Crash>
                 <Toaster position="bottom-right" closeButton />
             </TooltipProvider>,
         );

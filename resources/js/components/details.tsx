@@ -17,9 +17,12 @@ export function Detail({ label, children, mono, className }: { label: ReactNode;
     );
 }
 
-/** The classes of a native select: the same box as an input — height, border, fill, focus — with the browser's own list. */
+/**
+ * The classes of a native select: the same box as an input — height, border, fill, focus — with the browser's own list.
+ * The browser's arrow is replaced by the panel's (select-box): with its own, a select's text begins four pixels after an input's.
+ */
 export const selectClass =
-    'h-9 w-full min-w-0 border border-input bg-transparent px-3 text-base outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30 [&>option]:bg-popover [&>option]:text-popover-foreground';
+    'select-box h-9 w-full min-w-0 border border-input bg-transparent pr-8 pl-3 text-base outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30 [&>option]:bg-popover [&>option]:text-popover-foreground';
 
 /** The browser's own select, in the panel's dress: the right one for a long list on a phone. */
 export function NativeSelect({ className, ...props }: ComponentProps<'select'>) {

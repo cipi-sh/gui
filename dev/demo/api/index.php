@@ -27,6 +27,10 @@ const JOB_PENDING_SECONDS = 0.6;
 const JOB_RUNNING_SECONDS = 2.4;
 /** The RAM of a demo server, for the share every cache in memory may take (a quarter). */
 const DEMO_RAM_MB = 4096;
+/** A dump upload: the largest file a demo server accepts, and the size of a piece. */
+const DEMO_UPLOAD_MAX = 2147483648;
+const DEMO_UPLOAD_CHUNK = 8388608;
+
 /** The php.ini values a server installed by Cipi starts with, before anyone sets one. */
 const DEMO_INI_CIPI = ['memory_limit' => '256M', 'upload_max_filesize' => '256M', 'post_max_size' => '256M', 'max_execution_time' => '300', 'max_input_time' => '300', 'expose_php' => 'Off'];
 
@@ -279,7 +283,73 @@ function handle(string $method, string $route, array $body, array $query, string
         $engine = $query['engine'] ?? null;
         $dbs = array_values(array_filter($s['dbs'], fn ($d) => $engine === null || $d['engine'] === $engine));
 
-        return [200, ['data' => $dbs]];
+        return [200, ['data' => array_map(fn (array $db) => demoDbRow($db, $s), $dbs)]];
+    }
+
+    // A dump sent from the browser in pieces (API 1.39+): its limits, its start, each chunk in order, its end.
+    if ($method === 'GET' && $r('/dbs/uploads/limits')) {
+        return [200, ['data' => ['max_size' => DEMO_UPLOAD_MAX, 'chunk_size' => DEMO_UPLOAD_CHUNK, 'extensions' => ['sql', 'sql.gz']]]];
+    }
+    if ($method === 'POST' && $r('/dbs/uploads')) {
+        $filename = (string) ($body['filename'] ?? '');
+        $size = (int) ($body['size'] ?? 0);
+        if (! preg_match('/\.sql(\.gz)?$/i', $filename)) {
+            throw new DemoHttpError(422, 'Only .sql and .sql.gz files can be restored.');
+        }
+        if ($size < 1 || $size > DEMO_UPLOAD_MAX) {
+            throw new DemoHttpError(422, 'The dump is larger than this server accepts.');
+        }
+        $id = demoUuid();
+        $s['uploads'][$id] = ['filename' => basename($filename), 'size' => $size, 'received' => 0, 'next' => 0];
+
+        return [201, ['data' => ['upload_id' => $id, 'size' => $size, 'chunk_size' => DEMO_UPLOAD_CHUNK, 'chunks' => (int) ceil($size / DEMO_UPLOAD_CHUNK), 'max_size' => DEMO_UPLOAD_MAX]]];
+    }
+    if ($method === 'POST' && $r('/dbs/uploads/([0-9a-f-]{36})/chunks')) {
+        $id = $p(1);
+        if (! isset($s['uploads'][$id])) {
+            throw new DemoHttpError(404, 'Upload not found');
+        }
+        $index = (int) ($_POST['index'] ?? -1);
+        $upload = $s['uploads'][$id];
+        if ($index !== $upload['next']) {
+            throw new DemoHttpError(409, "Chunk {$index} is out of order: the next one is {$upload['next']}");
+        }
+        // The demo counts the bytes and keeps none of them.
+        $upload['received'] = min($upload['size'], $upload['received'] + (int) ($_FILES['chunk']['size'] ?? 0));
+        $upload['next']++;
+        $s['uploads'][$id] = $upload;
+
+        return [200, ['data' => ['upload_id' => $id, 'received' => $upload['received'], 'size' => $upload['size'], 'next' => $upload['next'], 'complete' => $upload['received'] >= $upload['size']]]];
+    }
+    if ($method === 'DELETE' && $r('/dbs/uploads/([0-9a-f-]{36})')) {
+        unset($s['uploads'][$p(1)]);
+
+        return [200, ['data' => ['deleted' => true]]];
+    }
+
+    // A database shown as an app's (cipi db link): a label kept with the database, nothing written to the app.
+    if ($r('/dbs/([a-z0-9_]+)/link') && in_array($method, ['POST', 'DELETE'], true)) {
+        $engine = $body['engine'] ?? ($query['engine'] ?? null);
+        foreach ($s['dbs'] as $i => $db) {
+            if ($db['name'] !== $p(1) || ($engine !== null && $engine !== '' && $db['engine'] !== $engine)) {
+                continue;
+            }
+            if ($method === 'DELETE') {
+                unset($s['dbs'][$i]['app']);
+            } else {
+                $app = (string) ($body['app'] ?? '');
+                if (! isset($s['apps'][$app])) {
+                    throw new DemoHttpError(404, "App '{$app}' not found");
+                }
+                if (isset($s['apps'][$db['name']])) {
+                    throw new DemoHttpError(422, "'{$db['name']}' is the database of the app of the same name: it cannot be linked to another");
+                }
+                $s['dbs'][$i]['app'] = $app;
+            }
+
+            return [200, ['data' => demoDbRow($s['dbs'][$i], $s)]];
+        }
+        throw new DemoHttpError(404, "Database '{$p(1)}' not found");
     }
     if ($method === 'POST' && $r('/dbs')) {
         $name = (string) ($body['name'] ?? '');
@@ -292,11 +362,29 @@ function handle(string $method, string $route, array $body, array $query, string
             }
         }
 
-        return [202, dispatchJob($state, $profile, 'db-create', ['name' => $name, 'engine' => $body['engine'] ?? $s['engines']['default']])];
+        $app = (string) ($body['app'] ?? '');
+        if ($app !== '' && ! isset($s['apps'][$app])) {
+            throw new DemoHttpError(404, "App '{$app}' not found");
+        }
+
+        return [202, dispatchJob($state, $profile, 'db-create', ['name' => $name, 'engine' => $body['engine'] ?? $s['engines']['default'], 'app' => $app !== '' ? $app : null])];
     }
     if ($method === 'POST' && $r('/dbs/([a-z0-9_]+)/(backup|restore|password)')) {
         $params = ['name' => $p(1), 'engine' => $body['engine'] ?? null];
-        if ($p(2) === 'restore') {
+        if ($p(2) === 'restore' && isset($body['upload_id'])) {
+            $id = (string) $body['upload_id'];
+            $upload = $s['uploads'][$id] ?? null;
+            if ($upload === null) {
+                throw new DemoHttpError(404, 'Upload not found');
+            }
+            if ($upload['received'] < $upload['size']) {
+                throw new DemoHttpError(409, 'The upload is not complete yet.');
+            }
+            // The restore takes the upload with it: it is deleted when the job ends, whatever the outcome.
+            unset($s['uploads'][$id]);
+            $params['file'] = '/var/lib/cipi/uploads/'.$id.'/'.$upload['filename'];
+            $params['uploaded'] = true;
+        } elseif ($p(2) === 'restore') {
             $file = (string) ($body['file'] ?? '');
             if (! preg_match('#^[/\w.\-]+\.sql\.gz$#', $file)) {
                 throw new DemoHttpError(422, 'Invalid backup file path. Must be a .sql.gz file with safe characters.');
@@ -2428,7 +2516,7 @@ function runJob(array &$s, string $type, array $p): array
             $name = $p['name'];
             $engine = $p['engine'] ?: 'mariadb';
             $pass = randomSecret(24);
-            $s['dbs'][] = ['engine' => $engine, 'name' => $name, 'user' => $name, 'size' => '0.02 MB'];
+            $s['dbs'][] = array_filter(['engine' => $engine, 'name' => $name, 'user' => $name, 'size' => '0.02 MB', 'app' => $p['app'] ?? null]);
             $url = ($engine === 'pgsql' ? 'postgresql' : 'mysql')."://{$name}:{$pass}@127.0.0.1:".($engine === 'pgsql' ? 5432 : 3306)."/{$name}";
 
             return [true, "→ Creating database '{$name}' on ".engineLabel($engine)."...\n\n  Engine: {$engine}  Database: {$name}  User: {$name}  Password: {$pass}\n  URL: {$url}\n\n✓ Database created", ['engine' => $engine, 'database' => $name, 'user' => $name, 'password' => $pass, 'url' => $url]];
@@ -2440,7 +2528,10 @@ function runJob(array &$s, string $type, array $p): array
             return [true, "→ Backing up '{$p['name']}'...\n  ✓ Dump compressed (gzip -6)\n  Backup: {$file}\n\n✓ Backup completed", ['file' => $file]];
 
         case 'db-restore':
-            return [true, "→ Restoring '{$p['name']}' from {$p['file']}...\n  ✓ Pre-restore snapshot saved\n  ✓ Import finished\n\n✓ Database '{$p['name']}' restored successfully", ['database' => $p['name'], 'restored' => true]];
+            $from = empty($p['uploaded']) ? $p['file'] : 'the uploaded dump '.basename($p['file']);
+            $gone = empty($p['uploaded']) ? '' : "  ✓ Uploaded dump deleted\n";
+
+            return [true, "→ Restoring '{$p['name']}' from {$from}...\n  ✓ Pre-restore snapshot saved\n  ✓ Import finished\n{$gone}\n✓ Database '{$p['name']}' restored successfully", ['database' => $p['name'], 'restored' => true]];
 
         case 'db-password':
             $pass = randomSecret(24);
@@ -3736,6 +3827,26 @@ function loadState(string $path): array
     @mkdir(dirname($path), 0775, true);
 
     return ['servers' => require __DIR__.'/fixtures.php', 'jobs' => []];
+}
+
+/** A database as `GET /dbs` lists it: with the app it belongs to — its own, one it was linked to — and how. */
+function demoDbRow(array $db, array $s): array
+{
+    $own = isset($s['apps'][$db['name']]);
+    $linked = ! $own && isset($db['app']) && isset($s['apps'][$db['app']]);
+
+    return [
+        'engine' => $db['engine'], 'name' => $db['name'], 'user' => $db['user'] ?? $db['name'], 'size' => $db['size'] ?? null,
+        'app' => $own ? $db['name'] : ($linked ? $db['app'] : null),
+        'link' => $own ? 'own' : ($linked ? 'linked' : null),
+    ];
+}
+
+function demoUuid(): string
+{
+    $hex = bin2hex(random_bytes(16));
+
+    return sprintf('%s-%s-4%s-a%s-%s', substr($hex, 0, 8), substr($hex, 8, 4), substr($hex, 13, 3), substr($hex, 17, 3), substr($hex, 20, 12));
 }
 
 function saveState(string $path, array $state): void

@@ -120,6 +120,48 @@ AUDIT = r"""
     lefts.set(left, (lefts.get(left) || 0) + 1);
   }
 
+  // Tables: what a column holds begins (or, in a right-aligned column, ends) where its heading does.
+  // The ink is measured, not the box: a button with no border at rest counts from its icon or its text.
+  const ink = cell => {
+    let left = Infinity, right = -Infinity;
+    const box = cell.getBoundingClientRect();
+    const take = r => { if (r.width > 0.5) { left = Math.min(left, Math.max(r.left, box.left)); right = Math.max(right, Math.min(r.right, box.right)); } };
+    const walk = el => {
+      if (!vis(el)) return;
+      const cs = getComputedStyle(el);
+      const clear = c => c === 'transparent' || /rgba?\([^)]*,\s*0\)$/.test(c) || /\/\s*0\)$/.test(c);
+      const boxed = el !== cell && (!clear(cs.backgroundColor) || (parseFloat(cs.borderRightWidth) > 0 && cs.borderRightStyle !== 'none' && !clear(cs.borderRightColor)));
+      if (boxed || /^(svg|IMG|INPUT|SELECT)$/.test(el.tagName)) { take(el.getBoundingClientRect()); return; }
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3 && n.textContent.trim()) { const range = document.createRange(); range.selectNodeContents(n); for (const r of range.getClientRects()) take(r); }
+        else if (n.nodeType === 1) walk(n);
+      }
+    };
+    walk(cell);
+    return { left, right };
+  };
+  for (const table of root.querySelectorAll('table')) {
+    if (!vis(table)) continue;
+    const heads = [...table.querySelectorAll('thead th')];
+    const rows = [...table.querySelectorAll('tbody tr')].filter(vis);
+    heads.forEach((th, c) => {
+      if (!vis(th)) return;
+      const h = ink(th);
+      if (!isFinite(h.left)) return;
+      const end = getComputedStyle(th).textAlign === 'right' || getComputedStyle(th).textAlign === 'end';
+      const off = [];
+      for (const tr of rows) {
+        const td = tr.children[c];
+        if (!td || td.colSpan > 1 || !vis(td)) continue;
+        const i = ink(td);
+        if (!isFinite(i.left)) continue;
+        const d = end ? i.right - h.right : i.left - h.left;
+        if (Math.abs(d) > 1.5) off.push(Math.round(d * 10) / 10);
+      }
+      if (off.length) out.push(`table column "${th.textContent.trim() || c + 1}": ${off.length} of ${rows.length} rows ${end ? 'end' : 'begin'} ${[...new Set(off)].slice(0, 4).join(', ')}px off its heading`);
+    });
+  }
+
   // Text that is cut.
   const cut = [];
   for (const el of root.querySelectorAll('*')) {

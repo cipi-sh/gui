@@ -82,7 +82,7 @@ final class ScreenRunner
             if ($call !== null) {
                 $method = self::action($screen, (string) ($call['method'] ?? ''));
                 if ($method !== null) {
-                    $download = self::download($screen->{$method}(...array_values((array) ($call['params'] ?? []))));
+                    $download = self::download($screen->{$method}(...self::arguments($screen, $method, array_values((array) ($call['params'] ?? [])))));
                 }
             }
         } catch (ValidationException $e) {
@@ -258,6 +258,44 @@ final class ScreenRunner
         }
 
         return $ref->getName();
+    }
+
+    /**
+     * The arguments of an action: what the page sent, in order, with the
+     * panel's own services put where the method asks for one — a
+     * TwoFactorService, never something the page could send. A method that
+     * wants any other object is not for the page: it is a helper of the
+     * screen's own, and calling it is refused.
+     *
+     * @param  list<mixed>  $sent
+     * @return list<mixed>
+     */
+    private static function arguments(Screen $screen, string $method, array $sent): array
+    {
+        $out = [];
+        foreach ((new \ReflectionMethod($screen, $method))->getParameters() as $parameter) {
+            $type = $parameter->getType();
+            if ($type instanceof \ReflectionNamedType && ! $type->isBuiltin()) {
+                if (! str_starts_with($type->getName(), 'CipiGui\\Services\\')) {
+                    throw ScreenException::notAnAction($method);
+                }
+                $out[] = app($type->getName());
+
+                continue;
+            }
+            if ($parameter->isVariadic()) {
+                array_push($out, ...$sent);
+                $sent = [];
+
+                break;
+            }
+            if ($sent === []) {
+                break; // the rest are the method's defaults — or, when it has none, PHP says what is missing
+            }
+            $out[] = array_shift($sent);
+        }
+
+        return $out;
     }
 
     // ── state in, state out ──

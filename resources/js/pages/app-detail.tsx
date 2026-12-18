@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { useConfirm } from '@/components/confirm';
 import { Check, Hint } from '@/components/details';
-import { Field, Fields } from '@/components/field';
+import { Field, Fields, Optional } from '@/components/field';
 import { JobOverlay } from '@/components/job-overlay';
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
 import { Notice } from '@/components/notice';
@@ -21,6 +21,7 @@ import AppLayout from '@/layouts/app-layout';
 import { bind } from '@/lib/bind';
 import { dateTime, duration } from '@/lib/format';
 import { t, tServer } from '@/lib/i18n';
+import { tx } from '@/lib/tx';
 import { SECTIONS } from '@/sections/app';
 import type { AppScreen, Ask } from '@/sections/app/types';
 import type { ScreenPayload } from '@/types';
@@ -113,7 +114,7 @@ function CloneDialog({ s }: { s: AppScreen }) {
                         <Field
                             label={
                                 <>
-                                    {t('Name')} <span className="font-normal text-muted-foreground">({t('optional')})</span>
+                                    {t('Name')} <Optional />
                                 </>
                             }
                             htmlFor="clone-name"
@@ -133,7 +134,7 @@ function CloneDialog({ s }: { s: AppScreen }) {
                             <Field
                                 label={
                                     <>
-                                        {t('Branch')} <span className="font-normal text-muted-foreground">({t('optional')})</span>
+                                        {t('Branch')} <Optional />
                                     </>
                                 }
                                 htmlFor="clone-branch"
@@ -443,11 +444,7 @@ export default function AppDetail({ screen }: { screen: ScreenPayload<Record<str
                                 {t('Deleting :app removes its Linux user and home, vhost, PHP pool or Node process, workers and database.', { app: st.appName })}
                             </Notice>
                             <Field
-                                label={
-                                    <>
-                                        {t('Type')} <code className="font-mono">{st.appName}</code> {t('to confirm')}
-                                    </>
-                                }
+                                label={tx('Type :name to confirm', { name: <code>{st.appName}</code> })}
                                 htmlFor="delete-confirm"
                                 error={s.error('deleteConfirmation')}
                             >

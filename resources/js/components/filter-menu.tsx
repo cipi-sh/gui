@@ -23,7 +23,7 @@ export function FilterMenu({ name, options, value, onChange }: { name: string; o
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="max-h-80 min-w-56 overflow-y-auto">
                 {options.map((o) => (
-                    <DropdownMenuItem key={String(o.value)} onSelect={() => onChange(o.value)} className="gap-2">
+                    <DropdownMenuItem key={String(o.value)} role="menuitemradio" aria-checked={String(o.value) === String(current?.value)} onSelect={() => onChange(o.value)} className="gap-2">
                         {o.dot && <Dot tone={o.dot === 'dot-red' ? 'bad' : 'ok'} />}
                         <span className="min-w-0 flex-1">
                             <span className="block truncate">{t(o.label)}</span>

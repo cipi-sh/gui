@@ -2,7 +2,7 @@ import { KeyRound, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useRef } from 'react';
 
 import { Detail, Details, Hint } from '@/components/details';
-import { Field } from '@/components/field';
+import { Field, Optional } from '@/components/field';
 import { Notice } from '@/components/notice';
 import { Cards, Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
@@ -96,7 +96,7 @@ function OwnCertificate({ s, ask }: SectionProps) {
                             <Field
                                 label={
                                     <>
-                                        {t('Chain')} <span className="font-normal text-muted-foreground">({t('optional')})</span>
+                                        {t('Chain')} <Optional />
                                     </>
                                 }
                                 htmlFor="custom-cert-chain"

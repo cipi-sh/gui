@@ -45,6 +45,26 @@ export type JobData = {
     app?: string | null;
 };
 
+/**
+ * A job's log without the secrets it printed: a password, or the URL that
+ * holds it, is in the "shown once" rows — hidden until asked for — and as
+ * dots here. The longest first, so a URL goes whole before its password.
+ */
+export function hideSecrets(output: string | null, secrets: { value: string; masked: boolean }[]): string | null {
+    if (!output) {
+        return output;
+    }
+    let text = output;
+    for (const value of secrets
+        .filter((secret) => secret.masked && secret.value.length >= 6)
+        .map((secret) => secret.value)
+        .sort((x, y) => y.length - x.length)) {
+        text = text.split(value).join('••••••••');
+    }
+
+    return text;
+}
+
 /** How long a job has run: counted here while it runs, fixed once it has ended. */
 function Elapsed({ start, end }: { start: number; end: number | null }) {
     const [now, setNow] = useState(() => Date.now());
@@ -58,7 +78,8 @@ function Elapsed({ start, end }: { start: number; end: number | null }) {
         return () => clearInterval(timer);
     }, [end]);
 
-    const seconds = Math.max(0, Math.round(((end ? end * 1000 : now) - start * 1000) / 1000));
+    // Both are milliseconds, as the screen keeps them.
+    const seconds = Math.max(0, Math.round(((end ?? now) - start) / 1000));
     const text = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 
     return <span className="font-mono text-xs text-muted-foreground">{text}</span>;
@@ -205,6 +226,8 @@ export function JobOverlay({ s }: { s: Screen<any, any> }) {
     const status = st.activeJobStatus ?? (st.jobRunning ? 'running' : 'pending');
     const done = status === 'completed' || status === 'failed';
     const secrets = job.secrets ?? [];
+    // What is hidden above is not printed in clear below: the log is what gets copied into a ticket.
+    const output = hideSecrets(st.activeJobOutput, secrets);
     const live = job.live_lines ?? [];
     const published = !!job.published;
     const title = `cipi · ${st.activeJobType ?? 'output'}`;
@@ -297,8 +320,8 @@ export function JobOverlay({ s }: { s: Screen<any, any> }) {
 
                     {live.length > 0 ? (
                         <Terminal key="live" lines={live} title={title} subtitle={t('live')} follow />
-                    ) : st.activeJobOutput ? (
-                        <Terminal key="output" lines={st.activeJobOutput} title={title} />
+                    ) : output ? (
+                        <Terminal key="output" lines={output} title={title} />
                     ) : st.activeJobResult && secrets.length === 0 && job.backup_file == null ? (
                         <Terminal key="result" lines={JSON.stringify(st.activeJobResult, null, 2)} title={title} subtitle={t('result')} />
                     ) : st.jobRunning ? (

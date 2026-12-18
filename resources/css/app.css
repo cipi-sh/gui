@@ -263,6 +263,11 @@
         font-size: 0.92em;
         overflow-wrap: anywhere;
     }
+
+    /* The browser numbers a list in tabular figures, and this face's tabular full stop is as wide as a digit: "1 ." */
+    ::marker {
+        font-variant-numeric: normal;
+    }
 }
 
 /* Figures that line up in a column: the mono face, never the text face's tabular figures (their full stop is as wide as a digit). */
@@ -271,6 +276,20 @@
     font-size: 0.92em;
     font-variant-numeric: normal;
     letter-spacing: -0.01em;
+}
+
+/* A native select in the panel's dress: no arrow of the browser's (it also pads the text), the panel's chevron at the end. */
+@utility select-box {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2314201A' stroke-opacity='.6' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.625rem center;
+    background-size: 1rem 1rem;
+    text-overflow: ellipsis;
+
+    &:is(.dark *) {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F2F4F1' stroke-opacity='.6' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    }
 }
 
 @utility scrollbar-thin {

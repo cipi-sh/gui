@@ -6,6 +6,7 @@ use CipiGui\Services\Access;
 use CipiGui\Services\OidcClient;
 use CipiGui\Services\TwoFactorService;
 use CipiGui\Support\Clock;
+use CipiGui\Support\Lang;
 use CipiGui\Support\Panel;
 use CipiGui\Support\Theme;
 use Illuminate\Support\Facades\Auth;
@@ -13,7 +14,9 @@ use Illuminate\Support\Facades\Hash;
 use DateTimeZone;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use CipiGui\Screens\Attributes\Locked;
 use CipiGui\Screens\Attributes\Title;
+use Illuminate\Support\Facades\Schema;
 
 #[Title('Settings')]
 class Settings extends Screen
@@ -25,16 +28,23 @@ class Settings extends Screen
     /** IANA zone every time in the panel is shown in for this account; UTC until chosen. */
     public string $timezone = Clock::DEFAULT;
 
+    /** The language the panel speaks to this account; '' follows the browser. */
+    public string $locale = '';
+
     public string $currentPassword = '';
 
     public string $newPassword = '';
 
     public string $newPasswordConfirmation = '';
 
+    // What the server decided: the page shows these, it does not write them.
+    #[Locked]
     public bool $twoFactorEnabled = false;
 
+    #[Locked]
     public ?string $setupSecret = null;
 
+    #[Locked]
     public ?string $qrCodeSvg = null;
 
     public string $verificationCode = '';
@@ -52,6 +62,7 @@ class Settings extends Screen
         $this->name = (string) ($user->name ?? '');
         $this->email = (string) ($user->email ?? '');
         $this->timezone = Clock::timezone($user);
+        $this->locale = Lang::has($user->locale ?? null) ? (string) $user->locale : '';
         $this->twoFactorEnabled = (bool) ($user->two_factor_enabled ?? false);
         $this->fleetView = Panel::fleetView();
         $this->serverNav = Panel::serverNav();
@@ -83,13 +94,42 @@ class Settings extends Screen
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique($user->getTable(), 'email')->ignore($user->getKey())],
             'timezone' => ['required', 'string', Rule::in(DateTimeZone::listIdentifiers())],
+            'locale' => ['nullable', 'string', Rule::in(array_keys(Lang::LOCALES))],
         ], [
             'timezone.in' => 'Pick a time zone from the list.',
+            'locale.in' => 'Pick a language from the list.',
         ]);
 
-        $user->forceFill(['name' => $this->name, 'email' => $this->email, 'timezone' => $this->timezone])->save();
+        $fill = ['name' => $this->name, 'email' => $this->email, 'timezone' => $this->timezone];
+        $speaks = self::hasLocaleColumn($user);
+        $before = [Clock::timezone($user), Lang::has($user->locale ?? null) ? (string) $user->locale : ''];
+        if ($speaks) {
+            $fill['locale'] = $this->locale !== '' ? $this->locale : null;
+        }
+        $user->forceFill($fill)->save();
+
+        // The language and the zone are in every page — its texts, its times: the page is read again with the new ones.
+        if ($before !== [$this->timezone, $speaks ? $this->locale : $before[1]]) {
+            session()->flash('cipi_gui_flash', ['type' => 'success', 'message' => 'Profile saved.']);
+            $this->redirect(route('cipi-gui.settings'));
+
+            return;
+        }
+
         $this->dispatch('notify', type: 'success', message: 'Profile saved.');
         $this->dispatch('profile-changed'); // the header shows the name
+    }
+
+    /** A panel updated before its migration ran has no column yet: the choice is not offered, nothing breaks. */
+    private static function hasLocaleColumn(object $user): bool
+    {
+        static $has = null;
+
+        try {
+            return $has ??= Schema::hasColumn($user->getTable(), 'locale');
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /** @return array<string, list<string>> zones grouped by region, for the profile's select */
@@ -204,18 +244,40 @@ class Settings extends Screen
 
     public function render(): ScreenView
     {
+        $user = Auth::user();
+        $zones = [];
+        foreach ($this->zones() as $region => $list) {
+            $zones[] = ['region' => (string) $region, 'zones' => array_values($list)];
+        }
+        $versions = [
+            'cipi/gui' => Theme::VERSION,
+            'Laravel' => app()->version(),
+            'PHP' => PHP_VERSION,
+        ];
+        $rows = [];
+        foreach ($versions as $label => $version) {
+            $rows[] = ['label' => $label, 'version' => (string) $version];
+        }
+        // What "the browser's language" is for this browser, said in the list.
+        $browser = Lang::resolve(null, request()->header('Accept-Language'));
+
+        $this->child('passkey-list');
+
         return $this->view('settings', [
-            'isAdmin' => Access::isAdmin(Auth::user()),
-            'role' => Access::role(Auth::user()),
+            'isAdmin' => Access::isAdmin($user),
+            'role' => Access::role($user),
             'twoFactorRequired' => Panel::enforceTwoFactor(),
             'sso' => $this->sso(),
-            'versions' => [
-                'cipi/gui' => Theme::VERSION,
-                'Laravel' => app()->version(),
-                'Livewire' => class_exists(\Composer\InstalledVersions::class) && \Composer\InstalledVersions::isInstalled('livewire/livewire')
-                    ? ltrim((string) \Composer\InstalledVersions::getPrettyVersion('livewire/livewire'), 'v')
-                    : '—',
-                'PHP' => PHP_VERSION,
+            'versions' => $rows,
+            'zones' => $zones,
+            'locales' => Lang::options(),
+            'canChooseLocale' => self::hasLocaleColumn($user),
+            'browserLocale' => Lang::LOCALES[$browser] ?? Lang::LOCALES[Lang::DEFAULT],
+            // The QR code as a picture: the page shows it, it does not read its markup.
+            'qr' => $this->qrCodeSvg ? 'data:image/svg+xml;base64,'.base64_encode($this->qrCodeSvg) : null,
+            'urls' => [
+                'team' => route('cipi-gui.team'),
+                'integrations' => route('cipi-gui.integrations'),
             ],
         ]);
     }

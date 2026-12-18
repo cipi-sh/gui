@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { Field } from '@/components/field';
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
-import { Copyable, Empty, PageHeader, Section, Spinner } from '@/components/page';
+import { Copyable, Empty, PageHeader, Section, Spinner, TableActions } from '@/components/page';
 import { SectionLayout, type SectionNavData } from '@/components/section-nav';
 import { Terminal } from '@/components/terminal';
 import { Badge } from '@/components/ui/badge';
@@ -166,7 +166,7 @@ export default function Servers({ screen }: { screen: ScreenPayload<State, Data>
                                             </TableCell>
                                             <TableCell className="hidden font-mono text-xs text-muted-foreground xl:table-cell">{server.token_hint ?? t('unreadable')}</TableCell>
                                             <TableCell>
-                                                <div className="flex items-center justify-end gap-1">
+                                                <TableActions>
                                                     <Button variant="ghost" size="sm" onClick={() => test(server.id)} disabled={testing === server.id}>
                                                         {testing === server.id ? <Spinner className="size-3" /> : t('Test')}
                                                     </Button>
@@ -194,7 +194,7 @@ export default function Servers({ screen }: { screen: ScreenPayload<State, Data>
                                                             </DropdownMenuItem>
                                                         </DropdownMenuContent>
                                                     </DropdownMenu>
-                                                </div>
+                                                </TableActions>
                                             </TableCell>
                                         </TableRow>
                                     );

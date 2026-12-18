@@ -4,7 +4,7 @@ import { ExternalLink, GitBranch, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Check, Hint, NativeSelect } from '@/components/details';
 import { Field, Fields } from '@/components/field';
 import { Notice } from '@/components/notice';
-import { Empty, Section } from '@/components/page';
+import { Empty, Section, TableActions } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -114,7 +114,7 @@ export function Previews({ s, ask }: SectionProps) {
                                     </TableCell>
                                     <TableCell className="text-right">
                                         {view.can && (
-                                            <div className="flex items-center justify-end gap-1">
+                                            <TableActions>
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
@@ -141,7 +141,7 @@ export function Previews({ s, ask }: SectionProps) {
                                                 >
                                                     <Trash2 />
                                                 </Button>
-                                            </div>
+                                            </TableActions>
                                         )}
                                     </TableCell>
                                 </TableRow>

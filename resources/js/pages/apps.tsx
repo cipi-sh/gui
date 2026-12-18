@@ -4,12 +4,12 @@ import type { ReactNode } from 'react';
 
 import { useConfirm } from '@/components/confirm';
 import { selectClass } from '@/components/details';
-import { Field, Fields } from '@/components/field';
+import { Field, Fields, Optional } from '@/components/field';
 import { FilterMenu, type FilterOption } from '@/components/filter-menu';
 import { JobOverlay, type JobData, type JobState } from '@/components/job-overlay';
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
 import { Notice } from '@/components/notice';
-import { Dot, Empty, PageHeader } from '@/components/page';
+import { Dot, Empty, PageHeader, TableActions } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -21,6 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useInit, useScreen, type Screen } from '@/hooks/use-screen';
 import AppLayout from '@/layouts/app-layout';
 import { t, tn, tServer } from '@/lib/i18n';
+import { tx } from '@/lib/tx';
 import { cn } from '@/lib/utils';
 import type { ScreenPayload } from '@/types';
 
@@ -155,10 +156,6 @@ const APP_KINDS: [string, string, string][] = [
 ];
 
 
-function Optional() {
-    return <span className="font-normal text-muted-foreground">({t('optional')})</span>;
-}
-
 /** A checkbox with what it turns on and a line on what that means. */
 function Toggle({ checked, onChange, title, children, live }: { checked: boolean; onChange: (value: boolean) => void; title: ReactNode; children?: ReactNode; live?: boolean }) {
     return (
@@ -236,7 +233,7 @@ function RowActions({ s, row, multi, ask }: { s: S; row: Row; multi: boolean; as
     const can = row.can;
 
     return (
-        <div className="flex items-center justify-end gap-1">
+        <TableActions>
             {(row.kind !== 'custom' || row.has_repository) && can.deploy && (
                 <Button
                     variant="ghost"
@@ -293,7 +290,7 @@ function RowActions({ s, row, multi, ask }: { s: S; row: Row; multi: boolean; as
                     )}
                 </DropdownMenuContent>
             </DropdownMenu>
-        </div>
+        </TableActions>
     );
 }
 
@@ -1181,11 +1178,7 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
                                     : t('Deleting :app removes its Linux user and home, vhost, PHP pool or Node process, workers, and its database.', { app: st.deleteAppName })}
                             </Notice>
                             <Field
-                                label={
-                                    <>
-                                        {t('Type')} <code className="font-mono">{st.deleteAppName}</code> {t('to confirm')}
-                                    </>
-                                }
+                                label={tx('Type :name to confirm', { name: <code>{st.deleteAppName}</code> })}
                                 htmlFor="delete-confirm"
                                 error={s.error('deleteConfirmation')}
                             >

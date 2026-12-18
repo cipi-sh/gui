@@ -1,7 +1,7 @@
 import { Children, createContext, useContext, type ReactNode } from 'react';
 
 import { Label } from '@/components/ui/label';
-import { tServer } from '@/lib/i18n';
+import { t, tServer } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const InFields = createContext(false);
@@ -72,17 +72,18 @@ export function Field({
 
     if (lined) {
         return (
-            <div data-field className={cn('row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1.5 pb-4', className)}>
-                <div className="flex min-h-5 items-end">{label && <Label htmlFor={htmlFor}>{label}</Label>}</div>
+            // The gaps are the rows' own padding, not the grid's: a row of fields with nothing under them ends at its controls.
+            <div data-field className={cn('row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 pb-4', className)}>
+                <div className="flex min-h-[1.625rem] items-end pb-1.5">{label && <Label htmlFor={htmlFor}><span>{label}</span></Label>}</div>
                 <div className="min-w-0">{control}</div>
-                <div>{under}</div>
+                <div className={under ? 'pt-1.5' : undefined}>{under}</div>
             </div>
         );
     }
 
     return (
         <div className={cn('grid min-w-0 content-start gap-1.5', className)}>
-            {label && <Label htmlFor={htmlFor}>{label}</Label>}
+            {label && <Label htmlFor={htmlFor}><span>{label}</span></Label>}
             {control}
             {under}
         </div>
@@ -95,8 +96,8 @@ export function FieldActions({ className, children }: { className?: string; chil
 
     if (lined) {
         return (
-            <div data-field className={cn('row-span-3 grid grid-rows-subgrid gap-y-1.5 pb-4', className)}>
-                <div className="min-h-5" aria-hidden="true" />
+            <div data-field className={cn('row-span-3 grid grid-rows-subgrid gap-y-0 pb-4', className)}>
+                <div className="min-h-[1.625rem]" aria-hidden="true" />
                 <div className="flex min-h-9 flex-wrap items-center gap-2">{children}</div>
                 <div />
             </div>
@@ -120,3 +121,9 @@ export function Divider({ children }: { children: ReactNode }) {
         </div>
     );
 }
+
+/** After a label: the field may be left empty. */
+export function Optional() {
+    return <span className="font-normal text-muted-foreground">({t('optional')})</span>;
+}
+

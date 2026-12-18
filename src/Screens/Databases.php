@@ -694,37 +694,105 @@ class Databases extends Screen
             $backups[(int) $serverId] = (array) $files;
         }
 
+        $brief = fn ($server) => $server ? ['id' => (int) $server->id, 'name' => (string) $server->name, 'host' => (string) $server->host] : null;
+        $everyServer = $this->fleet && $servers->count() > 1 && $scopeId === 0;
+        $inViewCount = $inView->count();
+        $noLocal = $inView->filter(fn ($s) => isset($this->noLocalServer[$s->id]))->values();
+
+        // The rows as the page shows them: the engine by its name on that server, the app a database belongs to, its last backup.
+        $rows = [];
+        foreach ($visible as $db) {
+            $engine = (string) ($db['engine'] ?? '');
+            $last = $backups[$db['server_id']][$db['name']] ?? null;
+            $rows[] = [
+                'name' => (string) $db['name'],
+                'server_id' => (int) $db['server_id'],
+                'server_name' => (string) $db['server_name'],
+                'engine' => $engine,
+                'engine_label' => $this->engineLabel($engine ?: null, (int) $db['server_id']),
+                'user' => $db['user'] ?? null,
+                'size' => $db['size'] ?? null,
+                'app' => $db['app'] ?: null,
+                'app_url' => $db['app'] ? route('cipi-gui.apps.show', ['name' => $db['app'], 'server' => $db['server_id']]) : null,
+                'app_title' => match ($db['link']) {
+                    'linked' => 'Linked to this app here or with cipi db link',
+                    'own' => 'Created with the app',
+                    default => 'Named after the app ('.$db['app'].'_…)',
+                },
+                'link' => $db['link'],
+                'linkable' => (bool) $db['linkable'],
+                'can_manage' => (bool) $db['can_manage'],
+                'last' => $last ? basename((string) $last) : null,
+                'last_path' => $last ? (string) $last : null,
+            ];
+        }
+
+        $cards = [];
+        foreach (array_values($engineCards) as $card) {
+            $cards[] = $card + ['count' => (int) ($counts[$card['engine']] ?? 0)];
+        }
+        $serverErrors = [];
+        foreach ($errors as $id => $message) {
+            $serverErrors[] = ['id' => (int) $id, 'name' => (string) ($servers->firstWhere('id', $id)?->name ?? 'Server '.$id), 'message' => (string) $message];
+        }
+        $createEngines = [];
+        foreach ($this->enginesByServer[$this->createServerId] ?? [] as $item) {
+            $createEngines[] = [
+                'engine' => (string) $item['engine'],
+                'label' => (string) ($item['label'] ?? $this->engineLabel($item['engine'], $this->createServerId)),
+                'default' => ($this->defaultEngineByServer[$this->createServerId] ?? null) === $item['engine'],
+                'port' => $item['port'] ?? null,
+            ];
+        }
+        $upload = $this->restoreName !== null ? ($this->features[(int) $this->serverId]['uploads'] ?? null) : null;
+        $linked = false;
+        foreach ($visible as $row) {
+            if ($this->linkName !== null && $row['name'] === $this->linkName && (int) $row['server_id'] === (int) $this->serverId && ($row['engine'] ?? '') === ($this->linkEngine ?? '') && $row['link'] === 'linked') {
+                $linked = true;
+            }
+        }
+        $zero = '00000000-0000-0000-0000-000000000000';
+
         return $this->view('databases', [
-            'servers' => $servers,
+            'servers' => $servers->map($brief)->values()->all(),
             'fleet' => $this->fleet,
             'multiServer' => $this->fleet && $servers->count() > 1,
-            'scopeServer' => $scopeServer,
+            'everyServer' => $everyServer,
+            'scopeServer' => $brief($scopeServer),
             'scopeId' => $scopeId,
-            'serverCounts' => $serverCounts,
-            'serverErrors' => $errors,
-            'engineCards' => array_values($engineCards),
+            'serverErrors' => $serverErrors,
+            'scopeFailed' => $scopeId !== 0 ? isset($this->serverErrors[$scopeId]) : ($this->databases === [] && $this->serverErrors !== []),
+            'engineCards' => $cards,
             // The servers in view that have no database server of their own.
-            'noLocal' => $inView->filter(fn ($s) => isset($this->noLocalServer[$s->id]))->values(),
-            'inViewCount' => $inView->count(),
+            'noLocal' => $noLocal->map(fn ($s) => ['id' => (int) $s->id, 'name' => (string) $s->name, 'url' => route('cipi-gui.server-manage', ['serverId' => $s->id, 'tab' => 'engines'])])->all(),
+            'inViewCount' => $inViewCount,
+            'nothingLocal' => $noLocal->count() === $inViewCount && $inViewCount > 0,
             'serverOptions' => $serverOptions,
             'engineOptions' => $engineOptions,
             'mysqlLabel' => $mysqlLabel,
             'scopedCount' => count($scoped),
-            'visible' => $visible,
-            'counts' => $counts,
-            'backups' => $backups,
-            'createServers' => $createServers,
+            'rows' => $rows,
             'canCreate' => $createServers->isNotEmpty(),
-            'createServer' => $createServers->firstWhere('id', $this->createServerId),
-            'createEngines' => $this->enginesByServer[$this->createServerId] ?? [],
-            'createDefaultEngine' => $this->defaultEngineByServer[$this->createServerId] ?? null,
-            'createApps' => $this->showCreateModal ? ($this->appsByServer[$this->createServerId] ?? []) : [],
-            'linkApps' => $this->linkName !== null ? ($this->appsByServer[(int) $this->serverId] ?? []) : [],
+            'createServers' => $createServers->map($brief)->values()->all(),
+            'createServer' => $brief($createServers->firstWhere('id', $this->createServerId)),
+            'createEngines' => $createEngines,
+            'createApps' => $this->showCreateModal ? array_values($this->appsByServer[$this->createServerId] ?? []) : [],
+            'linkApps' => $this->linkName !== null ? array_values($this->appsByServer[(int) $this->serverId] ?? []) : [],
+            'linked' => $linked,
             'showAppColumn' => (bool) array_filter($scoped, fn (array $db) => $db['linkable']),
-            'restoreUpload' => $this->restoreName !== null ? ($this->features[(int) $this->serverId]['uploads'] ?? null) : null,
+            // A dump sent from the browser: where its pieces go, and how large they and the whole may be.
+            'upload' => $upload === null ? null : [
+                'startUrl' => route('cipi-gui.db-uploads.start'),
+                'chunkUrl' => str_replace($zero, '__ID__', route('cipi-gui.db-uploads.chunk', ['id' => $zero])),
+                'cancelUrl' => str_replace($zero, '__ID__', route('cipi-gui.db-uploads.cancel', ['id' => $zero])),
+                'server' => (int) ($this->serverId ?? 0),
+                'maxSize' => (int) $upload['max_size'],
+                'maxLabel' => \CipiGui\Http\Controllers\DbUploadController::humanBytes((int) $upload['max_size']),
+                'chunkSize' => max(1, min((int) $upload['chunk_size'], \CipiGui\Http\Controllers\DbUploadController::panelChunkBytes())),
+            ],
             'actionServerId' => (int) ($this->serverId ?? 0),
-            'uploadChunkBytes' => \CipiGui\Http\Controllers\DbUploadController::panelChunkBytes(),
             'isAdmin' => Access::isAdmin($this->panelUser()),
+            'urls' => ['servers' => route('cipi-gui.servers')],
         ])->title($scopeServer ? 'Databases · '.$scopeServer->name : 'Databases');
     }
 }

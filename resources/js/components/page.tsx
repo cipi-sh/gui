@@ -178,3 +178,13 @@ export function Section({
         </section>
     );
 }
+
+/**
+ * The actions that end a table row. Their buttons have no box at rest, so the
+ * group is pulled out by a button's padding: the last icon ends under the
+ * column's heading, as the text of every other column does.
+ */
+export function TableActions({ className, children }: { className?: string; children: ReactNode }) {
+    return <div className={cn('-mr-2 flex items-center justify-end gap-1 [&>[data-size=sm]:last-child]:pr-2', className)}>{children}</div>;
+}
+

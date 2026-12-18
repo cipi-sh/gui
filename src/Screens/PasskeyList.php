@@ -74,11 +74,27 @@ class PasskeyList extends Screen
     public function render(): ScreenView
     {
         $ready = Passkeys::ready();
+        $rows = [];
+        foreach ($ready ? CipiPasskey::query()->where('user_id', Auth::id())->orderBy('created_at')->get() : [] as $passkey) {
+            // What the page shows of a passkey: its name and when it was used. The key itself stays here.
+            $rows[] = [
+                'id' => (int) $passkey->id,
+                'name' => (string) $passkey->name,
+                'synced' => (bool) $passkey->backed_up,
+                'added' => \CipiGui\Support\Clock::format($passkey->created_at),
+                'last_used' => $passkey->last_used_at?->diffForHumans(),
+            ];
+        }
 
         return $this->view('passkey-list', [
             'enabled' => Passkeys::enabled() && $ready,
-            'passkeys' => $ready ? CipiPasskey::query()->where('user_id', Auth::id())->orderBy('created_at')->get() : collect(),
+            'ssoOnly' => \CipiGui\Services\OidcClient::only(),
+            'passkeys' => $rows,
             'rpId' => Passkeys::rpId(),
+            'urls' => [
+                'options' => route('cipi-gui.passkeys.register.options'),
+                'register' => route('cipi-gui.passkeys.register'),
+            ],
         ]);
     }
 }
