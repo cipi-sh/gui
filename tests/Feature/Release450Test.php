@@ -2,14 +2,14 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\AppDetail;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Support\Theme;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -135,8 +135,8 @@ class Release450Test extends TestCase
     #[Test]
     public function a_row_moved_is_one_change_and_the_order_is_saved_with_it(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
-            ->assertSeeHtml('data-env-grip="APP_NAME"')
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
+            ->assertSee('data-env-grip="APP_NAME"')
             ->assertSee('drag ⠿ to reorder');
 
         $page->call('moveEnvRow', 2, 0);
@@ -153,7 +153,7 @@ class Release450Test extends TestCase
     #[Test]
     public function a_new_key_at_the_end_is_no_reorder_but_one_moved_up_is(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
             ->set('envNewKey', 'MAIL_HOST')->set('envNewValue', 'smtp.example.com')->call('addEnvRow');
         $this->assertFalse($page->instance()->envOrderChanged());
 
@@ -166,7 +166,7 @@ class Release450Test extends TestCase
     {
         $this->keepsOrder = false;
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
             ->call('moveEnvRow', 0, 2)->set('envRows.0.value', 'production-eu')
             ->call('saveEnv')
             ->assertDispatched('notify', type: 'warning');
@@ -175,12 +175,12 @@ class Release450Test extends TestCase
     #[Test]
     public function rows_are_moved_and_removed_by_key_and_keep_their_values(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
             // Each row is keyed by its place too, so one that moves is drawn again (4.5.1).
-            ->assertSeeHtml('wire:key="env-2-DB_HOST"')
+            ->assertSee('wire:key="env-2-DB_HOST"')
             ->call('moveEnvKey', 'DB_HOST', 'APP_NAME')
-            ->assertSeeHtml('wire:key="env-0-DB_HOST"')
-            ->assertSeeHtml('wire:model.live.debounce.400ms="envRows.0.value"');
+            ->assertSee('wire:key="env-0-DB_HOST"')
+            ->assertSee('wire:model.live.debounce.400ms="envRows.0.value"');
         $this->assertSame(['DB_HOST' => '127.0.0.1', 'APP_NAME' => 'Shop', 'APP_ENV' => 'production'], array_column($page->get('envRows'), 'value', 'key'));
 
         $page->call('moveEnvKey', 'NOPE', 'APP_NAME')->call('moveEnvKey', 'APP_NAME', 'NOPE')->call('removeEnvKey', 'NOPE');
@@ -194,7 +194,7 @@ class Release450Test extends TestCase
     #[Test]
     public function a_move_out_of_range_changes_nothing(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
             ->call('moveEnvRow', 9, 0)->call('moveEnvRow', -1, 1)->call('moveEnvRow', 1, 1);
         $this->assertSame(['APP_NAME', 'APP_ENV', 'DB_HOST'], array_column($page->get('envRows'), 'key'));
         $page->call('saveEnv')->assertDispatched('notify', type: 'info');
@@ -208,8 +208,8 @@ class Release450Test extends TestCase
     {
         $this->status['paused_commit'] = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])
-            ->assertSeeHtml('data-deploy-paused')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
+            ->assertSee('data-deploy-paused')
             ->assertSee('Automatic deploys paused on commit')
             ->assertSee('a1b2c3d4e5f6')
             ->assertSee('Resume automatic deploys')
@@ -223,8 +223,8 @@ class Release450Test extends TestCase
     #[Test]
     public function without_a_paused_commit_nothing_changes(): void
     {
-        Livewire::test(AppDetail::class, ['name' => 'shop'])
-            ->assertDontSeeHtml('data-deploy-paused')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
+            ->assertDontSee('data-deploy-paused')
             ->call('setTab', 'deploy')
             ->assertSee('Unlock a stuck deploy');
     }
@@ -237,7 +237,7 @@ class Release450Test extends TestCase
         // cipi/api 1.42 on Cipi 5.12: the command printed the state, then exited 1.
         $this->basicAuth = [['error' => "\e[1mBasic auth — shop\e[0m\n━━━━━━━━━━━━━━━━\n  Status     \e[2mdisabled\e[0m\n"], 500];
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'access')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'access')
             ->assertSet('basicAuth', ['enabled' => false, 'users' => []])
             ->assertNotDispatched('notify', type: 'error')
             ->assertDontSee('[1m')
@@ -249,7 +249,7 @@ class Release450Test extends TestCase
     {
         $this->basicAuth = [['error' => "\e[0;31mApp 'shop' not found\e[0m"], 422];
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'access')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'access')
             ->assertDispatched('notify', type: 'error', message: "App 'shop' not found");
     }
 
@@ -259,18 +259,18 @@ class Release450Test extends TestCase
     public function the_app_page_says_mysql_where_the_server_runs_it(): void
     {
         $this->mysqlServer = 'mysql';
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->assertSee('MySQL')->assertDontSee('MariaDB');
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->assertSee('MySQL')->assertDontSee('MariaDB');
 
         // Remembered: the next page does not ask again.
         $asked = Http::recorded(fn (Request $r) => str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/api/dbs/engines'))->count();
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->assertSee('MySQL');
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->assertSee('MySQL');
         $this->assertSame($asked, Http::recorded(fn (Request $r) => str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/api/dbs/engines'))->count());
     }
 
     #[Test]
     public function mariadb_stays_mariadb(): void
     {
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->assertSee('MariaDB')->assertDontSee('MySQL');
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->assertSee('MariaDB')->assertDontSee('MySQL');
     }
 
     // ── Backups: paths left out ──────────────────────────────────────
@@ -278,7 +278,7 @@ class Release450Test extends TestCase
     #[Test]
     public function a_profile_can_leave_paths_out(): void
     {
-        $page = Livewire::withQueryParams(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+        $page = TestableScreen::query(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
             ->call('openBackupForm', '')
             ->set('bpName', 'nightly')->set('bpExcludePaths', '/var/www/shop')
             ->call('saveBackupProfile')->assertHasErrors('bpExcludePaths')
@@ -295,7 +295,7 @@ class Release450Test extends TestCase
     public function exclude_paths_are_sent_only_to_set_or_to_clear_them(): void
     {
         $this->profiles = [$this->profile('plain'), $this->profile('big', ['storage/app/uploads'])];
-        $page = Livewire::withQueryParams(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+        $page = TestableScreen::query(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
             ->assertSee('1 path left out');
 
         // A profile without them: an older server is never sent the field.

@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\Apps;
+use CipiGui\Screens\AppDetail;
+use CipiGui\Screens\Apps;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -65,12 +65,12 @@ class AppEnvTest extends TestCase
     #[Test]
     public function the_fleet_list_shows_every_app_with_its_environment_and_only_production_is_muted(): void
     {
-        $list = Livewire::test(Apps::class)->call('loadApps')
-            ->assertSeeHtml('class="badge badge-gray" title="Environment: production" data-app-env="production">production</span>')
-            ->assertSeeHtml('class="badge badge-env" title="Environment: staging" data-app-env="staging">staging</span>')
+        $list = TestableScreen::open(Apps::class)->call('loadApps')
+            ->assertSee('class="badge badge-gray" title="Environment: production" data-app-env="production">production</span>')
+            ->assertSee('class="badge badge-env" title="Environment: staging" data-app-env="staging">staging</span>')
             // An app a pre-1.36 server lists without `env` is production.
             ->assertSee('legacy')
-            ->assertDontSeeHtml('data-app-env=""');
+            ->assertDontSee('data-app-env=""');
 
         // The label is searchable (a word no name, domain or server carries).
         $this->shopstg['env'] = 'qa';
@@ -83,19 +83,19 @@ class AppEnvTest extends TestCase
     #[Test]
     public function the_app_page_shows_the_environment_and_pre_fills_the_edit_form(): void
     {
-        Livewire::test(AppDetail::class, ['name' => 'shopstg'])
+        TestableScreen::open(AppDetail::class, ['name' => 'shopstg'])
             ->assertSet('app.env', 'staging')
             ->assertSet('editEnv', 'staging')
-            ->assertSeeHtml('class="badge badge-env" title="Environment" data-app-env="staging">staging</span>')
-            ->assertSeeHtml('deploys read <code>cipi-staging.yml</code>, then <code>cipi.yml</code>')
-            ->assertSeeHtml('wire:model="editEnv" list="edit-env-options"')
-            ->assertSeeHtml('<option value="development"></option>');
+            ->assertSee('class="badge badge-env" title="Environment" data-app-env="staging">staging</span>')
+            ->assertSee('deploys read <code>cipi-staging.yml</code>, then <code>cipi.yml</code>')
+            ->assertSee('wire:model="editEnv" list="edit-env-options"')
+            ->assertSee('<option value="development"></option>');
     }
 
     #[Test]
     public function only_a_changed_environment_is_sent_and_it_is_validated(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shopstg']);
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shopstg']);
 
         $page->call('saveApp')->assertHasNoErrors()->assertSet('showJobOverlay', false);
         $this->assertNull($this->editPayload());
@@ -118,32 +118,32 @@ class AppEnvTest extends TestCase
         unset($this->shopstg['env']);
         unset($this->plan['env']);
 
-        Livewire::test(AppDetail::class, ['name' => 'shopstg'])
+        TestableScreen::open(AppDetail::class, ['name' => 'shopstg'])
             ->assertSet('app.env', 'production')
             ->assertSet('editEnv', 'production')
-            ->assertSeeHtml('data-app-env="production">production</span>')
+            ->assertSee('data-app-env="production">production</span>')
             ->call('setTab', 'yml')
             ->assertSet('yml.env', null)
-            ->assertSeeHtml('data-yml-env="production"')
-            ->assertSeeHtml('reads <code>cipi-production.yml</code> first, then <code>cipi.yml</code>');
+            ->assertSee('data-yml-env="production"')
+            ->assertSee('reads <code>cipi-production.yml</code> first, then <code>cipi.yml</code>');
     }
 
     #[Test]
     public function the_yml_tab_names_the_environment_and_the_file_read_first(): void
     {
-        Livewire::test(AppDetail::class, ['name' => 'shopstg'])->call('setTab', 'yml')
+        TestableScreen::open(AppDetail::class, ['name' => 'shopstg'])->call('setTab', 'yml')
             ->assertSet('yml.env', 'staging')
-            ->assertSeeHtml('data-yml-env="staging"')
-            ->assertSeeHtml('reads <code>cipi-staging.yml</code> first, then <code>cipi.yml</code>')
+            ->assertSee('data-yml-env="staging"')
+            ->assertSee('reads <code>cipi-staging.yml</code> first, then <code>cipi.yml</code>')
             ->assertSee('/home/shopstg/current/cipi-staging.yml')
             ->assertSee('In sync — the server already matches cipi.yml.')
-            ->assertSeeHtml('the deploy branch (<code>deploy.branch</code>) and recipe');
+            ->assertSee('the deploy branch (<code>deploy.branch</code>) and recipe');
 
         // Without a file, the hint offers the environment's own file too.
         $this->plan = ['app' => 'shopstg', 'env' => 'staging', 'file' => null, 'auto' => false, 'valid' => null, 'in_sync' => null, 'changes' => [], 'errors' => [], 'warnings' => [], 'blockers' => [], 'notes' => []];
 
-        Livewire::test(AppDetail::class, ['name' => 'shopstg'])->call('setTab', 'yml')
+        TestableScreen::open(AppDetail::class, ['name' => 'shopstg'])->call('setTab', 'yml')
             ->assertSee('No cipi.yml in the current release')
-            ->assertSeeHtml('or a <code>cipi-staging.yml</code> for this environment only');
+            ->assertSee('or a <code>cipi-staging.yml</code> for this environment only');
     }
 }

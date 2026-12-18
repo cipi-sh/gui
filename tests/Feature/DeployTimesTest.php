@@ -2,11 +2,11 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
+use CipiGui\Screens\AppDetail;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 class DeployTimesTest extends TestCase
@@ -55,13 +55,13 @@ class DeployTimesTest extends TestCase
             '[2026-10-26 09:01:16] ===== deploy OK  app=shop release=31 duration=76s exit=0 =====',
         ];
 
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSet('auditTook', [0 => 76, 1 => 40, 2 => 54])
             ->assertSee('Took')
-            ->assertSeeHtmlInOrder(['31', '1m'."\u{00A0}".'16s', '30', '40s', '29', '54s', '28'])
-            ->assertSeeHtml('tabular-nums text-xs text-subtle at-md" data-label="Took">—') // release 28: no banner left in the log
+            ->assertSeeInOrder(['31', '1m'."\u{00A0}".'16s', '30', '40s', '29', '54s', '28'])
+            ->assertSee('tabular-nums text-xs text-subtle at-md" data-label="Took">—') // release 28: no banner left in the log
             // Where the Took column has no room (.below-md): after the date, in the cell that stays.
-            ->assertSeeHtmlInOrder([
+            ->assertSeeInOrder([
                 '2026-10-26 09:00', '<span class="below-md tabular-nums" data-audit-took> · took 1m'."\u{00A0}".'16s</span>',
                 '2026-10-25 10:00', '<span class="below-md tabular-nums" data-audit-took> · took 40s</span>',
                 '2026-10-24 08:55', '<span class="below-md tabular-nums" data-audit-took> · took 54s</span>',
@@ -81,7 +81,7 @@ class DeployTimesTest extends TestCase
     {
         $this->deployLog = ['[2026-10-24 08:54:01] task deploy:info'];
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSet('auditTook', [])
             ->assertSee('No timing yet')->assertSee('from the next deploy');
     }

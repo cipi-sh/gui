@@ -2,14 +2,14 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\PasskeyList;
+use CipiGui\Screens\PasskeyList;
 use CipiGui\Models\CipiPasskey;
 use CipiGui\Services\Passkeys;
 use CipiGui\Support\Panel;
 use CipiGui\Tests\Fixtures\User;
 use CipiGui\Tests\Support\SoftAuthenticator;
 use CipiGui\Tests\TestCase;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -58,7 +58,7 @@ class PasskeysTest extends TestCase
         $this->assertStringContainsString('BEGIN PUBLIC KEY', $passkey->public_key);
         $this->assertTrue(Passkeys::has($user));
 
-        Livewire::test(PasskeyList::class)->assertSee('MacBook')->assertSee('1 passkey');
+        TestableScreen::open(PasskeyList::class)->assertSee('MacBook')->assertSee('1 passkey');
     }
 
     #[Test]
@@ -159,7 +159,7 @@ class PasskeysTest extends TestCase
         $this->addPasskey($user, new SoftAuthenticator);
         Panel::set(Panel::ENFORCE_2FA, '1');
 
-        Livewire::test(PasskeyList::class)->call('remove', CipiPasskey::query()->first()->id)->assertDispatched('notify', type: 'error');
+        TestableScreen::open(PasskeyList::class)->call('remove', CipiPasskey::query()->first()->id)->assertDispatched('notify', type: 'error');
         $this->assertSame(1, CipiPasskey::query()->count());
     }
 

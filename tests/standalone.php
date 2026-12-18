@@ -117,7 +117,7 @@ namespace {
     // The Backups tab's loader, with the API's answer handed to it.
     $page = new class
     {
-        use \CipiGui\Livewire\Concerns\ManagesBackups;
+        use \CipiGui\Screens\Concerns\ManagesBackups;
 
         public mixed $answer = [];
 
@@ -222,7 +222,7 @@ namespace {
 
     echo "--- 4.5.0: Cipi 5.13 / API 1.43\n";
     require_once $root.'/src/Livewire/Concerns/InteractsWithCipiServer.php';
-    $cli = new class { use \CipiGui\Livewire\Concerns\InteractsWithCipiServer; };
+    $cli = new class { use \CipiGui\Screens\Concerns\InteractsWithCipiServer; };
     $raw = "\e[1mBasic auth — newsltrc3072\e[0m\n━━━━━━━━━━━━━━━━\n  Status     \e[2mdisabled\e[0m\n\n";
     $check(! str_contains($cli::plainCliText($raw), '[') && ! str_contains($cli::plainCliText($raw), '━') && str_contains($cli::plainCliText('[1mBasic auth — x[0m ━━━ Status [2mdisabled[0m'), 'Basic auth — x') && ! str_contains($cli::plainCliText('[1mBasic auth — x[0m ━━━ Status [2mdisabled[0m'), '[0m'),
         'CLI text without colours, escaped or bare, nor the rule under the title');
@@ -356,7 +356,7 @@ namespace {
     require_once $root.'/src/Livewire/Concerns/InteractsWithCipiServer.php';
     $norm = new class
     {
-        use \CipiGui\Livewire\Concerns\InteractsWithCipiServer { normalizeApp as public; }
+        use \CipiGui\Screens\Concerns\InteractsWithCipiServer { normalizeApp as public; }
     };
     $check($norm->normalizeApp(['app' => 'shop', 'user' => 'shop'])['user'] === 'shop' && $norm->normalizeApp(['app' => 'shop'])['user'] === 'shop' && $norm->normalizeApp(['app' => 'shop', 'user' => ''])['user'] === 'shop',
         'the user of an app: what the server says, or the app\'s name when it says nothing');
@@ -424,7 +424,7 @@ namespace {
 
     $check(str_contains($adv, "\$subject = is_string(\$record['subject'] ?? null) ? trim(\$record['subject']) : '';") && str_contains($adv, 'data-commit-subject>{{ $subject }}</span>'), 'deploy audit: the commit\'s title under its release, escaped');
     $check(str_contains($adv, "\$runsHorizon = array_key_exists('horizon', \$app) ? (bool) \$app['horizon'] : null;") && str_contains($adv, 'data-worker-hooks=') && str_contains($adv, 'Skipped: no Horizon here'), 'deploy pipeline: which of queue:restart and horizon:terminate applies to this app');
-    $norm2 = new class { use \CipiGui\Livewire\Concerns\InteractsWithCipiServer { normalizeApp as public; } };
+    $norm2 = new class { use \CipiGui\Screens\Concerns\InteractsWithCipiServer { normalizeApp as public; } };
     $check($norm2->normalizeApp(['app' => 'shop', 'horizon' => 'true'])['horizon'] === true && $norm2->normalizeApp(['app' => 'shop', 'horizon' => null])['horizon'] === false && ! array_key_exists('horizon', $norm2->normalizeApp(['app' => 'shop'])),
         'horizon: true, false, or not said by the server');
     $smv = $views[$root.'/resources/views/livewire/server-manage.blade.php'] ?? '';
@@ -503,11 +503,11 @@ namespace {
     $dbView = (string) file_get_contents($root.'/resources/views/livewire/databases.blade.php');
     $check(str_contains($dbComp, "'MariaDB / MySQL'") && str_contains($dbComp, "\$engineCards[\$engine]['label'] = \$engine === 'mariadb' ? \$mysqlLabel") && substr_count($dbView, "{{ \$card['label'] }}") === 1 && str_contains($dbComp, "'label' => \$card['label']") && str_contains($dbView, '{{ $mysqlLabel }} and PostgreSQL'), 'Databases: the filter, the card and the intro say MySQL where port 3306 runs it (both names across a fleet with both)');
     eval('namespace CipiGui\\Livewire\\Probe; class D { '.(preg_match('/public static function isClientNoise\(string \$name\): bool\s*\{.*?\n    \}/s', $dbComp, $mm) ? $mm[0] : '').' }');
-    $check(\CipiGui\Livewire\Probe\D::isClientNoise('mysql: [Warning] Using a password on the command line interface can be insecure.') && \CipiGui\Livewire\Probe\D::isClientNoise('WARNING: database "x" has a collation version mismatch') && ! \CipiGui\Livewire\Probe\D::isClientNoise('mysql_archive') && ! \CipiGui\Livewire\Probe\D::isClientNoise('shop'), 'Databases: a client\'s warning is not a database, a name like mysql_archive is');
+    $check(\CipiGui\Screens\Probe\D::isClientNoise('mysql: [Warning] Using a password on the command line interface can be insecure.') && \CipiGui\Screens\Probe\D::isClientNoise('WARNING: database "x" has a collation version mismatch') && ! \CipiGui\Screens\Probe\D::isClientNoise('mysql_archive') && ! \CipiGui\Screens\Probe\D::isClientNoise('shop'), 'Databases: a client\'s warning is not a database, a name like mysql_archive is');
 
     $concern = (string) file_get_contents($root.'/src/Livewire/Concerns/InteractsWithCipiServer.php');
     eval('namespace CipiGui\\Livewire\\Probe; class V { '.(preg_match('/public static function versionless\(string \$message\): string\s*\{.*?\n    \}/s', $concern, $mm) ? $mm[0] : '').' }');
-    $V = \CipiGui\Livewire\Probe\V::class;
+    $V = \CipiGui\Screens\Probe\V::class;
     $check($V::versionless('The firewall from the panel needs Cipi 5.14.0+ — this server runs Cipi 5.13.1') === 'The firewall from the panel needs an update of Cipi on this server (sudo cipi self-update && sudo cipi api update)', "versionless: the API's \"needs Cipi x+ — this server runs Cipi y\"");
     $check($V::versionless('cipi notification status --json returned no JSON (Cipi CLI ≥ 5.12.0 required)') === 'cipi notification status --json returned no JSON' && $V::versionless('PHP 8.4 is not installed') === 'PHP 8.4 is not installed' && ! preg_match('/\d+\.\d+/', $V::versionless('This server cannot edit nginx directives yet: Cipi 5.14.0+ is required (cipi self-update).')), 'versionless: a version in brackets or "is required" goes, PHP versions stay');
     $check(str_contains($concern, '$message = self::versionless(self::plainCliText($e->getMessage()));'), "friendlyApiError: the server's messages without versions");
@@ -1389,7 +1389,7 @@ namespace {
     require $root.'/src/Services/Access.php';
     require $root.'/src/Services/CipiApiClient.php';
     require $root.'/src/Livewire/Concerns/ManagesServerDomain.php';
-    $sdProbe = new class { use \CipiGui\Livewire\Concerns\ManagesServerDomain; };
+    $sdProbe = new class { use \CipiGui\Screens\Concerns\ManagesServerDomain; };
     $check($sdProbe::serverDomainWildcard(' *.Example.com ') === '*.example.com' && $sdProbe::serverDomainWildcard('cipi.example.com.') === '*.cipi.example.com' && $sdProbe::serverDomainWildcard('*') === null
         && $sdProbe::serverDomainWildcard('*.*.example.com') === null && $sdProbe::serverDomainWildcard('x.com; rm -rf /') === null && $sdProbe::serverDomainWildcard('localhost') === null,
         'the server\'s domain: a wildcard, with or without its "*.", a third level too — what is not a domain never leaves the panel');
@@ -1461,7 +1461,7 @@ namespace {
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $theme, $vm) ? $vm[1] : '0'), '4.17.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.17.0]'), 'version 4.17.0+ (changelog 4.17.0)');
     echo "--- 4.18.0: a certificate of your own for an app, next to the Let's Encrypt one\n";
     require $root.'/src/Livewire/Concerns/ManagesCustomCertificate.php';
-    $certHost = new class { use \CipiGui\Livewire\Concerns\ManagesCustomCertificate; };
+    $certHost = new class { use \CipiGui\Screens\Concerns\ManagesCustomCertificate; };
     $CH = $certHost::class;
     $pemCert = "-----BEGIN CERTIFICATE-----\r\nMIIBleaf\r\n-----END CERTIFICATE-----\r\n";
     $pemChain = "-----BEGIN CERTIFICATE-----\nMIIBintermediate\n-----END CERTIFICATE-----\n";
@@ -1604,7 +1604,7 @@ namespace {
     $check(str_contains($apiC, "\$this->get('/ssl/trust')") && str_contains($apiC, "\$this->post('/ssl/trust', \$payload)") && str_contains($apiC, "\$this->delete('/ssl/trust/'.rawurlencode(\$name))")
         && str_contains($apiC, "\$this->put('/ssl/acme', \$payload)") && str_contains($apiC, "\$this->delete('/ssl/acme')"), 'the client: /ssl/trust and /ssl/acme');
     require_once $root.'/src/Livewire/Concerns/ManagesCertificateAuthorities.php';
-    $mgr = new class { use \CipiGui\Livewire\Concerns\ManagesCertificateAuthorities; };
+    $mgr = new class { use \CipiGui\Screens\Concerns\ManagesCertificateAuthorities; };
     $pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
     $check($mgr::caPemError($pem) === null && str_contains((string) $mgr::caPemError($pem.$pem), '2 certificates')
         && str_contains((string) $mgr::caPemError($pem."-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n"), 'private key') && str_contains((string) $mgr::caPemError('hello'), 'PEM'),
@@ -1648,7 +1648,7 @@ namespace {
     echo "--- 4.23.0: AWS — mail through SES and files on S3 for an app, from the panel\n";
     require_once $root.'/src/Support/AwsData.php';
     require_once $root.'/src/Livewire/Concerns/ManagesAppAws.php';
-    $aws = new class { use \CipiGui\Livewire\Concerns\ManagesAppAws; };
+    $aws = new class { use \CipiGui\Screens\Concerns\ManagesAppAws; };
     $A = $aws::class;
     $check($A::awsDomainOk('example.com') && $A::awsDomainOk('mail.example.co.uk') && ! $A::awsDomainOk('example') && ! $A::awsDomainOk("example.com';id") && ! $A::awsDomainOk('-x.com') && ! $A::awsDomainOk('Example.com'),
         'the domain: a domain name, lower case (the form lower-cases it first)');
@@ -1701,7 +1701,7 @@ namespace {
     require_once $root.'/src/Livewire/Concerns/ManagesAppServerless.php';
     require_once $root.'/src/Livewire/Concerns/ManagesServerServerless.php';
     $slsT = new class {
-        use \CipiGui\Livewire\Concerns\ManagesAppServerless;
+        use \CipiGui\Screens\Concerns\ManagesAppServerless;
         public string $appName = 'shop';
         public array $abilities = ['view', 'edit', 'deploy', 'logs'];
         public array $jobs = [];
@@ -1864,7 +1864,7 @@ namespace {
         'an engine in words: MariaDB, MySQL, PostgreSQL, Valkey');
 
     $dataT = new class {
-        use \CipiGui\Livewire\Concerns\ManagesAppAws;
+        use \CipiGui\Screens\Concerns\ManagesAppAws;
         public string $appName = 'shop';
         public array $abilities = ['view', 'edit'];
         public array $jobs = [];
@@ -1904,7 +1904,7 @@ namespace {
     $check(array_column($dataT->jobs, 0) === ['Database back on the server', 'Cache back on the server', 'Jobs back on the app\'s queue'], 'turning each one off is a job');
 
     $dataT2 = new class {
-        use \CipiGui\Livewire\Concerns\ManagesAppAws;
+        use \CipiGui\Screens\Concerns\ManagesAppAws;
         public string $appName = 'shop';
         public array $data = [];
         protected function client(): object { return new class($this->data) { public function __construct(private array $d) {} public function appAws(string $n): array { return $this->d; } }; }

@@ -2,12 +2,12 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Apps;
-use CipiGui\Livewire\Databases;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\Apps;
+use CipiGui\Screens\Databases;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Tests\TestCase;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 class PanelPagesTest extends TestCase
@@ -58,14 +58,14 @@ class PanelPagesTest extends TestCase
         $this->server();
         $this->actingAs($this->admin());
 
-        $this->get('/apps')->assertOk()->assertSeeHtml('wire:init="loadApps"');
-        Livewire::test(Apps::class)->call('loadApps')->assertSee('shop.example.com')->assertSee('Custom PHP');
-        $this->get('/databases')->assertOk()->assertSeeHtml('wire:init="loadDatabases"');
-        Livewire::test(Databases::class)->call('loadDatabases')->assertSee('MariaDB')->assertSee('shop');
+        $this->get('/apps')->assertOk()->assertSee('wire:init="loadApps"');
+        TestableScreen::open(Apps::class)->call('loadApps')->assertSee('shop.example.com')->assertSee('Custom PHP');
+        $this->get('/databases')->assertOk()->assertSee('wire:init="loadDatabases"');
+        TestableScreen::open(Databases::class)->call('loadDatabases')->assertSee('MariaDB')->assertSee('shop');
         // The Server page is sent before the server is asked (4.2.0), like Apps and Databases.
-        $this->get('/server')->assertOk()->assertSeeHtml('wire:init="init"')->assertSeeHtml('data-tab-loading');
-        Livewire::test(ServerManage::class)->call('init')->assertSee('fra1')->assertDontSeeHtml('data-tab-loading');
-        Livewire::withQueryParams(['tab' => 'disk'])->test(ServerManage::class)->call('init')
+        $this->get('/server')->assertOk()->assertSee('wire:init="init"')->assertSee('data-tab-loading');
+        TestableScreen::open(ServerManage::class)->call('init')->assertSee('fra1')->assertDontSee('data-tab-loading');
+        TestableScreen::query(['tab' => 'disk'])->test(ServerManage::class)->call('init')
             ->assertSee('Everything else')->assertSee('13.22 GB')->assertSee('20 GB · 66%')->assertSee('2 GB · 117% · over')
             ->assertSee('1 over the limit')->assertSee('Valkey')->assertSee('1,204')->assertSee('12.3 MB');
         $this->get('/servers')->assertOk()->assertSee('cipi api token create');
@@ -84,7 +84,7 @@ class PanelPagesTest extends TestCase
         $this->server();
 
         $this->actingAs($this->admin());
-        Livewire::withQueryParams(['tab' => 'disk'])->test(ServerManage::class)->call('init')
+        TestableScreen::query(['tab' => 'disk'])->test(ServerManage::class)->call('init')
             ->assertSee('Not available on this server')->assertSee('cipi self-update')->assertDontSee('5.5.2')->assertDontSee('Everything else');
     }
 

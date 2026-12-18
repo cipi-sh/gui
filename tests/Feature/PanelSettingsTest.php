@@ -2,12 +2,12 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Apps;
-use CipiGui\Livewire\Settings;
+use CipiGui\Screens\Apps;
+use CipiGui\Screens\Settings;
 use CipiGui\Support\Panel;
 use CipiGui\Tests\TestCase;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 class PanelSettingsTest extends TestCase
@@ -37,10 +37,10 @@ class PanelSettingsTest extends TestCase
 
         $this->get('/apps')->assertOk()
             ->assertSee('Fleet')->assertDontSee('Switch server')
-            ->assertSeeHtml('href="'.route('cipi-gui.server-manage', ['serverId' => $prod->id]).'"')
-            ->assertSeeHtml('href="'.route('cipi-gui.server-manage', ['serverId' => $staging->id]).'"');
+            ->assertSee('href="'.route('cipi-gui.server-manage', ['serverId' => $prod->id]).'"')
+            ->assertSee('href="'.route('cipi-gui.server-manage', ['serverId' => $staging->id]).'"');
 
-        Livewire::test(Apps::class)->call('loadApps')->assertSee('All servers')->assertSee('shop')->assertSee('blog');
+        TestableScreen::open(Apps::class)->call('loadApps')->assertSee('All servers')->assertSee('shop')->assertSee('blog');
     }
 
     #[Test]
@@ -52,7 +52,7 @@ class PanelSettingsTest extends TestCase
         $this->actingAs($this->admin());
 
         $this->get('/server/'.$prod->id)->assertOk()
-            ->assertSeeHtml('wire:change="switchServer($event.target.value)"')
+            ->assertSee('wire:change="switchServer($event.target.value)"')
             ->assertSee('staging');
     }
 
@@ -67,7 +67,7 @@ class PanelSettingsTest extends TestCase
 
         $this->get('/apps')->assertOk()->assertSee('Switch server')->assertSee('Current server')->assertDontSee('Fleet');
 
-        Livewire::test(Apps::class)->call('loadApps')
+        TestableScreen::open(Apps::class)->call('loadApps')
             ->assertSet('fleet', false)
             ->assertSet('scopeServerId', $prod->id)
             ->assertSee('shop')->assertDontSee('blog')->assertDontSee('All servers');
@@ -81,13 +81,13 @@ class PanelSettingsTest extends TestCase
         $this->server();
 
         $this->actingAs($this->admin());
-        Livewire::test(Settings::class)->set('fleetView', false)->set('serverNav', 'picker')->call('savePanel')->assertRedirect(route('cipi-gui.settings'));
+        TestableScreen::open(Settings::class)->set('fleetView', false)->set('serverNav', 'picker')->call('savePanel')->assertRedirect(route('cipi-gui.settings'));
         Panel::flush();
         $this->assertFalse(Panel::fleetView());
         $this->assertSame('picker', Panel::serverNav());
 
         $this->actingAs($this->member());
-        Livewire::test(Settings::class)->assertDontSee('Fleet view')->set('fleetView', true)->call('savePanel');
+        TestableScreen::open(Settings::class)->assertDontSee('Fleet view')->set('fleetView', true)->call('savePanel');
         Panel::flush();
         $this->assertFalse(Panel::fleetView(), 'a user cannot change panel settings');
     }

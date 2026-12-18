@@ -3,12 +3,12 @@
 namespace CipiGui\Tests\Feature;
 
 use CipiGui\Http\Controllers\SiteIconController;
-use CipiGui\Livewire\Apps;
+use CipiGui\Screens\Apps;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 class SiteIconTest extends TestCase
@@ -97,9 +97,9 @@ class SiteIconTest extends TestCase
         $this->server();
         $this->actingAs($this->admin());
 
-        Livewire::test(Apps::class)
+        TestableScreen::open(Apps::class)
             ->call('loadApps')
-            ->assertSeeHtml('class="site-icon"')
-            ->assertSeeHtml('/site-icon?name=shop&amp;site=https%3A%2F%2Fshop.example.com&amp;signature=');
+            ->assertSee('class="site-icon"')
+            ->assertSee('/site-icon?name=shop&amp;site=https%3A%2F%2Fshop.example.com&amp;signature=');
     }
 }

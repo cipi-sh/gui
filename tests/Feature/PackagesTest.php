@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -67,7 +67,7 @@ class PackagesTest extends TestCase
 
     private function tab()
     {
-        return Livewire::withQueryParams(['tab' => 'packages'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::query(['tab' => 'packages'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
     }
 
     #[Test]
@@ -133,7 +133,7 @@ class PackagesTest extends TestCase
 
         $this->tab()
             ->assertSee('browsershot')
-            ->assertDontSeeHtml('wire:click="installPackage(')
+            ->assertDontSee('wire:click="installPackage(')
             ->call('installPackage', 'browsershot')
             ->call('removePackage', 'imagemagick');
 

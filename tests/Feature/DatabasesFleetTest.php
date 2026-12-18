@@ -2,12 +2,12 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Databases;
+use CipiGui\Screens\Databases;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 class DatabasesFleetTest extends TestCase
@@ -48,7 +48,7 @@ class DatabasesFleetTest extends TestCase
     #[Test]
     public function databases_of_every_server_are_listed_with_engine_cards_across_servers(): void
     {
-        Livewire::test(Databases::class)->call('loadDatabases')
+        TestableScreen::open(Databases::class)->call('loadDatabases')
             ->assertSee('shop')->assertSee('apistg')
             ->assertSeeInOrder(['All servers', 'production', 'staging'])
             ->assertSee('MariaDB')->assertSee('PostgreSQL')
@@ -61,7 +61,7 @@ class DatabasesFleetTest extends TestCase
     #[Test]
     public function the_create_dialog_takes_the_engines_of_the_chosen_server(): void
     {
-        Livewire::test(Databases::class)->call('loadDatabases')->call('openCreate')
+        TestableScreen::open(Databases::class)->call('loadDatabases')->call('openCreate')
             ->assertSet('createServerId', $this->prod->id)->assertSet('dbEngine', 'mariadb')
             ->set('createServerId', $this->staging->id)
             ->assertSet('dbEngine', 'pgsql')
@@ -75,7 +75,7 @@ class DatabasesFleetTest extends TestCase
     #[Test]
     public function row_actions_go_to_the_rows_server(): void
     {
-        Livewire::test(Databases::class)->call('loadDatabases')
+        TestableScreen::open(Databases::class)->call('loadDatabases')
             ->call('backup', 'shop', 'mariadb', $this->prod->id)
             ->assertSet('jobLabel', 'Back up shop on production');
 

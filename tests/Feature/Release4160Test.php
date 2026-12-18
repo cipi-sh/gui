@@ -2,16 +2,16 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\LogViewer;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\AppDetail;
+use CipiGui\Screens\LogViewer;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Support\Presets;
 use CipiGui\Support\Theme;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -102,9 +102,9 @@ class Release4160Test extends TestCase
         session(['cipi_gui_server_id' => $this->server->id]);
     }
 
-    private function app(string $name, string $tab = 'overview'): \Livewire\Features\SupportTesting\Testable
+    private function app(string $name, string $tab = 'overview'): \CipiGui\Screens\Testing\TestableScreen
     {
-        return Livewire::withQueryParams(['tab' => $tab])->test(AppDetail::class, ['name' => $name]);
+        return TestableScreen::query(['tab' => $tab])->test(AppDetail::class, ['name' => $name]);
     }
 
     /** @return array<string, mixed>|null the body of the last request of this method to this path */
@@ -127,12 +127,12 @@ class Release4160Test extends TestCase
         $this->app('blog', 'env')
             ->assertSet('activeTab', 'env')
             ->assertSet('envLoaded', true)
-            ->assertSeeHtml('data-env-type="wordpress"')
+            ->assertSee('data-env-type="wordpress"')
             ->assertSee('WP_HOME');
 
         $this->app('blog', 'run')
-            ->assertSeeHtml('data-run-type="wordpress"')
-            ->assertSeeHtml('data-run-wpcli')
+            ->assertSee('data-run-type="wordpress"')
+            ->assertSee('data-run-wpcli')
             ->assertSee('wp plugin list')
             ->assertDontSee('composer dump-autoload --optimize')   // Laravel's list
             ->call('useRunPreset', 'wp cache flush')
@@ -140,9 +140,9 @@ class Release4160Test extends TestCase
 
         $this->app('blog', 'deploy')
             ->assertSet('deployConfigLoaded', true)
-            ->assertSeeHtml('data-deploy-pipeline="wordpress"')
-            ->assertSeeHtml('data-dc-node-build')
-            ->assertDontSeeHtml('data-dc-migrate')
+            ->assertSee('data-deploy-pipeline="wordpress"')
+            ->assertSee('data-dc-node-build')
+            ->assertDontSee('data-dc-migrate')
             ->assertDontSee('Extra Artisan commands')
             ->set('dcKeepReleases', '3')
             ->set('dcNodeBuild', 'npm ci && npm run build')
@@ -159,14 +159,14 @@ class Release4160Test extends TestCase
     public function a_symfony_app_is_offered_its_console_and_has_migrations_to_turn_off(): void
     {
         $this->app('api', 'run')
-            ->assertSeeHtml('data-run-type="symfony"')
+            ->assertSee('data-run-type="symfony"')
             ->assertSee('php bin/console cache:clear')
             ->assertDontSee('wp plugin list');
 
         $this->app('api', 'deploy')
-            ->assertSeeHtml('data-deploy-pipeline="symfony"')
-            ->assertSeeHtml('data-dc-migrate')
-            ->assertSeeHtml('data-dc-node-build')
+            ->assertSee('data-deploy-pipeline="symfony"')
+            ->assertSee('data-dc-migrate')
+            ->assertSee('data-dc-node-build')
             ->set('dcMigrate', false)
             ->call('saveDeployConfig')
             ->assertHasNoErrors();
@@ -196,10 +196,10 @@ class Release4160Test extends TestCase
     public function the_webhook_card_keeps_the_secret_off_the_page_until_it_is_asked_for(): void
     {
         $page = $this->app('shop', 'deploy')
-            ->assertSeeHtml('data-webhook="server"')
+            ->assertSee('data-webhook="server"')
             ->assertSee('https://webhooks.example.com/shop')
             ->assertSee('Deploy automatically on push')
-            ->assertSeeHtml('data-deploy-intro="auto"')
+            ->assertSee('data-deploy-intro="auto"')
             ->assertDontSee('s3cr3t-token');
 
         $page->call('toggleWebhookSecret')->assertSee('s3cr3t-token')
@@ -207,12 +207,12 @@ class Release4160Test extends TestCase
 
         $page->call('setWebhookAuto', false)
             ->assertSee('A push is ignored')
-            ->assertSeeHtml('data-deploy-intro="manual"');
+            ->assertSee('data-deploy-intro="manual"');
         $this->assertSame(['auto' => false], $this->sent('PUT', '/api/apps/shop/webhook/auto'));
 
         // The provider was not told: the new secret is shown, to be pasted there.
         $page->call('rotateWebhookSecret')
-            ->assertSeeHtml('data-webhook-notice')
+            ->assertSee('data-webhook-notice')
             ->assertSee('new-s3cr3t');
     }
 
@@ -221,8 +221,8 @@ class Release4160Test extends TestCase
     {
         $this->app('docs', 'deploy')
             ->assertSet('editPublic', true)
-            ->assertSeeHtml('data-deploy-intro="public"')
-            ->assertSeeHtml('data-webhook-none')
+            ->assertSee('data-deploy-intro="public"')
+            ->assertSee('data-webhook-none')
             ->assertDontSee('Deploy automatically on push')
             ->assertSee('Deploy now');
     }
@@ -232,7 +232,7 @@ class Release4160Test extends TestCase
     {
         $page = $this->app('shop', 'previews')
             ->assertSet('activeTab', 'previews')
-            ->assertSeeHtml('data-previews="ready"')
+            ->assertSee('data-previews="ready"')
             ->assertSee('feature/x')
             ->assertSee('shop-feature-x-7asfy.example.com')
             ->assertSee('cipi-preview.yml');
@@ -263,26 +263,26 @@ class Release4160Test extends TestCase
         $this->previews = [];
 
         $this->app('shop', 'previews')
-            ->assertSeeHtml('data-previews="no-domain"')
-            ->assertSeeHtml('data-previews-no-domain')
-            ->assertDontSeeHtml('data-preview-form');
+            ->assertSee('data-previews="no-domain"')
+            ->assertSee('data-previews-no-domain')
+            ->assertDontSee('data-preview-form');
     }
 
     #[Test]
     public function a_preview_says_whose_it_is_and_has_no_previews_of_its_own(): void
     {
         $this->app('shopfx7asfy')
-            ->assertSeeHtml('data-preview-of="shop"')
-            ->assertDontSeeHtml("setTab('previews')");
+            ->assertSee('data-preview-of="shop"')
+            ->assertDontSee("setTab('previews')");
 
-        $this->app('shop')->assertSeeHtml("setTab('previews')");
+        $this->app('shop')->assertSee("setTab('previews')");
     }
 
     #[Test]
     public function the_server_has_a_domain_section_and_sets_it_as_a_job(): void
     {
-        $page = Livewire::withQueryParams(['tab' => 'domain'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSeeHtml('data-server-domain="on"')
+        $page = TestableScreen::query(['tab' => 'domain'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+            ->assertSee('data-server-domain="on"')
             ->assertSee('*.example.com')
             ->assertSee('Certificate installed')
             ->assertSee('shop-feature-x-7asfy.example.com');
@@ -301,8 +301,8 @@ class Release4160Test extends TestCase
     {
         $this->domain = '';
 
-        Livewire::withQueryParams(['tab' => 'domain'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSeeHtml('data-server-domain="off"')
+        TestableScreen::query(['tab' => 'domain'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+            ->assertSee('data-server-domain="off"')
             ->assertSee('Not set')
             ->assertSee('Set domain');
     }
@@ -310,12 +310,12 @@ class Release4160Test extends TestCase
     #[Test]
     public function the_log_tabs_are_the_logs_of_the_type_of_app(): void
     {
-        $viewer = Livewire::test(LogViewer::class, ['app' => 'blog', 'serverId' => $this->server->id, 'isCustomApp' => true, 'appType' => 'wordpress'])
-            ->assertSeeHtml('data-log-app-type="wordpress"')
+        $viewer = TestableScreen::open(LogViewer::class, ['app' => 'blog', 'serverId' => $this->server->id, 'isCustomApp' => true, 'appType' => 'wordpress'])
+            ->assertSee('data-log-app-type="wordpress"')
             ->assertSee('WordPress')
             ->assertDontSee('Laravel')
             ->call('loadLogs')
-            ->assertSeeHtml('data-log-own')
+            ->assertSee('data-log-own')
             ->assertSee('PHP-FPM')
             ->assertDontSee('Laravel');
 

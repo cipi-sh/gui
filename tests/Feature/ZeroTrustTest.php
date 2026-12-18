@@ -2,14 +2,14 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\ServerManage;
-use CipiGui\Livewire\Servers;
+use CipiGui\Screens\ServerManage;
+use CipiGui\Screens\Servers;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -52,7 +52,7 @@ class ZeroTrustTest extends TestCase
 
     private function tab()
     {
-        return Livewire::withQueryParams(['tab' => 'zt'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::query(['tab' => 'zt'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
     }
 
     #[Test]
@@ -180,7 +180,7 @@ class ZeroTrustTest extends TestCase
     #[Test]
     public function a_connection_sends_its_cloudflare_access_service_token(): void
     {
-        Livewire::test(Servers::class)
+        TestableScreen::open(Servers::class)
             ->call('openEdit', $this->server->id)
             ->set('accessClientId', 'abc123.access')
             ->set('accessClientSecret', 'sekret-value')
@@ -199,7 +199,7 @@ class ZeroTrustTest extends TestCase
     {
         $this->server->forceFill(['cf_access_client_id' => 'abc123.access', 'cf_access_client_secret' => 'sekret-value'])->save();
 
-        Livewire::test(Servers::class)
+        TestableScreen::open(Servers::class)
             ->call('openEdit', $this->server->id)
             ->assertSet('accessClientId', 'abc123.access')
             ->assertSet('accessClientSecret', '')
@@ -207,7 +207,7 @@ class ZeroTrustTest extends TestCase
             ->assertHasNoErrors();
         $this->assertSame('sekret-value', $this->server->refresh()->cf_access_client_secret);
 
-        Livewire::test(Servers::class)
+        TestableScreen::open(Servers::class)
             ->call('openEdit', $this->server->id)
             ->set('accessClear', true)
             ->call('save');
@@ -219,7 +219,7 @@ class ZeroTrustTest extends TestCase
     #[Test]
     public function an_id_without_a_secret_is_refused(): void
     {
-        Livewire::test(Servers::class)
+        TestableScreen::open(Servers::class)
             ->call('openEdit', $this->server->id)
             ->set('accessClientId', 'abc123.access')
             ->call('save')

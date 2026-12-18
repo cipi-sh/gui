@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -88,7 +88,7 @@ class SftpAndUpdatesTest extends TestCase
 
     private function tab(string $tab)
     {
-        return Livewire::withQueryParams(['tab' => $tab])->test(ServerManage::class, ['serverId' => $this->srv->id])->call('init');
+        return TestableScreen::query(['tab' => $tab])->test(ServerManage::class, ['serverId' => $this->srv->id])->call('init');
     }
 
     private function sent(string $method, string $path): ?Request
@@ -100,9 +100,9 @@ class SftpAndUpdatesTest extends TestCase
     public function an_sftp_server_is_added_and_its_key_shown_with_how_to_install_it(): void
     {
         $page = $this->tab('backups')
-            ->assertSeeHtml('data-backup-sftp-add')
+            ->assertSee('data-backup-sftp-add')
             ->call('openSftpForm')
-            ->assertSeeHtml('data-backup-sftp-form')
+            ->assertSee('data-backup-sftp-form')
             ->set('sftpName', 'box')->set('sftpUser', 'u1234')
             ->call('sftpPresetStorageBox')
             ->assertSet('sftpPort', '23')
@@ -111,10 +111,10 @@ class SftpAndUpdatesTest extends TestCase
             ->call('saveSftpDestination')
             ->assertHasNoErrors()
             ->assertSet('showSftpForm', false)
-            ->assertSeeHtml('data-backup-sftp-install')
+            ->assertSee('data-backup-sftp-install')
             ->assertSee(self::KEY)
             ->assertSee('ssh-copy-id -p 23 -s -f -i cipi-backup-box.pub u1234@u1234.your-storagebox.de')
-            ->assertSeeHtml('data-backup-dest="sftp"')
+            ->assertSee('data-backup-dest="sftp"')
             ->assertSee('sftp://u1234@u1234.your-storagebox.de:23/cipi');
 
         $this->assertSame(['type' => 'sftp', 'name' => 'box', 'host' => 'u1234.your-storagebox.de', 'port' => 23, 'user' => 'u1234', 'path' => 'cipi'], $this->sent('POST', '/api/backups/destinations')->data());
@@ -170,7 +170,7 @@ class SftpAndUpdatesTest extends TestCase
     {
         $this->destinations[] = ['name' => 'box', 'type' => 'sftp', 'host' => 'h', 'port' => 22, 'user' => 'u', 'path' => '', 'default' => false, 'profiles' => []];
 
-        $this->tab('backups')->assertSeeHtml('data-backup-sftp-remove')->call('deleteBackupDestination', 'box')->assertDispatched('notify');
+        $this->tab('backups')->assertSee('data-backup-sftp-remove')->call('deleteBackupDestination', 'box')->assertDispatched('notify');
         $this->assertNotNull($this->sent('DELETE', '/api/backups/destinations/box'));
     }
 
@@ -181,7 +181,7 @@ class SftpAndUpdatesTest extends TestCase
         Access::replaceGrants($viewer->id, [$this->srv->id => 'view'], []);
         $this->actingAs($viewer);
 
-        $this->tab('backups')->assertDontSeeHtml('data-backup-sftp-add')
+        $this->tab('backups')->assertDontSee('data-backup-sftp-add')
             ->call('openSftpForm')->assertSet('showSftpForm', false)
             ->set('sftpName', 'box')->set('sftpHost', 'h')->set('sftpUser', 'u')->call('saveSftpDestination')
             ->call('deleteBackupDestination', 'box');
@@ -192,12 +192,12 @@ class SftpAndUpdatesTest extends TestCase
     public function the_updates_tab_is_off_by_default_and_turns_both_safeguards_on(): void
     {
         $page = $this->tab('updates')
-            ->assertSeeHtml('data-updates')
+            ->assertSee('data-updates')
             ->assertSet('upVerify', false)->assertSet('upDelay', '0')
             ->assertSee('Install only signed releases')
             ->assertSee('not checked')
             ->set('upVerify', true)
-            ->assertSeeHtml('data-updates-first-trust')
+            ->assertSee('data-updates-first-trust')
             ->assertSee('SHA256:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ')
             ->set('upDelay', '12')
             // The first trust needs the fingerprint the person compared.
@@ -224,7 +224,7 @@ class SftpAndUpdatesTest extends TestCase
             ->set('upVerify', true)->set('upFingerprint', 'SHA256:'.str_repeat('Z', 43))
             ->call('saveUpdatePolicy')
             ->assertSet('upRefused', 'That is not the fingerprint of the signers shipped with this release — nothing changed')
-            ->assertSeeHtml('data-updates-refused');
+            ->assertSee('data-updates-refused');
         $this->assertFalse($this->policy['verify']);
     }
 
@@ -232,6 +232,6 @@ class SftpAndUpdatesTest extends TestCase
     public function a_server_without_the_policy_says_what_to_update(): void
     {
         $this->notFound = true;
-        $this->tab('updates')->assertSeeHtml('data-updates-unsupported')->assertSee('sudo cipi self-update && sudo cipi api update');
+        $this->tab('updates')->assertSee('data-updates-unsupported')->assertSee('sudo cipi self-update && sudo cipi api update');
     }
 }

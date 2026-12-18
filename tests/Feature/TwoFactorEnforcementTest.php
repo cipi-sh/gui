@@ -3,14 +3,14 @@
 namespace CipiGui\Tests\Feature;
 
 use CipiGui\Http\Middleware\EnsureTwoFactorVerified;
-use CipiGui\Livewire\Settings;
-use CipiGui\Livewire\Team;
+use CipiGui\Screens\Settings;
+use CipiGui\Screens\Team;
 use CipiGui\Models\CipiInvite;
 use CipiGui\Services\TwoFactorService;
 use CipiGui\Support\Panel;
 use CipiGui\Tests\TestCase;
 use Illuminate\Support\Facades\Crypt;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 use PragmaRX\Google2FA\Google2FA;
 
@@ -187,7 +187,7 @@ class TwoFactorEnforcementTest extends TestCase
         $this->member(['two_factor_enabled' => false]);
         $this->actingAs($admin);
 
-        Livewire::test(Team::class)
+        TestableScreen::open(Team::class)
             ->assertSee('Two-factor authentication')->assertSee('Optional')->assertSee('Require for everyone')
             ->call('setTwoFactorRequired', true)
             ->assertHasErrors('twoFactor');
@@ -196,14 +196,14 @@ class TwoFactorEnforcementTest extends TestCase
 
         $admin->forceFill(['two_factor_enabled' => true, 'two_factor_secret' => Crypt::encryptString('JBSWY3DPEHPK3PXP')])->save();
 
-        Livewire::test(Team::class)
+        TestableScreen::open(Team::class)
             ->call('setTwoFactorRequired', true)
             ->assertHasNoErrors()
             ->assertDispatched('notify');
         Panel::flush();
         $this->assertTrue(Panel::enforceTwoFactor());
 
-        Livewire::test(Team::class)
+        TestableScreen::open(Team::class)
             ->assertSee('Required for everyone')->assertSee('Setup pending')->assertSee('Make it optional')
             ->call('setTwoFactorRequired', false);
         Panel::flush();
@@ -217,14 +217,14 @@ class TwoFactorEnforcementTest extends TestCase
         $user = $this->member(['two_factor_enabled' => true, 'two_factor_secret' => Crypt::encryptString('JBSWY3DPEHPK3PXP')]);
         $this->actingAs($user);
 
-        Livewire::test(Settings::class)
+        TestableScreen::open(Settings::class)
             ->assertSee('Required')->assertSee('Move to a new device')->assertDontSee('Disable 2FA')
             ->set('disablePassword', 'secret-password')
             ->call('disableTwoFactor')
             ->assertHasErrors('disablePassword');
         $this->assertTrue((bool) $user->fresh()->two_factor_enabled);
 
-        $component = Livewire::test(Settings::class)->call('startTwoFactorSetup')->assertSee('Use the new device');
+        $component = TestableScreen::open(Settings::class)->call('startTwoFactorSetup')->assertSee('Use the new device');
         $secret = $component->get('setupSecret');
         [$valid] = $this->codes($secret);
         $component->set('verificationCode', $valid)->call('confirmTwoFactor')->assertHasNoErrors();
@@ -238,7 +238,7 @@ class TwoFactorEnforcementTest extends TestCase
         $user = $this->member(['two_factor_enabled' => true, 'two_factor_secret' => Crypt::encryptString('JBSWY3DPEHPK3PXP')]);
         $this->actingAs($user);
 
-        Livewire::test(Settings::class)
+        TestableScreen::open(Settings::class)
             ->assertSee('Disable 2FA')
             ->set('disablePassword', 'secret-password')
             ->call('disableTwoFactor')
@@ -254,7 +254,7 @@ class TwoFactorEnforcementTest extends TestCase
         $member = $this->member(['two_factor_enabled' => true, 'two_factor_secret' => Crypt::encryptString('KRSXG5CTMVRXEZLU')]);
         $this->actingAs($admin);
 
-        Livewire::test(Team::class)
+        TestableScreen::open(Team::class)
             ->assertSee('Reset 2FA')
             ->call('confirmResetTwoFactor', $member->id)
             ->assertSee('Reset two-factor authentication')
@@ -265,7 +265,7 @@ class TwoFactorEnforcementTest extends TestCase
         $this->assertFalse((bool) $member->fresh()->two_factor_enabled);
         $this->assertNull($member->fresh()->two_factor_secret);
 
-        Livewire::test(Team::class)->call('confirmResetTwoFactor', $admin->id)->assertSet('resetTwoFactorUserId', null);
+        TestableScreen::open(Team::class)->call('confirmResetTwoFactor', $admin->id)->assertSet('resetTwoFactorUserId', null);
         $this->assertTrue((bool) $admin->fresh()->two_factor_enabled);
     }
 

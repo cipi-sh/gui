@@ -2,14 +2,14 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\AppDetail;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Features\SupportTesting\Testable;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen as Testable;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -111,7 +111,7 @@ class AwsDataTest extends TestCase
 
     private function awsTab(): Testable
     {
-        return Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'aws');
+        return TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'aws');
     }
 
     /** @return array<string, mixed>|null what was sent to the path, with the method */
@@ -237,7 +237,7 @@ class AwsDataTest extends TestCase
     #[Test]
     public function the_server_page_lists_the_instances_and_gives_the_fourth_policy(): void
     {
-        Livewire::withQueryParams(['tab' => 'aws'])->test(ServerManage::class, ['serverId' => $this->server->id])
+        TestableScreen::query(['tab' => 'aws'])->test(ServerManage::class, ['serverId' => $this->server->id])
             ->call('init')
             ->assertSee('RDS and ElastiCache')
             ->assertSee('cipi-0abc12345def67890-db')

@@ -2,14 +2,14 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
+use CipiGui\Screens\AppDetail;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -114,11 +114,11 @@ class DeployStatusTest extends TestCase
     {
         $this->status = $this->running();   // started_at 18:32:49+01:00
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->assertSee('Started 17:32:49');   // UTC until a zone is chosen
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->assertSee('Started 17:32:49');   // UTC until a zone is chosen
 
         Auth::user()->forceFill(['timezone' => 'Europe/Rome'])->save();
 
-        Livewire::withQueryParams(['tab' => 'deploy'])->test(AppDetail::class, ['name' => 'shop'])
+        TestableScreen::query(['tab' => 'deploy'])->test(AppDetail::class, ['name' => 'shop'])
             ->assertSee('Started 18:32:49')
             ->assertSee('Times in Europe/Rome');
     }
@@ -126,9 +126,9 @@ class DeployStatusTest extends TestCase
     #[Test]
     public function the_header_links_to_the_server_the_app_runs_on(): void
     {
-        Livewire::test(AppDetail::class, ['name' => 'shop'])
-            ->assertSeeHtml('data-server-link')
-            ->assertSeeHtml(route('cipi-gui.server-manage', ['serverId' => $this->server->id]))
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
+            ->assertSee('data-server-link')
+            ->assertSee(route('cipi-gui.server-manage', ['serverId' => $this->server->id]))
             ->assertSee('Server: production');
     }
 
@@ -137,23 +137,23 @@ class DeployStatusTest extends TestCase
     {
         $this->status = $this->running();
 
-        $component = Livewire::test(AppDetail::class, ['name' => 'shop'])
-            ->assertSeeHtml('data-deploy-status="running"')
+        $component = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
+            ->assertSee('data-deploy-status="running"')
             ->assertSee('Deploying — started by a Git push')
             ->assertSee('Release 62 stays live until the new one is ready')
             ->assertSee('Started 17:32:49')
             ->assertSee('task deploy:vendors')
             ->assertSet('deployTail', ['[2026-10-28 18:32:50] task deploy:update_code', '[2026-10-28 18:33:10] task deploy:vendors'])
-            ->assertSeeHtml('wire:poll.3s="pollDeployStatus"')
-            ->assertSeeHtml('wire:click="deploy" disabled');
+            ->assertSee('wire:poll.3s="pollDeployStatus"')
+            ->assertSee('wire:click="deploy" disabled');
 
         Http::assertSent(fn (Request $r) => str_contains($r->url(), '/api/apps/shop/deploy/status?tail=15'));
 
         $component->call('setTab', 'deploy')
-            ->assertSeeHtml('data-deploy-live="running"')
+            ->assertSee('data-deploy-live="running"')
             ->assertSee('in progress')
-            ->assertSeeHtml('data-deploy-busy')
-            ->assertSeeHtml('wire:click="rollback" disabled');
+            ->assertSee('data-deploy-busy')
+            ->assertSee('wire:click="rollback" disabled');
 
         $this->status = $this->running('cli', 'post-deploy');
         $component->call('pollDeployStatus')
@@ -166,18 +166,18 @@ class DeployStatusTest extends TestCase
     {
         $this->status = ['app' => 'shop', 'state' => 'queued', 'running' => false, 'phase' => null, 'queued' => true, 'locked' => false, 'current' => null, 'last' => null, 'log' => '/home/shop/logs/deploy.log'];
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])
-            ->assertSeeHtml('data-deploy-status="queued"')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
+            ->assertSee('data-deploy-status="queued"')
             ->assertSee('Deploy queued — a push was received')
-            ->assertSeeHtml('wire:poll.3s="pollDeployStatus"')
-            ->assertSeeHtml('wire:click="deploy" disabled');
+            ->assertSee('wire:poll.3s="pollDeployStatus"')
+            ->assertSee('wire:click="deploy" disabled');
     }
 
     #[Test]
     public function when_the_run_ends_the_page_says_how_it_went_and_reloads(): void
     {
         $this->status = $this->running();
-        $component = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy');
+        $component = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy');
         $appReads = $this->reads('/api/apps/shop');
         $auditReads = $this->reads('/api/apps/shop/deploy/audit');
 
@@ -186,9 +186,9 @@ class DeployStatusTest extends TestCase
         $component->call('pollDeployStatus')
             ->assertDispatched('notify', type: 'success', message: 'Deploy by a Git push finished in 1m'."\u{00A0}".'35s: release 63 is live.')
             ->assertDispatched('app-job-finished')
-            ->assertDontSeeHtml('data-deploy-status')
-            ->assertDontSeeHtml('data-deploy-live')
-            ->assertSeeHtml('wire:poll.10s="pollDeployStatus"')
+            ->assertDontSee('data-deploy-status')
+            ->assertDontSee('data-deploy-live')
+            ->assertSee('wire:poll.10s="pollDeployStatus"')
             ->assertSet('deployTail', []);
 
         $this->assertSame($appReads + 1, $this->reads('/api/apps/shop'), 'the app is read again: the live release changed');
@@ -202,7 +202,7 @@ class DeployStatusTest extends TestCase
     public function a_run_that_failed_is_an_error_and_a_rollback_is_named(): void
     {
         $this->status = $this->running();
-        $component = Livewire::test(AppDetail::class, ['name' => 'shop']);
+        $component = TestableScreen::open(AppDetail::class, ['name' => 'shop']);
 
         $this->status = $this->idle($this->last('62', 'failed', 40, 'webhook'));
         $component->call('pollDeployStatus')
@@ -220,7 +220,7 @@ class DeployStatusTest extends TestCase
     public function an_interrupted_run_is_a_warning_with_the_unlock_action(): void
     {
         $this->status = $this->running();
-        $component = Livewire::test(AppDetail::class, ['name' => 'shop']);
+        $component = TestableScreen::open(AppDetail::class, ['name' => 'shop']);
 
         $this->status = [
             'app' => 'shop', 'state' => 'interrupted', 'running' => false, 'phase' => null, 'queued' => false, 'locked' => true,
@@ -231,13 +231,13 @@ class DeployStatusTest extends TestCase
 
         $component->call('pollDeployStatus')
             ->assertDispatched('notify', type: 'error')
-            ->assertSeeHtml('data-deploy-status="interrupted"')
+            ->assertSee('data-deploy-status="interrupted"')
             ->assertSee('The last deploy did not finish — started by a Git push')
             ->assertSee('Started 17:32:49 on 2026-10-28')
-            ->assertSeeHtml('wire:click="unlockDeploy"')
-            ->assertDontSeeHtml('wire:click="deploy" disabled') // nothing holds the lock but a stale file: deploying stays possible
+            ->assertSee('wire:click="unlockDeploy"')
+            ->assertDontSee('wire:click="deploy" disabled') // nothing holds the lock but a stale file: deploying stays possible
             ->call('setTab', 'deploy')
-            ->assertSeeHtml('data-deploy-live="interrupted"')
+            ->assertSee('data-deploy-live="interrupted"')
             ->assertSee('interrupted');
     }
 
@@ -245,7 +245,7 @@ class DeployStatusTest extends TestCase
     public function the_panels_own_deploy_is_reported_once_by_its_job(): void
     {
         $this->status = $this->idle($this->last('62', 'ok', 70, 'cli'));
-        $component = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('deploy')->assertSet('jobRunning', true);
+        $component = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('deploy')->assertSet('jobRunning', true);
 
         $this->status = $this->running('panel');
         $component->call('pollDeployStatus')->assertSee('Deploying — started by the panel');
@@ -261,7 +261,7 @@ class DeployStatusTest extends TestCase
     public function a_deploy_started_by_someone_elses_panel_is_still_reported_here(): void
     {
         $this->status = $this->running('panel');
-        $component = Livewire::test(AppDetail::class, ['name' => 'shop']);
+        $component = TestableScreen::open(AppDetail::class, ['name' => 'shop']);
 
         $this->status = $this->idle($this->last('63', 'ok', 50, 'panel'));
         $component->call('pollDeployStatus')
@@ -272,22 +272,22 @@ class DeployStatusTest extends TestCase
     public function an_older_api_or_cipi_turns_the_feature_off_quietly(): void
     {
         $this->statusResponse = fn () => Http::response(['error' => 'Not found'], 404);
-        Livewire::test(AppDetail::class, ['name' => 'shop'])
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->assertSet('deployStatusUnsupported', true)
-            ->assertDontSeeHtml('pollDeployStatus')
-            ->assertDontSeeHtml('data-deploy-status')
-            ->assertDontSeeHtml('wire:click="deploy" disabled');
+            ->assertDontSee('pollDeployStatus')
+            ->assertDontSee('data-deploy-status')
+            ->assertDontSee('wire:click="deploy" disabled');
 
         $this->statusResponse = fn () => Http::response(['error' => 'cipi deploy --status needs Cipi 5.8.4 or newer'], 503);
-        Livewire::test(AppDetail::class, ['name' => 'shop'])
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->assertSet('deployStatusUnsupported', true)
-            ->assertDontSeeHtml('pollDeployStatus');
+            ->assertDontSee('pollDeployStatus');
 
         // A connection hiccup is not an older server: keep polling, keep what was shown.
         $this->statusResponse = fn () => throw new ConnectionException('cURL error 28: timed out');
-        Livewire::test(AppDetail::class, ['name' => 'shop'])
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->assertSet('deployStatusUnsupported', false)
-            ->assertSeeHtml('wire:poll.10s="pollDeployStatus"');
+            ->assertSee('wire:poll.10s="pollDeployStatus"');
     }
 
     #[Test]
@@ -314,15 +314,15 @@ class DeployStatusTest extends TestCase
         ];
         $this->logTotalPages = 2;
 
-        $component = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
-            ->assertSeeHtml('wire:click="showAuditLog(1)"');
+        $component = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
+            ->assertSee('wire:click="showAuditLog(1)"');
 
         // Newest first: 0 = failed 30, 1 = published 29, 2 = published 28, 3 = published 27.
         $component->call('showAuditLog', 1)
             ->assertSet('auditLogIndex', 1)
             ->assertSet('auditLogMissing', false)
             ->assertSet('auditLogLines', array_slice($this->deployLog, 0, 5))
-            ->assertSeeHtml('data-audit-log')
+            ->assertSee('data-audit-log')
             ->assertSee('Deploy log — release 29')
             ->assertSee('Published · 2026-10-24 08:55 · webhook')
             ->assertSee('Healthcheck passed');
@@ -346,13 +346,13 @@ class DeployStatusTest extends TestCase
 
         $component->call('closeAuditLog')
             ->assertSet('auditLogIndex', null)
-            ->assertDontSeeHtml('data-audit-log');
+            ->assertDontSee('data-audit-log');
     }
 
     #[Test]
     public function the_healthcheck_card_says_the_check_runs_after_every_deploy_too(): void
     {
-        Livewire::test(AppDetail::class, ['name' => 'shop'])
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->assertSee('right after every deploy')
             ->assertSee('only with the health route on');
     }

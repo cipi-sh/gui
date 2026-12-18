@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
+use CipiGui\Screens\AppDetail;
 use CipiGui\Models\CipiServer;
 use CipiGui\Support\Theme;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -91,9 +91,9 @@ class Release4180Test extends TestCase
         return Http::response(['data' => $this->certView(), 'notes' => [], 'message' => 'Certificate removed']);
     }
 
-    private function domainsTab(): \Livewire\Features\SupportTesting\Testable
+    private function domainsTab(): \CipiGui\Screens\Testing\TestableScreen
     {
-        return Livewire::withQueryParams(['tab' => 'domains'])->test(AppDetail::class, ['name' => 'shop']);
+        return TestableScreen::query(['tab' => 'domains'])->test(AppDetail::class, ['name' => 'shop']);
     }
 
     /** @return array<string, mixed>|null the body of the last request of this method to this path */
@@ -115,25 +115,25 @@ class Release4180Test extends TestCase
     {
         $page = $this->domainsTab()
             ->assertSet('customCertLoaded', true)
-            ->assertSeeHtml('data-ssl-card="letsencrypt"')
-            ->assertSeeHtml('data-custom-cert="none"')
+            ->assertSee('data-ssl-card="letsencrypt"')
+            ->assertSee('data-custom-cert="none"')
             ->assertSee('Issue / renew certificate')
             ->assertSee('Install a certificate')
-            ->assertDontSeeHtml('data-custom-cert-form');
+            ->assertDontSee('data-custom-cert-form');
 
         $page->call('openCustomCertForm')
-            ->assertSeeHtml('data-custom-cert-form')
+            ->assertSee('data-custom-cert-form')
             ->set('customCertPem', self::CERT)
             ->call('installCustomCert', self::KEY)
             ->assertHasNoErrors()
             ->assertSet('customCertForm', false)
             ->assertSet('customCertPem', '')
-            ->assertSeeHtml('data-ssl-card="custom"')
-            ->assertSeeHtml('data-custom-cert="served"')
-            ->assertSeeHtml('data-custom-cert-expiry="amber"')
+            ->assertSee('data-ssl-card="custom"')
+            ->assertSee('data-custom-cert="served"')
+            ->assertSee('data-custom-cert-expiry="amber"')
             ->assertSee('Expires in 20 days')
             ->assertSee('CN=Example CA')
-            ->assertSeeHtml('data-custom-cert-note')
+            ->assertSee('data-custom-cert-note')
             ->assertSee('Not covered by this certificate: www.shop.example.com')
             ->assertSee('Install the next one')
             ->assertDontSee('Issue / renew certificate')
@@ -149,11 +149,11 @@ class Release4180Test extends TestCase
             ->call('openCustomCertForm')
             ->set('customCertPem', self::CERT)
             ->call('installCustomCert', self::WRONG_KEY)
-            ->assertSeeHtml('data-custom-cert-form')
-            ->assertSeeHtml('data-custom-cert-error')
+            ->assertSee('data-custom-cert-form')
+            ->assertSee('data-custom-cert-error')
             ->assertSee('The private key is not the key of this certificate')
             ->assertSet('customCertPem', self::CERT)
-            ->assertSeeHtml('data-custom-cert="none"')
+            ->assertSee('data-custom-cert="none"')
             ->assertDontSee('MIIEwrong');
     }
 
@@ -176,7 +176,7 @@ class Release4180Test extends TestCase
         $this->fakeInstall(['private_key' => self::KEY]);
 
         $page = $this->domainsTab()
-            ->assertSeeHtml('data-ssl-card="custom"')
+            ->assertSee('data-ssl-card="custom"')
             ->assertSee('Replace with Let\'s Encrypt', false);   // the view's own text: not escaped
 
         // "Issue / renew" is not on the page; called anyway, it sends nothing.
@@ -193,10 +193,10 @@ class Release4180Test extends TestCase
         $this->fakeInstall(['private_key' => self::KEY]);
 
         $this->domainsTab()
-            ->assertSeeHtml('data-custom-cert="served"')
+            ->assertSee('data-custom-cert="served"')
             ->call('removeCustomCert')
-            ->assertSeeHtml('data-custom-cert="none"')
-            ->assertSeeHtml('data-ssl-card="letsencrypt"')
+            ->assertSee('data-custom-cert="none"')
+            ->assertSee('data-ssl-card="letsencrypt"')
             ->assertSee('Issue / renew certificate');
 
         Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && parse_url($r->url(), PHP_URL_PATH) === '/api/apps/shop/ssl/custom');
@@ -208,10 +208,10 @@ class Release4180Test extends TestCase
         $this->knowsCustom = false;
 
         $this->domainsTab()
-            ->assertSeeHtml('data-custom-cert="unavailable"')
-            ->assertSeeHtml('data-custom-cert-unavailable')
+            ->assertSee('data-custom-cert="unavailable"')
+            ->assertSee('data-custom-cert-unavailable')
             ->assertSee('needs an up-to-date Cipi on this server')
-            ->assertSeeHtml('data-ssl-card="letsencrypt"')
+            ->assertSee('data-ssl-card="letsencrypt"')
             ->assertSee('Issue / renew certificate')
             ->assertDontSee('Install a certificate');
     }

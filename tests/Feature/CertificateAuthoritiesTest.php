@@ -2,12 +2,12 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -61,7 +61,7 @@ class CertificateAuthoritiesTest extends TestCase
 
     private function page()
     {
-        return Livewire::withQueryParams(['tab' => 'certificates'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::query(['tab' => 'certificates'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
     }
 
     /** @return list<array{method: string, path: string, body: array<string, mixed>}> */

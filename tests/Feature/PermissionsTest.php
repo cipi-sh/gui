@@ -2,17 +2,17 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\Apps;
-use CipiGui\Livewire\Databases;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\AppDetail;
+use CipiGui\Screens\Apps;
+use CipiGui\Screens\Databases;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\Fixtures\User;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 class PermissionsTest extends TestCase
@@ -57,16 +57,16 @@ class PermissionsTest extends TestCase
     {
         Access::replaceGrants($this->user->id, [], [$this->prod->id => ['shop' => ['deploy']]]);
 
-        Livewire::test(Apps::class)->call('loadApps')
+        TestableScreen::open(Apps::class)->call('loadApps')
             ->assertSee('shop.example.com')->assertDontSee('blog.example.com')
             ->assertDontSee('staging')
             ->assertDontSee('New app')
             ->assertSee('Deploy');
 
-        $detail = Livewire::withQueryParams(['server' => $this->prod->id])->test(AppDetail::class, ['name' => 'shop'])
+        $detail = TestableScreen::query(['server' => $this->prod->id])->test(AppDetail::class, ['name' => 'shop'])
             ->assertSet('can.deploy', true)->assertSet('can.edit', false)
             ->assertSee('Read-only')
-            ->assertDontSeeHtml("setTab('env')")->assertDontSee('Logs')->assertDontSee('Commands')
+            ->assertDontSee("setTab('env')")->assertDontSee('Logs')->assertDontSee('Commands')
             ->call('setTab', 'deploy')->assertSee('Deploy now')->assertDontSee('Git webhook');
 
         $detail->call('saveApp')->assertSet('error', 'Your access does not include this action. Ask an admin of the panel.');
@@ -92,23 +92,23 @@ class PermissionsTest extends TestCase
     {
         Access::replaceGrants($this->user->id, [$this->prod->id => 'view', $this->staging->id => 'manage'], []);
 
-        $page = Livewire::test(ServerManage::class, ['serverId' => $this->prod->id])->call('init')
+        $page = TestableScreen::open(ServerManage::class, ['serverId' => $this->prod->id])->call('init')
             ->assertSee('fra1')->assertDontSee('Restart');
         $page->call('restartService', 'nginx');
         Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/services/'));
 
-        Livewire::test(ServerManage::class, ['serverId' => $this->staging->id])->call('setTab', 'services')->assertSee('Restart');
+        TestableScreen::open(ServerManage::class, ['serverId' => $this->staging->id])->call('setTab', 'services')->assertSee('Restart');
 
-        Livewire::test(Apps::class)->call('loadApps')
+        TestableScreen::open(Apps::class)->call('loadApps')
             ->assertSee('shop.example.com')->assertSee('blog.example.com')
             ->assertSee('New app');
-        $this->assertSame($this->staging->id, Livewire::test(Apps::class)->call('openCreate')->get('createServerId'), 'apps are created only on managed servers');
+        $this->assertSame($this->staging->id, TestableScreen::open(Apps::class)->call('openCreate')->get('createServerId'), 'apps are created only on managed servers');
 
-        Livewire::test(Databases::class)->call('loadDatabases')
+        TestableScreen::open(Databases::class)->call('loadDatabases')
             ->assertSee('read-only')->assertSee('Backup');
-        Livewire::test(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->prod->id);
+        TestableScreen::open(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->prod->id);
         Http::assertNotSent(fn (Request $r) => $r->method() === 'POST' && str_contains($r->url(), 'vps.example.com/api/dbs/'));
-        Livewire::test(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->staging->id)->assertSet('showJobOverlay', true);
+        TestableScreen::open(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->staging->id)->assertSet('showJobOverlay', true);
     }
 
     #[Test]

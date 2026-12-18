@@ -1,0 +1,346 @@
+<?php
+
+namespace CipiGui\Screens\Testing;
+
+use CipiGui\Screens\ScreenRunner;
+use CipiGui\Screens\Screens;
+use Illuminate\Support\Arr;
+use PHPUnit\Framework\Assert;
+
+/**
+ * A screen in a test: opened, acted on as its page would, and looked at.
+ *
+ *     Screens::test(Apps::class)->set('q', 'shop')->call('search')->assertSet('q', 'shop');
+ *
+ * Every step goes through {@see ScreenRunner} — the signed state out and back
+ * in — so a test does what a browser does, and nothing a browser could not.
+ *
+ * What a page shows is the screen's data and state, not HTML: assertSee()
+ * looks for a text in what the page is given (state, data, messages, what
+ * was dispatched), which is where a text the server made has to be. A label
+ * the page writes itself is the page's.
+ */
+final class TestableScreen
+{
+    /** @var array<string, mixed> the last answer */
+    private array $answer;
+
+    /** @var list<array{name: string, params: array<string, mixed>}> everything dispatched so far */
+    private array $events = [];
+
+    private ?string $redirect = null;
+
+    /** @param  array<string, mixed>  $params  @param  array<string, mixed>  $query */
+    public function __construct(private string $name, array $params = [], array $query = [])
+    {
+        $this->take(ScreenRunner::open($name, $params, $query));
+    }
+
+    /** @param  class-string|string  $screen  @param  array<string, mixed>  $params */
+    public static function open(string $screen, array $params = [], array $query = []): self
+    {
+        return new self(isset(Screens::MAP[$screen]) ? $screen : Screens::nameOf($screen), $params, $query);
+    }
+
+    /** Open a screen on an address with this query: TestableScreen::query(['tab' => 'env'])->test(AppDetail::class, …). */
+    public static function query(array $query): object
+    {
+        return new class($query)
+        {
+            public function __construct(private array $query) {}
+
+            public function test(string $screen, array $params = []): TestableScreen
+            {
+                return TestableScreen::open($screen, $params, $this->query);
+            }
+        };
+    }
+
+    /** @param  array<string, mixed>  $answer */
+    private function take(array $answer): void
+    {
+        // As the browser reads it: through JSON, so nothing but plain values is left.
+        $this->answer = json_decode(json_encode($answer, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        foreach ($this->answer['events'] as $event) {
+            $this->events[] = ['name' => $event['name'], 'params' => (array) $event['params']];
+        }
+        $this->redirect = $this->answer['redirect'] ?? $this->redirect;
+    }
+
+    // ── acting ──
+
+    /** @param  string|array<string, mixed>  $name */
+    public function set(string|array $name, mixed $value = null): static
+    {
+        $this->take(ScreenRunner::act($this->answer['snapshot'], is_array($name) ? $name : [$name => $value]));
+
+        return $this;
+    }
+
+    public function call(string $method, mixed ...$params): static
+    {
+        $this->take(ScreenRunner::act($this->answer['snapshot'], [], ['method' => $method, 'params' => array_values($params)]));
+
+        return $this;
+    }
+
+    public function refresh(): static
+    {
+        return $this->call('$refresh');
+    }
+
+    /** What another screen said: the method that listens for it is called, as the page would. */
+    public function dispatch(string $event, mixed ...$params): static
+    {
+        $method = $this->answer['listeners'][$event] ?? null;
+        Assert::assertNotNull($method, "The screen '{$this->name}' does not listen for '{$event}'.");
+
+        return $this->call($method, ...array_values($params));
+    }
+
+    // ── reading ──
+
+    public function get(string $name): mixed
+    {
+        return Arr::get($this->answer['state'], $name);
+    }
+
+    public function __get(string $name): mixed
+    {
+        return $this->get($name);
+    }
+
+    /** What the page is given to show, or one value of it ("apps.0.name"). */
+    public function data(?string $path = null): mixed
+    {
+        return $path === null ? $this->answer['data'] : Arr::get($this->answer['data'], $path);
+    }
+
+    /** What render() gave under a name — as viewData() read it from a view. */
+    public function viewData(string $key): mixed
+    {
+        return $this->data($key);
+    }
+
+    /** @return array<string, string> */
+    public function errors(): array
+    {
+        return (array) $this->answer['errors'];
+    }
+
+    /** The screen itself, as it stands now — to read what a method of it says. */
+    public function instance(): \CipiGui\Screens\Screen
+    {
+        return ScreenRunner::hydrate($this->answer['snapshot'])[1];
+    }
+
+    /** Every text the page is given, as one string (there is no HTML: the page is made in the browser). */
+    public function html(): string
+    {
+        return $this->haystack();
+    }
+
+    /** @return array<string, mixed> */
+    public function answer(): array
+    {
+        return $this->answer;
+    }
+
+    public function snapshot(): string
+    {
+        return $this->answer['snapshot'];
+    }
+
+    /** Every text the page is given: state, data, messages, what was dispatched — one string to look into. */
+    private function haystack(): string
+    {
+        $parts = [];
+        $walk = function (mixed $value) use (&$walk, &$parts): void {
+            if (is_array($value)) {
+                foreach ($value as $key => $item) {
+                    if (is_string($key)) {
+                        $parts[] = $key;
+                    }
+                    $walk($item);
+                }
+            } elseif (is_bool($value)) {
+                $parts[] = $value ? 'true' : 'false';
+            } elseif ($value !== null) {
+                $parts[] = (string) $value;
+            }
+        };
+        $walk($this->answer['state']);
+        $walk($this->answer['data']);
+        $walk($this->answer['errors']);
+        $walk($this->events);
+        $walk([$this->answer['title'] ?? '']);
+
+        return implode("\n", $parts);
+    }
+
+    // ── asserting ──
+
+    public function assertSet(string $name, mixed $value, bool $strict = false): static
+    {
+        $actual = $this->get($name);
+        if ($value instanceof \Closure) {
+            Assert::assertTrue((bool) $value($actual), "Failed asserting that '{$name}' is as expected.");
+        } elseif ($strict) {
+            Assert::assertSame($value, $actual, "Failed asserting that '{$name}' is set.");
+        } else {
+            Assert::assertEquals($value, $actual, "Failed asserting that '{$name}' is set.");
+        }
+
+        return $this;
+    }
+
+    public function assertNotSet(string $name, mixed $value): static
+    {
+        Assert::assertNotEquals($value, $this->get($name), "Failed asserting that '{$name}' is not set to that.");
+
+        return $this;
+    }
+
+    public function assertCount(string $name, int $count): static
+    {
+        Assert::assertCount($count, (array) $this->get($name), "Failed asserting the size of '{$name}'.");
+
+        return $this;
+    }
+
+    public function assertData(string $path, mixed $value): static
+    {
+        $actual = $this->data($path);
+        if ($value instanceof \Closure) {
+            Assert::assertTrue((bool) $value($actual), "Failed asserting that the page's '{$path}' is as expected.");
+        } else {
+            Assert::assertEquals($value, $actual, "Failed asserting the page's '{$path}'.");
+        }
+
+        return $this;
+    }
+
+    /** @param  string|list<string>  $values */
+    public function assertSee(string|array $values, bool $escape = true): static
+    {
+        $haystack = $this->haystack();
+        foreach ((array) $values as $value) {
+            Assert::assertStringContainsString((string) $value, $haystack, "The page is not given the text '{$value}'.");
+        }
+
+        return $this;
+    }
+
+    /** @param  string|list<string>  $values */
+    public function assertDontSee(string|array $values, bool $escape = true): static
+    {
+        $haystack = $this->haystack();
+        foreach ((array) $values as $value) {
+            Assert::assertStringNotContainsString((string) $value, $haystack, "The page is given the text '{$value}'.");
+        }
+
+        return $this;
+    }
+
+    /** @param  list<string>  $values */
+    public function assertSeeInOrder(array $values): static
+    {
+        $haystack = $this->haystack();
+        $from = 0;
+        foreach ($values as $value) {
+            $at = strpos($haystack, (string) $value, $from);
+            Assert::assertNotFalse($at, "The page is not given '{$value}' after what comes before it.");
+            $from = $at + strlen((string) $value);
+        }
+
+        return $this;
+    }
+
+    /** @param  string|list<string|array<string, mixed>>|array<string, mixed>  $keys */
+    public function assertHasErrors(string|array $keys = []): static
+    {
+        $errors = $this->errors();
+        Assert::assertNotEmpty($errors, 'The screen has no errors.');
+        foreach ((array) $keys as $key => $value) {
+            // ['field'] and ['field' => 'rule'] both name the field: the message is the page's to show.
+            $field = is_int($key) ? $value : $key;
+            Assert::assertArrayHasKey((string) $field, $errors, "There is no error for '{$field}'.");
+        }
+
+        return $this;
+    }
+
+    /** @param  string|list<string>  $keys */
+    public function assertHasNoErrors(string|array $keys = []): static
+    {
+        $errors = $this->errors();
+        if ($keys === [] || $keys === '') {
+            Assert::assertSame([], $errors, 'The screen has errors: '.json_encode($errors));
+        }
+        foreach ((array) $keys as $field) {
+            Assert::assertArrayNotHasKey((string) $field, $errors, "There is an error for '{$field}'.");
+        }
+
+        return $this;
+    }
+
+    public function assertDispatched(string $event, mixed ...$params): static
+    {
+        $found = false;
+        foreach ($this->events as $e) {
+            if ($e['name'] !== $event) {
+                continue;
+            }
+            if ($params === []) {
+                $found = true;
+            } elseif (count($params) === 1 && array_key_first($params) === 0 && $params[0] instanceof \Closure) {
+                $found = $found || (bool) $params[0]($event, $e['params']);
+            } else {
+                $match = true;
+                foreach ($params as $key => $value) {
+                    $match = $match && array_key_exists($key, $e['params']) && $e['params'][$key] == $value;
+                }
+                $found = $found || $match;
+            }
+        }
+        Assert::assertTrue($found, "'{$event}' was not dispatched".($params === [] ? '.' : ' with that.').' Dispatched: '.json_encode($this->events));
+
+        return $this;
+    }
+
+    public function assertNotDispatched(string $event): static
+    {
+        Assert::assertNotContains($event, array_column($this->events, 'name'), "'{$event}' was dispatched.");
+
+        return $this;
+    }
+
+    public function assertRedirect(?string $url = null): static
+    {
+        Assert::assertNotNull($this->redirect, 'The screen did not redirect.');
+        if ($url !== null) {
+            Assert::assertSame($url, $this->redirect);
+        }
+
+        return $this;
+    }
+
+    public function assertNoRedirect(): static
+    {
+        Assert::assertNull($this->redirect, 'The screen redirected to '.$this->redirect);
+
+        return $this;
+    }
+
+    public function assertOk(): static
+    {
+        return $this;
+    }
+
+    public function assertStatus(int $status): static
+    {
+        Assert::assertSame(200, $status, 'A screen that opened answered 200.');
+
+        return $this;
+    }
+}

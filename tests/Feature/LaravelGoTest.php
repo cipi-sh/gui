@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Apps;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\Apps;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -63,9 +63,9 @@ class LaravelGoTest extends TestCase
         session(['cipi_gui_server_id' => $this->server->id]);
     }
 
-    private function createForm(): \Livewire\Features\SupportTesting\Testable
+    private function createForm(): \CipiGui\Screens\Testing\TestableScreen
     {
-        return Livewire::test(Apps::class)
+        return TestableScreen::open(Apps::class)
             ->call('openCreate')
             ->set('user', 'gopher')
             ->set('domain', 'gopher.example.com')
@@ -85,9 +85,9 @@ class LaravelGoTest extends TestCase
         return ! Http::recorded(fn (Request $r) => $r->method() === $method && parse_url($r->url(), PHP_URL_PATH) === $path)->isEmpty();
     }
 
-    private function nodeTab(): \Livewire\Features\SupportTesting\Testable
+    private function nodeTab(): \CipiGui\Screens\Testing\TestableScreen
     {
-        return Livewire::withQueryParams(['tab' => 'node'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::query(['tab' => 'node'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
     }
 
     #[Test]
@@ -95,10 +95,10 @@ class LaravelGoTest extends TestCase
     {
         $this->createForm()->call('setAppKind', 'go')
             ->assertSet('appKind', 'go')
-            ->assertSeeHtml('data-create-go-beta')
-            ->assertSeeHtml('data-create-go-main')
-            ->assertSeeHtml('data-create-repo-required')
-            ->assertDontSeeHtml('data-create-rust-beta')
+            ->assertSee('data-create-go-beta')
+            ->assertSee('data-create-go-main')
+            ->assertSee('data-create-repo-required')
+            ->assertDontSee('data-create-rust-beta')
             ->call('createApp')
             ->assertHasNoErrors();
 
@@ -145,8 +145,8 @@ class LaravelGoTest extends TestCase
             ->call('setAppKind', 'rust')
             ->assertSet('goMain', '')
             ->assertSet('rustSsr', true)
-            ->assertSeeHtml('data-create-rust-beta')
-            ->assertDontSeeHtml('data-create-go-main')
+            ->assertSee('data-create-rust-beta')
+            ->assertDontSee('data-create-go-main')
             ->call('createApp')->assertHasNoErrors();
 
         $payload = $this->createPayload();
@@ -158,26 +158,26 @@ class LaravelGoTest extends TestCase
     public function a_database_that_is_not_postgresql_says_the_deploy_adds_its_driver(): void
     {
         $this->createForm()->call('setAppKind', 'go')
-            ->assertSeeHtml('data-create-go-driver')
+            ->assertSee('data-create-go-driver')
             ->assertSee('mysql.Driver')
-            ->assertDontSeeHtml('data-create-rust-driver');
+            ->assertDontSee('data-create-rust-driver');
 
         $this->engines[] = ['engine' => 'pgsql', 'status' => 'running', 'default' => false];
         $this->createForm()->call('setAppKind', 'go')
             ->assertSet('engine', 'pgsql')
-            ->assertDontSeeHtml('data-create-go-driver');
+            ->assertDontSee('data-create-go-driver');
     }
 
     #[Test]
     public function the_node_tab_shows_the_servers_go_and_the_go_each_app_runs_on(): void
     {
         $this->nodeTab()
-            ->assertSeeHtml('data-go-toolchain')
+            ->assertSee('data-go-toolchain')
             ->assertSee('Go 1.27.2')
-            ->assertSeeHtml('data-go-built="1.27.2"')
-            ->assertSeeHtml('data-go-built="1.28.0"')
+            ->assertSee('data-go-built="1.27.2"')
+            ->assertSee('data-go-built="1.28.0"')
             ->assertSee('its own')
-            ->assertSeeHtml('data-go-built="none"')
+            ->assertSee('data-go-built="none"')
             ->assertSee('not deployed yet')
             ->assertSee('Inertia SSR')
             ->assertSee('Clean build caches');
@@ -203,11 +203,11 @@ class LaravelGoTest extends TestCase
     public function a_server_that_does_not_report_go_has_no_card(): void
     {
         $this->answers['GET /api/go'] = [['message' => 'Not Found'], 404];
-        $this->nodeTab()->assertDontSeeHtml('data-go-toolchain');
+        $this->nodeTab()->assertDontSee('data-go-toolchain');
 
         // An answer that says nothing is not a server without Go either.
         $this->answers['GET /api/go'] = [['data' => []], 200];
-        $this->nodeTab()->assertDontSeeHtml('data-go-toolchain');
+        $this->nodeTab()->assertDontSee('data-go-toolchain');
     }
 
     #[Test]
@@ -216,7 +216,7 @@ class LaravelGoTest extends TestCase
         $this->answers['GET /api/go'] = [['data' => ['installed' => false, 'version' => null, 'apps' => []]], 200];
 
         $this->nodeTab()
-            ->assertSeeHtml('data-go-toolchain')
+            ->assertSee('data-go-toolchain')
             ->assertSee('It comes with the first Laravel Go app')
             ->assertSee('Install Go')
             ->call('goAction', 'install');

@@ -45,7 +45,7 @@ class SsoTest extends TestCase
     {
         $this->get('/login')->assertOk()
             ->assertSee('Sign in with Microsoft Entra ID')
-            ->assertSeeHtml('href="'.route('cipi-gui.sso.redirect').'"')
+            ->assertSee('href="'.route('cipi-gui.sso.redirect').'"')
             ->assertSee('Keep me signed in');
 
         config()->set('cipi-gui.sso.label', 'Acme SSO');
@@ -53,7 +53,7 @@ class SsoTest extends TestCase
 
         config()->set('cipi-gui.sso.issuer', '');
         // "Sign in with a passkey" may be there (4.8.0): no SSO button is what counts.
-        $this->get('/login')->assertOk()->assertDontSee('Sign in with Acme SSO')->assertDontSeeHtml('href="'.route('cipi-gui.sso.redirect').'"')->assertSee('Keep me signed in');
+        $this->get('/login')->assertOk()->assertDontSee('Sign in with Acme SSO')->assertDontSee('href="'.route('cipi-gui.sso.redirect').'"')->assertSee('Keep me signed in');
         $this->get('/auth/sso')->assertNotFound();
         $this->get('/auth/sso/callback?code=x&state=y')->assertNotFound();
     }
@@ -86,7 +86,7 @@ class SsoTest extends TestCase
             ->assertSee('Sign in with Microsoft Entra ID')
             ->assertSee('Password sign-in is off on this panel.')
             ->assertDontSee('Keep me signed in')
-            ->assertDontSeeHtml('name="password"');
+            ->assertDontSee('name="password"');
 
         $this->from('/login')->post('/login', ['email' => 'admin@cipi.local', 'password' => 'secret-password'])
             ->assertRedirect('/login')

@@ -5,15 +5,15 @@ namespace CipiGui\Tests\Feature;
 use Cipi\Connectors\Connectors;
 use Cipi\Connectors\DnsPublisher;
 use Cipi\Connectors\ServerTargets;
-use CipiGui\Livewire\ConnectorAccounts;
-use CipiGui\Livewire\Infrastructure;
-use CipiGui\Livewire\Nav;
+use CipiGui\Screens\ConnectorAccounts;
+use CipiGui\Screens\Infrastructure;
+use CipiGui\Screens\Nav;
 use CipiGui\Models\CipiConnectorAccount;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -67,7 +67,7 @@ class InfrastructureTest extends TestCase
         $this->fakeCloudflare();
         $this->actingAs($this->admin());
 
-        Livewire::test(ConnectorAccounts::class)
+        TestableScreen::open(ConnectorAccounts::class)
             ->call('open', 'cloudflare')
             ->assertSee('API Tokens')
             ->set('accountName', 'Acme')
@@ -90,7 +90,7 @@ class InfrastructureTest extends TestCase
         $this->actingAs($this->admin());
         $account = $this->cloudflare();
 
-        Livewire::test(ConnectorAccounts::class)
+        TestableScreen::open(ConnectorAccounts::class)
             ->call('open', 'cloudflare')
             ->call('edit', $account->uuid)
             ->assertSet('credentials.token', '')
@@ -109,7 +109,7 @@ class InfrastructureTest extends TestCase
         Http::fake(['api.cloudflare.com/*' => Http::response(['success' => false, 'errors' => [['code' => 1000, 'message' => 'Invalid API Token']]], 401)]);
         $this->actingAs($this->admin());
 
-        Livewire::test(ConnectorAccounts::class)
+        TestableScreen::open(ConnectorAccounts::class)
             ->call('open', 'cloudflare')
             ->set('accountName', 'Acme')
             ->set('credentials.token', 'wrong')
@@ -125,12 +125,12 @@ class InfrastructureTest extends TestCase
         $this->fakeCloudflare();
         $this->actingAs($this->admin());
 
-        Livewire::test(Nav::class)->assertDontSee('Infrastructure');
+        TestableScreen::open(Nav::class)->assertDontSee('Infrastructure');
         $this->assertSame([], Connectors::connected());
 
         $this->cloudflare();
 
-        Livewire::test(Nav::class)->assertSee('Infrastructure')->assertSee(route('cipi-gui.infrastructure', ['connector' => 'cloudflare']), false);
+        TestableScreen::open(Nav::class)->assertSee('Infrastructure')->assertSee(route('cipi-gui.infrastructure', ['connector' => 'cloudflare']), false);
         $this->assertSame(['cloudflare'], array_map(fn ($c) => $c->key(), Connectors::connected()));
     }
 
@@ -142,7 +142,7 @@ class InfrastructureTest extends TestCase
         $this->server(['name' => 'mozart', 'ip' => '203.0.113.10']);
         $this->cloudflare();
 
-        Livewire::test(Infrastructure::class, ['connector' => 'cloudflare'])
+        TestableScreen::open(Infrastructure::class, ['connector' => 'cloudflare'])
             ->assertSee('example.com')
             ->assertSee('ada.ns.cloudflare.com')
             ->call('start', 'records', 'z1')
@@ -159,7 +159,7 @@ class InfrastructureTest extends TestCase
         $this->server(['name' => 'mozart', 'ip' => '203.0.113.10']);
         $this->cloudflare();
 
-        Livewire::test(Infrastructure::class, ['connector' => 'cloudflare'])
+        TestableScreen::open(Infrastructure::class, ['connector' => 'cloudflare'])
             ->call('start', 'records', 'z1')
             ->call('start', 'create')
             ->assertSet('formAction', 'create')
@@ -184,7 +184,7 @@ class InfrastructureTest extends TestCase
         $this->server(['name' => 'mozart', 'ip' => '203.0.113.10']);
         $this->cloudflare();
 
-        Livewire::test(Infrastructure::class, ['connector' => 'cloudflare'])
+        TestableScreen::open(Infrastructure::class, ['connector' => 'cloudflare'])
             ->call('start', 'records', 'z1')
             ->call('start', 'create')
             ->set('form.type', 'CNAME')
@@ -229,7 +229,7 @@ class InfrastructureTest extends TestCase
             },
         ]);
 
-        Livewire::test(Infrastructure::class, ['connector' => 'mailgun'])
+        TestableScreen::open(Infrastructure::class, ['connector' => 'mailgun'])
             ->call('start', 'publish-dns', 'mg.example.com')
             ->assertDispatched('notify', type: 'success')
             ->assertSet('resultTitle', 'DNS of mg.example.com on Cloudflare');
@@ -249,7 +249,7 @@ class InfrastructureTest extends TestCase
         $this->get(route('cipi-gui.infrastructure', ['connector' => 'cloudflare']))->assertForbidden();
         $this->get(route('cipi-gui.integrations'))->assertForbidden();
         $this->get(route('cipi-gui.settings'))->assertOk()->assertDontSee('data-connectors', false)->assertDontSee('data-settings-integrations', false);
-        Livewire::test(Nav::class)->assertDontSee('Infrastructure')->assertDontSee('Integrations');
+        TestableScreen::open(Nav::class)->assertDontSee('Infrastructure')->assertDontSee('Integrations');
     }
 
     #[Test]

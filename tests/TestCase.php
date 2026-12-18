@@ -6,7 +6,7 @@ use CipiGui\CipiGuiServiceProvider;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\Fixtures\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Livewire\LivewireServiceProvider;
+use Inertia\ServiceProvider as InertiaServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 
 abstract class TestCase extends Orchestra
@@ -15,7 +15,7 @@ abstract class TestCase extends Orchestra
 
     protected function getPackageProviders($app): array
     {
-        return [LivewireServiceProvider::class, CipiGuiServiceProvider::class];
+        return [InertiaServiceProvider::class, CipiGuiServiceProvider::class];
     }
 
     protected function defineEnvironment($app): void

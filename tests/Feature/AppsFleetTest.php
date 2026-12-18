@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Apps;
+use CipiGui\Screens\Apps;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 class AppsFleetTest extends TestCase
@@ -55,20 +55,20 @@ class AppsFleetTest extends TestCase
     #[Test]
     public function apps_of_every_server_are_listed_with_their_server(): void
     {
-        Livewire::test(Apps::class)
+        TestableScreen::open(Apps::class)
             ->assertSet('loading', true)
             ->call('loadApps')
             ->assertSet('loading', false)
             ->assertSee('shop.example.com')->assertSee('blog.example.com')
             ->assertSeeInOrder(['All servers', 'production', 'staging'])
-            ->assertSeeHtml('href="'.route('cipi-gui.apps.show', ['name' => 'blog', 'server' => $this->staging->id]).'"')
+            ->assertSee('href="'.route('cipi-gui.apps.show', ['name' => 'blog', 'server' => $this->staging->id]).'"')
             ->assertSee('2 of 2 apps')->assertSee('on 2 servers');
     }
 
     #[Test]
     public function the_list_can_be_narrowed_to_one_server(): void
     {
-        Livewire::withQueryParams(['server' => $this->staging->id])
+        TestableScreen::query(['server' => $this->staging->id])
             ->test(Apps::class)
             ->call('loadApps')
             ->assertSet('scopeServerId', $this->staging->id)
@@ -85,7 +85,7 @@ class AppsFleetTest extends TestCase
     {
         $this->stagingDown = true;
 
-        Livewire::test(Apps::class)
+        TestableScreen::open(Apps::class)
             ->call('loadApps')
             ->assertSee('shop.example.com')
             ->assertSee('One server did not answer')
@@ -96,7 +96,7 @@ class AppsFleetTest extends TestCase
     #[Test]
     public function row_actions_go_to_the_rows_server(): void
     {
-        Livewire::test(Apps::class)
+        TestableScreen::open(Apps::class)
             ->call('loadApps')
             ->call('deploy', 'blog', $this->staging->id)
             ->assertSet('showJobOverlay', true)
@@ -109,7 +109,7 @@ class AppsFleetTest extends TestCase
     #[Test]
     public function the_create_form_targets_the_chosen_server_and_keeps_what_was_typed(): void
     {
-        $form = Livewire::test(Apps::class)
+        $form = TestableScreen::open(Apps::class)
             ->call('openCreate')
             ->assertSet('createServerId', $this->production->id)
             ->assertSet('engine', 'mariadb')
@@ -135,8 +135,8 @@ class AppsFleetTest extends TestCase
     #[Test]
     public function the_create_dialog_ignores_clicks_outside_it(): void
     {
-        Livewire::test(Apps::class)->call('openCreate')
-            ->assertSeeHtml('class="modal-overlay"  x-data')
-            ->assertDontSeeHtml('wire:click.self="closeCreate"');
+        TestableScreen::open(Apps::class)->call('openCreate')
+            ->assertSee('class="modal-overlay"  x-data')
+            ->assertDontSee('wire:click.self="closeCreate"');
     }
 }

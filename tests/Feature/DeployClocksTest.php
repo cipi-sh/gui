@@ -2,11 +2,11 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
+use CipiGui\Screens\AppDetail;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -55,9 +55,9 @@ class DeployClocksTest extends TestCase
         session(['cipi_gui_server_id' => $server->id]);
     }
 
-    private function deployTab(string $app): \Livewire\Features\SupportTesting\Testable
+    private function deployTab(string $app): \CipiGui\Screens\Testing\TestableScreen
     {
-        return Livewire::withQueryParams(['tab' => 'deploy'])->test(AppDetail::class, ['name' => $app]);
+        return TestableScreen::query(['tab' => 'deploy'])->test(AppDetail::class, ['name' => $app]);
     }
 
     /** @return array<string, mixed>|null the body of the last PUT …/deploy-config */
@@ -76,8 +76,8 @@ class DeployClocksTest extends TestCase
             ->assertSet('dcTimeouts', true)
             ->assertSet('dcBuildTimeout', '1800')
             ->assertSet('dcStepTimeout', '300')
-            ->assertSeeHtml('data-dc-build-timeout')
-            ->assertSeeHtml('data-dc-step-timeout')
+            ->assertSee('data-dc-build-timeout')
+            ->assertSee('data-dc-step-timeout')
             ->assertSee('Asset build time limit')
             ->assertSee('30 min')
             ->set('dcBuildTimeout', '2700')
@@ -116,7 +116,7 @@ class DeployClocksTest extends TestCase
         $this->deployTab('shop')
             ->assertSet('deployConfigLoaded', true)
             ->assertSet('dcTimeouts', false)
-            ->assertDontSeeHtml('data-dc-build-timeout')
+            ->assertDontSee('data-dc-build-timeout')
             ->call('saveDeployConfig')
             ->assertHasNoErrors();
 
@@ -132,8 +132,8 @@ class DeployClocksTest extends TestCase
     {
         $this->deployTab('front')
             ->assertSet('deployConfigLoaded', true)
-            ->assertSeeHtml('data-deploy-pipeline="node"')
-            ->assertSeeHtml('data-deploy-pipeline-form="node"')
+            ->assertSee('data-deploy-pipeline="node"')
+            ->assertSee('data-deploy-pipeline-form="node"')
             ->assertSee('Install and build time limit')
             ->assertDontSee('Extra Artisan commands')
             ->assertDontSee('Run migrations')

@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Team;
+use CipiGui\Screens\Team;
 use CipiGui\Models\CipiInvite;
 use CipiGui\Services\Access;
 use CipiGui\Tests\Fixtures\User;
 use CipiGui\Tests\TestCase;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 class TeamTest extends TestCase
@@ -40,7 +40,7 @@ class TeamTest extends TestCase
         $admin = $this->admin();
         $this->actingAs($admin);
 
-        $component = Livewire::test(Team::class)
+        $component = TestableScreen::open(Team::class)
             ->call('openInvite')
             ->assertSet('appsLoaded', true)
             ->set('inviteLabel', 'Mario — Acme')
@@ -94,21 +94,21 @@ class TeamTest extends TestCase
         $other = $this->member();
         $this->actingAs($admin);
 
-        Livewire::test(Team::class)
+        TestableScreen::open(Team::class)
             ->call('openEdit', $admin->id)
             ->set('editorRole', 'user')
             ->call('saveAccess')
             ->assertHasErrors(['editorRole']);
         $this->assertSame('admin', $admin->fresh()->role);
 
-        Livewire::test(Team::class)->call('confirmDelete', $admin->id)->assertSet('deleteUserId', null);
+        TestableScreen::open(Team::class)->call('confirmDelete', $admin->id)->assertSet('deleteUserId', null);
         $this->assertNotNull($admin->fresh());
 
         // Another user can be promoted, and removed.
-        Livewire::test(Team::class)->call('openEdit', $other->id)->set('editorRole', 'admin')->call('saveAccess')->assertHasNoErrors();
+        TestableScreen::open(Team::class)->call('openEdit', $other->id)->set('editorRole', 'admin')->call('saveAccess')->assertHasNoErrors();
         $this->assertSame('admin', $other->fresh()->role);
 
-        Livewire::test(Team::class)->call('confirmDelete', $other->id)->call('deleteUser');
+        TestableScreen::open(Team::class)->call('confirmDelete', $other->id)->call('deleteUser');
         $this->assertNull(User::find($other->id));
     }
 }

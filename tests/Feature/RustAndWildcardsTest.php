@@ -2,14 +2,14 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Firewall;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\Firewall;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -77,14 +77,14 @@ class RustAndWildcardsTest extends TestCase
 
     private function nodeTab()
     {
-        return Livewire::withQueryParams(['tab' => 'node'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::query(['tab' => 'node'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
     }
 
     #[Test]
     public function the_node_tab_shows_the_rust_toolchain_and_its_apps(): void
     {
         $this->nodeTab()
-            ->assertSeeHtml('data-rust-toolchain')
+            ->assertSee('data-rust-toolchain')
             ->assertSee('Rust 1.99.0')
             ->assertSee('nightly-2026-11-30')
             ->assertSee('Inertia SSR')
@@ -142,7 +142,7 @@ class RustAndWildcardsTest extends TestCase
     {
         $this->answers['GET /api/rust'] = [['message' => 'Not Found'], 404];
 
-        $this->nodeTab()->assertSee('Install a Node major')->assertDontSeeHtml('data-rust-toolchain');
+        $this->nodeTab()->assertSee('Install a Node major')->assertDontSee('data-rust-toolchain');
     }
 
     #[Test]
@@ -160,22 +160,22 @@ class RustAndWildcardsTest extends TestCase
     #[Test]
     public function the_firewall_tab_lists_the_names_held_under_a_wildcard(): void
     {
-        Livewire::test(Firewall::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSeeHtml('data-firewall-wildcards')
-            ->assertSeeHtml('wire:key="held-crm.example.com"')
+        TestableScreen::open(Firewall::class, ['serverId' => $this->server->id])->call('init')
+            ->assertSee('data-firewall-wildcards')
+            ->assertSee('wire:key="held-crm.example.com"')
             ->assertSee('app crm')
             ->assertSee('app shop')
             ->assertSee('Install its certificate')
-            ->assertDontSeeHtml('data-wildcards-none');
+            ->assertDontSee('data-wildcards-none');
     }
 
     #[Test]
     public function the_guard_is_written_again_on_request_and_the_report_follows(): void
     {
-        Livewire::test(Firewall::class, ['serverId' => $this->server->id])->call('init')
+        TestableScreen::open(Firewall::class, ['serverId' => $this->server->id])->call('init')
             ->call('syncWildcards')
-            ->assertSeeHtml('data-wildcards-none')
-            ->assertDontSeeHtml('wire:key="held-crm.example.com"')
+            ->assertSee('data-wildcards-none')
+            ->assertDontSee('wire:key="held-crm.example.com"')
             ->assertDontSee('Install its certificate');
 
         $this->assertTrue($this->sent('POST', '/api/nginx/wildcards/sync'));
@@ -188,8 +188,8 @@ class RustAndWildcardsTest extends TestCase
         Access::replaceGrants((int) $member->getKey(), [$this->server->id => Access::VIEW], []);
         $this->actingAs($member);
 
-        Livewire::test(Firewall::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSeeHtml('wire:key="held-crm.example.com"')
+        TestableScreen::open(Firewall::class, ['serverId' => $this->server->id])->call('init')
+            ->assertSee('wire:key="held-crm.example.com"')
             ->assertDontSee('Check again')
             ->call('syncWildcards');
 
@@ -201,8 +201,8 @@ class RustAndWildcardsTest extends TestCase
     {
         $this->answers['GET /api/nginx/wildcards'] = [['message' => 'Not Found'], 404];
 
-        Livewire::test(Firewall::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSeeHtml('data-firewall')
-            ->assertDontSeeHtml('data-firewall-wildcards');
+        TestableScreen::open(Firewall::class, ['serverId' => $this->server->id])->call('init')
+            ->assertSee('data-firewall')
+            ->assertDontSee('data-firewall-wildcards');
     }
 }

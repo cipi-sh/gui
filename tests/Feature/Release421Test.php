@@ -2,15 +2,15 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\ServerManage;
-use CipiGui\Livewire\Settings;
+use CipiGui\Screens\ServerManage;
+use CipiGui\Screens\Settings;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\TwoFactorService;
 use CipiGui\Support\Theme;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -70,7 +70,7 @@ class Release421Test extends TestCase
 
     private function backupsTab()
     {
-        return Livewire::withQueryParams(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::query(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
     }
 
     // ── Backups: "not configured" is the server's to say ──────────────
@@ -188,12 +188,12 @@ class Release421Test extends TestCase
     {
         $this->answers['/api/dbs/engines'] = [['message' => 'Server Error'], 500];
 
-        Livewire::withQueryParams(['tab' => 'engines'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+        TestableScreen::query(['tab' => 'engines'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
             ->assertSee('This section could not be read')
             ->assertSee('HTTP 500');
 
         unset($this->answers['/api/dbs/engines']);
-        Livewire::withQueryParams(['tab' => 'engines'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+        TestableScreen::query(['tab' => 'engines'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
             ->assertDontSee('This section could not be read')
             ->assertSee('MariaDB')->assertSee('port 3306');
     }
@@ -203,12 +203,12 @@ class Release421Test extends TestCase
     #[Test]
     public function the_server_page_shows_the_api_version_the_server_reports(): void
     {
-        Livewire::test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+        TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])->call('init')
             ->assertSee('Cipi 5.9.0')
             ->assertDontSee('· API');   // API 1.39.0 and older do not report theirs
 
         $this->answers['/api/status'] = [['data' => ['system' => ['hostname' => 'fra1', 'cipi' => '5.9.0', 'api' => '1.39.1'], 'resources' => [], 'services' => [], 'apps' => 1]], 200];
-        Livewire::test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+        TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])->call('init')
             ->assertSee('Cipi 5.9.0')
             ->assertSee('API 1.39.1');
     }
@@ -216,7 +216,7 @@ class Release421Test extends TestCase
     #[Test]
     public function settings_no_longer_claim_an_api_version_nobody_checked(): void
     {
-        Livewire::test(Settings::class)
+        TestableScreen::open(Settings::class)
             ->assertDontSee('1.31 ready')
             // 4.7.0: no API version claimed at all — the panel is version-agnostic.
             ->assertDontSee('Built for Cipi API')

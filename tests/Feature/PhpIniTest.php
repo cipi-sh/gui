@@ -2,9 +2,9 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\Concerns\ManagesPhpIni;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\AppDetail;
+use CipiGui\Screens\Concerns\ManagesPhpIni;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Support\PageCache;
@@ -12,7 +12,7 @@ use CipiGui\Support\Theme;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -126,12 +126,12 @@ class PhpIniTest extends TestCase
     #[Test]
     public function the_servers_php_tab_shows_the_settings_and_where_each_comes_from(): void
     {
-        $page = Livewire::test(ServerManage::class)->call('setTab', 'php')
-            ->assertSeeHtml('data-php-ini="server"')
+        $page = TestableScreen::open(ServerManage::class)->call('setTab', 'php')
+            ->assertSee('data-php-ini="server"')
             ->assertSee('PHP settings')
             ->assertSee('upload_max_filesize')
             ->assertSee('Largest accepted uploaded file')
-            ->assertSeeHtml('data-php-ini-row="date.timezone"')
+            ->assertSee('data-php-ini-row="date.timezone"')
             ->assertSee('1 set here')               // memory_limit, of the eight
             ->assertSee('Written for PHP 8.4, 8.5.')
             ->assertSet('phpIniForm.memory_limit', '256M')
@@ -140,7 +140,7 @@ class PhpIniTest extends TestCase
             ->assertSet('phpIniError', null);
 
         // Set here: it can be taken back. PHP's default: nothing to take back.
-        $page->assertSeeHtml('data-php-ini-unset="memory_limit"')->assertDontSeeHtml('data-php-ini-unset="upload_max_filesize"');
+        $page->assertSee('data-php-ini-unset="memory_limit"')->assertDontSee('data-php-ini-unset="upload_max_filesize"');
         // The settings every site changes come first; the rest is folded under them.
         $html = $page->html();
         $this->assertLessThan(strpos($html, 'data-php-ini-more'), strpos($html, 'data-php-ini-row="upload_max_filesize"'));
@@ -150,7 +150,7 @@ class PhpIniTest extends TestCase
     #[Test]
     public function saving_sends_only_what_changed_as_one_job(): void
     {
-        $page = Livewire::test(ServerManage::class)->call('setTab', 'php')
+        $page = TestableScreen::open(ServerManage::class)->call('setTab', 'php')
             ->set('phpIniForm.upload_max_filesize', ' 64M ')
             ->set('phpIniForm.max_input_vars', '5000')
             ->set('phpIniForm.date__timezone', 'Europe/Rome')
@@ -167,7 +167,7 @@ class PhpIniTest extends TestCase
     #[Test]
     public function nothing_changed_sends_nothing_and_a_value_that_is_not_one_never_leaves_the_panel(): void
     {
-        $page = Livewire::test(ServerManage::class)->call('setTab', 'php');
+        $page = TestableScreen::open(ServerManage::class)->call('setTab', 'php');
 
         $page->call('savePhpIni')->assertDispatched('notify')->assertSet('showJobOverlay', false);
         // Emptied: left as it is — a value is taken back with its own button.
@@ -176,7 +176,7 @@ class PhpIniTest extends TestCase
 
         foreach ([['upload_max_filesize', 'lots'], ['upload_max_filesize', '64 M'], ['upload_max_filesize', '64M; rm -rf /'], ['max_input_vars', '5k'], ['max_input_vars', '$(id)'],
                   ['date__timezone', 'Europe/Rome; id'], ['display_errors', 'maybe'], ['memory_limit', str_repeat('1', 70)]] as [$field, $value]) {
-            $page->call('loadPhpIni')->set('phpIniForm.'.$field, $value)->call('savePhpIni')->assertHasErrors('phpIniForm')->assertSeeHtml('data-php-ini-invalid');
+            $page->call('loadPhpIni')->set('phpIniForm.'.$field, $value)->call('savePhpIni')->assertHasErrors('phpIniForm')->assertSee('data-php-ini-invalid');
         }
         $this->assertNull($this->sent('PUT', '/api/php/ini'));
 
@@ -188,7 +188,7 @@ class PhpIniTest extends TestCase
     #[Test]
     public function a_value_set_here_is_taken_back_with_its_button_and_only_such_a_value(): void
     {
-        $page = Livewire::test(ServerManage::class)->call('setTab', 'php');
+        $page = TestableScreen::open(ServerManage::class)->call('setTab', 'php');
 
         $page->call('unsetPhpIni', 'upload_max_filesize');   // PHP's default: nothing to take back
         $page->call('unsetPhpIni', 'open_basedir');          // not a setting of the list
@@ -204,7 +204,7 @@ class PhpIniTest extends TestCase
     #[Test]
     public function when_the_job_ends_the_settings_are_read_again(): void
     {
-        $page = Livewire::test(ServerManage::class)->call('setTab', 'php')
+        $page = TestableScreen::open(ServerManage::class)->call('setTab', 'php')
             ->set('phpIniForm.upload_max_filesize', '64M')->call('savePhpIni');
 
         // What the job wrote on the server.
@@ -213,7 +213,7 @@ class PhpIniTest extends TestCase
             ->assertSet('phpIniForm.upload_max_filesize', '64M')
             ->assertSet('phpIniForm.post_max_size', '64M')       // raised with it, by the server
             ->assertSee('3 set here')
-            ->assertSeeHtml('data-php-ini-unset="post_max_size"');
+            ->assertSee('data-php-ini-unset="post_max_size"');
     }
 
     #[Test]
@@ -223,11 +223,11 @@ class PhpIniTest extends TestCase
         Access::replaceGrants((int) $member->getKey(), [$this->server->id => Access::VIEW], []);
         $this->actingAs($member);
 
-        Livewire::test(ServerManage::class)->call('setTab', 'php')
+        TestableScreen::open(ServerManage::class)->call('setTab', 'php')
             ->assertSee('upload_max_filesize')
             ->assertSee('256M')
-            ->assertDontSeeHtml('data-php-ini-save')
-            ->assertDontSeeHtml('data-php-ini-unset')
+            ->assertDontSee('data-php-ini-save')
+            ->assertDontSee('data-php-ini-unset')
             ->assertSee('Changing them needs Manage access to this server.')
             ->set('phpIniForm.upload_max_filesize', '64M')->call('savePhpIni')
             ->call('unsetPhpIni', 'memory_limit');
@@ -240,14 +240,14 @@ class PhpIniTest extends TestCase
     public function an_older_server_says_so_in_the_card_and_the_rest_of_the_tab_is_there(): void
     {
         $this->iniStatus = 404;
-        Livewire::test(ServerManage::class)->call('setTab', 'php')
+        TestableScreen::open(ServerManage::class)->call('setTab', 'php')
             ->assertSee('Installed PHP versions')
-            ->assertSeeHtml('data-php-ini-error')
+            ->assertSee('data-php-ini-error')
             ->assertSee('The PHP settings need an up-to-date Cipi on this server')
-            ->assertDontSeeHtml('data-php-ini-save');
+            ->assertDontSee('data-php-ini-save');
 
         $this->iniStatus = 403;
-        Livewire::test(ServerManage::class)->call('setTab', 'php')->assertSee('lacks the php-view ability');
+        TestableScreen::open(ServerManage::class)->call('setTab', 'php')->assertSee('lacks the php-view ability');
     }
 
     // ── An app ───────────────────────────────────────────────────────
@@ -256,18 +256,18 @@ class PhpIniTest extends TestCase
     public function an_app_has_a_php_tab_with_its_values_and_the_servers(): void
     {
         $this->appIni = ['upload_max_filesize' => '512M'];
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop']);
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop']);
         $this->assertArrayHasKey('php', $page->instance()->tabs());
 
         $page->call('setTab', 'php')
-            ->assertSeeHtml('data-php-ini="app"')
+            ->assertSee('data-php-ini="app"')
             ->assertSee('1 of its own')
             ->assertSet('phpIniForm.upload_max_filesize', '512M')
             ->assertSet('phpIniForm.memory_limit', '256M')            // the server's, which it follows
-            ->assertSeeHtml('data-php-ini-source="app"')
-            ->assertSeeHtml('data-php-ini-unset="upload_max_filesize"')
-            ->assertDontSeeHtml('data-php-ini-unset="memory_limit"')   // set for the server, not here
-            ->assertDontSeeHtml('data-php-ini-no-fpm');
+            ->assertSee('data-php-ini-source="app"')
+            ->assertSee('data-php-ini-unset="upload_max_filesize"')
+            ->assertDontSee('data-php-ini-unset="memory_limit"')   // set for the server, not here
+            ->assertDontSee('data-php-ini-no-fpm');
 
         $page->set('phpIniForm.memory_limit', '512M')->call('savePhpIni')->assertHasNoErrors()->assertSet('showJobOverlay', true);
         $this->assertSame(['settings' => ['memory_limit' => '512M']], $this->sent('PUT', '/api/apps/shop/ini')->data());
@@ -282,14 +282,14 @@ class PhpIniTest extends TestCase
     public function an_app_php_fpm_does_not_serve_is_told_so_and_a_node_app_has_no_php_tab(): void
     {
         $this->fpm = false;
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'php')
-            ->assertSeeHtml('data-php-ini-no-fpm')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'php')
+            ->assertSee('data-php-ini-no-fpm')
             ->assertSee('This app is not served by PHP-FPM');
 
         // No PHP tab for an app PHP does not run; a custom PHP app (WordPress) has it.
-        $this->assertArrayNotHasKey('php', Livewire::test(AppDetail::class, ['name' => 'spa'])->instance()->tabs());
-        $this->assertArrayNotHasKey('php', Livewire::test(AppDetail::class, ['name' => 'rusty'])->instance()->tabs());
-        $this->assertArrayHasKey('php', Livewire::test(AppDetail::class, ['name' => 'blog'])->instance()->tabs());
+        $this->assertArrayNotHasKey('php', TestableScreen::open(AppDetail::class, ['name' => 'spa'])->instance()->tabs());
+        $this->assertArrayNotHasKey('php', TestableScreen::open(AppDetail::class, ['name' => 'rusty'])->instance()->tabs());
+        $this->assertArrayHasKey('php', TestableScreen::open(AppDetail::class, ['name' => 'blog'])->instance()->tabs());
     }
 
     #[Test]
@@ -300,10 +300,10 @@ class PhpIniTest extends TestCase
         $this->actingAs($member);
         $this->appIni = ['upload_max_filesize' => '512M'];
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'php')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'php')
             ->assertSee('512M')
-            ->assertDontSeeHtml('data-php-ini-save')
-            ->assertDontSeeHtml('data-php-ini-unset')
+            ->assertDontSee('data-php-ini-save')
+            ->assertDontSee('data-php-ini-unset')
             ->assertSee('Changing them needs the Edit ability on this app.')
             ->set('phpIniForm.memory_limit', '1G')->call('savePhpIni')
             ->call('unsetPhpIni', 'upload_max_filesize');
@@ -350,8 +350,8 @@ class PhpIniTest extends TestCase
     #[Test]
     public function the_cookies_that_skip_an_apps_cache_are_saved_on_their_own(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
-            ->assertSeeHtml('data-page-cache-cookies')
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
+            ->assertSee('data-page-cache-cookies')
             ->assertSee('Cookies that skip the cache')
             ->assertSet('cacheCookies', '');
 
@@ -374,7 +374,7 @@ class PhpIniTest extends TestCase
         $this->refuse = fn () => Http::response(['error' => 'nginx refused the configuration — nothing changed'], 422);
         $page->set('cacheCookies', 'currency')->call('saveCacheCookies')
             ->assertSet('cacheCookiesRefused', 'nginx refused the configuration — nothing changed')
-            ->assertSeeHtml('data-page-cache-cookies-refused')
+            ->assertSee('data-page-cache-cookies-refused')
             ->assertSet('pageCache.cookies', ['wmc_current_currency', 'pll_*']);
 
         // An empty form is no cookie of its own.
@@ -387,9 +387,9 @@ class PhpIniTest extends TestCase
     public function a_server_that_does_not_say_the_cookies_has_no_card_for_them(): void
     {
         unset($this->cache['cookies'], $this->cache['cookies_max']);
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
-            ->assertSeeHtml('data-page-cache-exclude')
-            ->assertDontSeeHtml('data-page-cache-cookies');
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
+            ->assertSee('data-page-cache-exclude')
+            ->assertDontSee('data-page-cache-cookies');
     }
 
     #[Test]
@@ -400,8 +400,8 @@ class PhpIniTest extends TestCase
         $this->actingAs($member);
         $this->cache = ['cookies' => ['wmc_current_currency']] + $this->cache;
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
-            ->assertSeeHtml('data-page-cache-cookies')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
+            ->assertSee('data-page-cache-cookies')
             ->assertSee('wmc_current_currency')
             ->assertDontSee('Save cookies')
             ->set('cacheCookies', 'x')->call('saveCacheCookies');

@@ -2,12 +2,12 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\LogViewer;
+use CipiGui\Screens\LogViewer;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -44,7 +44,7 @@ class LogViewerEmptyTest extends TestCase
 
     private function viewer(string $type)
     {
-        return Livewire::test(LogViewer::class, ['app' => 'shop', 'serverId' => $this->server->id])
+        return TestableScreen::open(LogViewer::class, ['app' => 'shop', 'serverId' => $this->server->id])
             ->set('logType', $type)
             ->call('loadLogs');
     }

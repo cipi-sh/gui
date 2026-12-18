@@ -2,10 +2,10 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
+use CipiGui\Screens\AppDetail;
 use CipiGui\Tests\TestCase;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 class DeployAuditByTest extends TestCase
@@ -37,13 +37,13 @@ class DeployAuditByTest extends TestCase
         $this->actingAs($this->admin());
         session(['cipi_gui_server_id' => $server->id]);
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSee('root')
             ->assertSee('203.0.113.9')
             ->assertSee('jane-doe')
             ->assertSee('via webhook')
             ->assertSee('140.82.115.1')
             ->assertDontSee('claimed by')
-            ->assertSeeHtml('not checked by the server">jane-doe');
+            ->assertSee('not checked by the server">jane-doe');
     }
 }

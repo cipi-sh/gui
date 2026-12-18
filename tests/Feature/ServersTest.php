@@ -2,11 +2,11 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Servers;
+use CipiGui\Screens\Servers;
 use CipiGui\Tests\TestCase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 class ServersTest extends TestCase
@@ -34,11 +34,11 @@ class ServersTest extends TestCase
 
         $this->actingAs($this->admin())->get('/servers')
             ->assertOk()
-            ->assertSeeHtml('terminal-line prompt">$ sudo cipi api token create --name=gui --abilities=')
-            ->assertDontSeeHtml('prompt">$ cipi api</div>')
+            ->assertSee('terminal-line prompt">$ sudo cipi api token create --name=gui --abilities=')
+            ->assertDontSee('prompt">$ cipi api</div>')
             // What Copy and MD hand over is the terminal's data-copy (4.14.2), the command without its prompt.
-            ->assertSeeHtml('data-terminal data-copy="sudo cipi api token create --name=gui --abilities=')
-            ->assertDontSeeHtml('data-copy="$ ');
+            ->assertSee('data-terminal data-copy="sudo cipi api token create --name=gui --abilities=')
+            ->assertDontSee('data-copy="$ ');
     }
 
     #[Test]
@@ -48,7 +48,7 @@ class ServersTest extends TestCase
         $server = $this->server();
         $this->actingAs($this->admin());
 
-        Livewire::test(Servers::class)->call('testConnection', $server->id)
+        TestableScreen::open(Servers::class)->call('testConnection', $server->id)
             ->assertSet("testResults.{$server->id}.ok", true)
             ->assertSet("testResults.{$server->id}.whitelisted", '198.51.100.7')
             ->assertSet("testResults.{$server->id}.message", 'Connected — 198.51.100.7 (this panel) added to the API IP whitelist');
@@ -64,7 +64,7 @@ class ServersTest extends TestCase
         $server = $this->server();
         $this->actingAs($this->admin());
 
-        Livewire::test(Servers::class)->call('testConnection', $server->id)
+        TestableScreen::open(Servers::class)->call('testConnection', $server->id)
             ->assertSet("testResults.{$server->id}.ok", true)
             ->assertSet("testResults.{$server->id}.message", 'Connected');
 
@@ -80,7 +80,7 @@ class ServersTest extends TestCase
         $server = $this->server();
         $this->actingAs($this->admin());
 
-        Livewire::test(Servers::class)->call('testConnection', $server->id)
+        TestableScreen::open(Servers::class)->call('testConnection', $server->id)
             ->assertSet("testResults.{$server->id}.ok", true)
             ->assertSet("testResults.{$server->id}.message", 'Connected');
 
@@ -102,7 +102,7 @@ class ServersTest extends TestCase
         $server = $this->server();
         $this->actingAs($this->admin());
 
-        Livewire::test(Servers::class)->call('testConnection', $server->id)
+        TestableScreen::open(Servers::class)->call('testConnection', $server->id)
             ->assertSet("testResults.{$server->id}.ok", true)
             ->assertSet("testResults.{$server->id}.message", 'Connected');
     }

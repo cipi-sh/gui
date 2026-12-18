@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\AppDetail;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -96,20 +96,20 @@ class AppPageExtrasTest extends TestCase
         return $sent->isEmpty() ? null : $sent->last()[0]->data();
     }
 
-    private function envTab(): \Livewire\Features\SupportTesting\Testable
+    private function envTab(): \CipiGui\Screens\Testing\TestableScreen
     {
-        return Livewire::withQueryParams(['tab' => 'env'])->test(AppDetail::class, ['name' => 'shop'])->assertSet('envLoaded', true);
+        return TestableScreen::query(['tab' => 'env'])->test(AppDetail::class, ['name' => 'shop'])->assertSet('envLoaded', true);
     }
 
     #[Test]
     public function a_pasted_block_is_split_into_the_list_and_saved_with_it(): void
     {
         $page = $this->envTab()
-            ->assertSeeHtml('wire:click="openEnvText(\'paste\')"')
+            ->assertSee('wire:click="openEnvText(\'paste\')"')
             ->call('openEnvText', 'paste')
             ->assertSet('envTextMode', 'paste')
             ->assertSet('envText', '')
-            ->assertSeeHtml('data-env-text="paste"')
+            ->assertSee('data-env-text="paste"')
             ->set('envText', "# from the README\nexport APP_NAME=\"My shop\"\n\nMAIL_MAILER=smtp   # the relay\nMAIL_PASSWORD='p@ss #1'\n")
             ->call('applyEnvText')
             ->assertHasNoErrors()
@@ -142,9 +142,9 @@ class AppPageExtrasTest extends TestCase
             ->assertSet('envTextMode', 'edit')
             ->assertSet('envTextRaw', true)
             ->assertSet('envText', $this->rawEnv)
-            ->assertSeeHtml('data-env-text="file"')
-            ->assertSeeHtml('wire:submit="saveEnvText"')
-            ->assertDontSeeHtml('wire:model="envNewKey"')
+            ->assertSee('data-env-text="file"')
+            ->assertSee('wire:submit="saveEnvText"')
+            ->assertDontSee('wire:model="envNewKey"')
             ->call('saveEnvText')
             ->assertSet('envTextMode', 'edit'); // nothing changed: nothing sent
 
@@ -182,14 +182,14 @@ class AppPageExtrasTest extends TestCase
             ->call('openEnvText', 'edit')
             ->assertSet('envTextMode', 'edit')
             ->assertSet('envText', "APP_NAME=Shop\nAPP_ENV=production\nDB_PASSWORD=s3cret")
-            ->assertSeeHtml('data-env-text="edit"')
+            ->assertSee('data-env-text="edit"')
             // The rows are hidden while the text is what is being edited.
-            ->assertDontSeeHtml('wire:model="envNewKey"')
+            ->assertDontSee('wire:model="envNewKey"')
             ->set('envText', "APP_ENV=staging\nAPP_NAME=Shop\nQUEUE_CONNECTION=redis\n")
             ->call('applyEnvText')
             ->assertHasNoErrors()
             ->assertSet('envTextMode', null)
-            ->assertSeeHtml('wire:model="envNewKey"');
+            ->assertSee('wire:model="envNewKey"');
 
         $this->assertSame(['APP_ENV', 'APP_NAME', 'QUEUE_CONNECTION'], array_column($page->get('envRows'), 'key'));
 
@@ -221,10 +221,10 @@ class AppPageExtrasTest extends TestCase
     #[Test]
     public function the_overlay_of_a_running_job_follows_its_output(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->call('deploy')
             ->assertSet('showJobOverlay', true)
-            ->assertDontSeeHtml('data-job-live')
+            ->assertDontSee('data-job-live')
             ->assertSee('its output shows here as the command prints it');
 
         // cipi/api 1.44: a running job says what its command has printed so far.
@@ -232,7 +232,7 @@ class AppPageExtrasTest extends TestCase
         $page->call('pollJob')
             ->assertSet('jobRunning', true)
             ->assertSet('activeJobOutput', "→ Deploying shop…\ntask deploy:vendors")
-            ->assertSeeHtml('data-job-live')
+            ->assertSee('data-job-live')
             ->assertSee('task deploy:vendors')
             ->assertDontSee('its output shows here as the command prints it');
 
@@ -240,7 +240,7 @@ class AppPageExtrasTest extends TestCase
         $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => "→ Deploying shop…\ntask deploy:vendors\ntask deploy:symlink\n✓ Deployed", 'result' => null];
         $page->call('pollJob')
             ->assertSet('jobRunning', false)
-            ->assertDontSeeHtml('data-job-live')
+            ->assertDontSee('data-job-live')
             ->assertSee('task deploy:symlink');
     }
 
@@ -250,48 +250,48 @@ class AppPageExtrasTest extends TestCase
         // The report: Copy and MD in the summary of a finished job did nothing ("raw is not defined")
         // after its output had been followed live. What they copy is an attribute of the terminal,
         // drawn again with every update — and the terminal of each stage has a key of its own.
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->call('deploy')
-            ->assertSeeHtml('wire:key="job-terminal-waiting"');
+            ->assertSee('wire:key="job-terminal-waiting"');
 
         $this->job['output'] = "→ Deploying shop…\n";
         $page->call('pollJob')
-            ->assertSeeHtml('<div data-job-live wire:key="job-terminal-live">')
-            ->assertSeeHtml('data-terminal data-copy="→ Deploying shop…">')
-            ->assertSeeHtml('data-terminal-copy="text"')
-            ->assertSeeHtml('data-terminal-copy="markdown"')
-            ->assertDontSeeHtml('job-terminal-waiting');
+            ->assertSee('<div data-job-live wire:key="job-terminal-live">')
+            ->assertSee('data-terminal data-copy="→ Deploying shop…">')
+            ->assertSee('data-terminal-copy="text"')
+            ->assertSee('data-terminal-copy="markdown"')
+            ->assertDontSee('job-terminal-waiting');
 
         $this->job['output'] = "→ Deploying shop…\ntask deploy:vendors\n";
         $page->call('pollJob')
-            ->assertSeeHtml("data-terminal data-copy=\"→ Deploying shop…\ntask deploy:vendors\">");
+            ->assertSee("data-terminal data-copy=\"→ Deploying shop…\ntask deploy:vendors\">");
 
         $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => "→ Deploying shop…\ntask deploy:vendors\n  It's \"live\" & <done>\n✓ Deployed", 'result' => null];
         $page->call('pollJob')
             ->assertSet('jobRunning', false)
-            ->assertSeeHtml("data-terminal data-copy=\"→ Deploying shop…\ntask deploy:vendors\n  It&#039;s &quot;live&quot; &amp; &lt;done&gt;\n✓ Deployed\" wire:key=\"job-terminal-output\">")
-            ->assertDontSeeHtml('job-terminal-live')
+            ->assertSee("data-terminal data-copy=\"→ Deploying shop…\ntask deploy:vendors\n  It&#039;s &quot;live&quot; &amp; &lt;done&gt;\n✓ Deployed\" wire:key=\"job-terminal-output\">")
+            ->assertDontSee('job-terminal-live')
             // Nothing of the output is Alpine state: the buttons ask the terminal they are in.
-            ->assertSeeHtml('x-on:click="window.cipiCopy(window.cipiTerminalText($el))')
-            ->assertSeeHtml('x-on:click="window.cipiCopy(window.cipiCodeBlock(window.cipiTerminalText($el)))"')
-            ->assertDontSeeHtml('window.cipiCopy(raw)')
-            ->assertDontSeeHtml('window.cipiCopy(md)');
+            ->assertSee('x-on:click="window.cipiCopy(window.cipiTerminalText($el))')
+            ->assertSee('x-on:click="window.cipiCopy(window.cipiCodeBlock(window.cipiTerminalText($el)))"')
+            ->assertDontSee('window.cipiCopy(raw)')
+            ->assertDontSee('window.cipiCopy(md)');
     }
 
     #[Test]
     public function the_clock_of_a_job_reads_its_end_from_the_page(): void
     {
         // On Livewire 3 the clock of a finished job kept counting: its end was Alpine state, set once.
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->call('deploy')
-            ->assertSeeHtml('data-job-clock')
-            ->assertSeeHtml('data-end=""');
+            ->assertSee('data-job-clock')
+            ->assertSee('data-end=""');
 
         $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => '✓ Deployed', 'result' => null];
         $page->call('pollJob');
 
         $this->assertMatchesRegularExpression('/data-job-clock\s+data-start="\d{13}" data-end="\d{13}"/', $page->html());
-        $page->assertDontSeeHtml('end: null');
+        $page->assertDontSee('end: null');
     }
 
     #[Test]
@@ -306,13 +306,13 @@ class AppPageExtrasTest extends TestCase
             'tail' => ['[2026-11-25 18:32:50] task deploy:update_code', '[2026-11-25 18:33:10] task deploy:vendors'],
         ];
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->call('deploy')
             ->call('pollJob')
             ->call('pollDeployStatus')
             ->assertSet('jobRunning', true)
             ->assertSet('activeJobOutput', null)
-            ->assertSeeHtml('data-job-live')
+            ->assertSee('data-job-live')
             ->assertSee('task deploy:vendors');
     }
 
@@ -325,11 +325,11 @@ class AppPageExtrasTest extends TestCase
             ['seq' => 2, 'ts' => '2026-11-21T08:00:00Z', 'event' => 'published', 'release' => '29', 'commit' => 'a71d0c94e2f35b8c61d7e0a9b3f4c2d1e8a7b6c5', 'origin' => 'webhook', 'trigger' => 'push', 'operator' => '', 'ip' => '', 'claimed' => []],
         ];
 
-        $html = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
+        $html = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSee('9d1f3a5')
-            ->assertSeeHtml('data-commit-subject')
+            ->assertSee('data-commit-subject')
             ->assertSee('Fix checkout <b>tax</b> rounding')
-            ->assertDontSeeHtml('<b>tax</b>')
+            ->assertDontSee('<b>tax</b>')
             ->html();
 
         $this->assertSame(1, substr_count($html, 'data-commit-subject'));
@@ -338,40 +338,40 @@ class AppPageExtrasTest extends TestCase
     #[Test]
     public function the_deploy_pipeline_says_which_worker_hook_applies(): void
     {
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSet('app.horizon', false)
-            ->assertSeeHtml('data-worker-hooks="workers"')
+            ->assertSee('data-worker-hooks="workers"')
             ->assertSee('This app does not run Horizon')
             ->assertSee('Skipped: no Horizon here');
 
         $this->shop['horizon'] = 'true';
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSet('app.horizon', true)
-            ->assertSeeHtml('data-worker-hooks="horizon"')
+            ->assertSee('data-worker-hooks="horizon"')
             ->assertSee('Restart Horizon')
             ->assertDontSee('Skipped: no Horizon here');
 
         // A server that does not say: neither claim.
         unset($this->shop['horizon']);
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
-            ->assertSeeHtml('data-worker-hooks="unknown"')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
+            ->assertSee('data-worker-hooks="unknown"')
             ->assertSee('can both stay on');
     }
 
     #[Test]
     public function the_server_page_shows_its_ipv6_address_when_it_has_one(): void
     {
-        Livewire::test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+        TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])->call('init')
             ->assertSee('Public IPv6')
-            ->assertSeeHtml('data-server-ipv6')
+            ->assertSee('data-server-ipv6')
             ->assertSee('2001:db8:24::1');
 
         // An API before 1.44, a server without IPv6, or something that is not an address: no row.
         foreach ([null, '', 'fe80::1%eth0; id', '203.0.113.24'] as $value) {
             $this->system['ipv6'] = $value;
-            Livewire::test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+            TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])->call('init')
                 ->assertDontSee('Public IPv6')
-                ->assertDontSeeHtml('data-server-ipv6');
+                ->assertDontSee('data-server-ipv6');
         }
     }
 
@@ -379,8 +379,8 @@ class AppPageExtrasTest extends TestCase
     public function fields_side_by_side_line_up_on_their_labels(): void
     {
         // The healthcheck form: a hint under the URL must not push "Expected status" down.
-        Livewire::test(AppDetail::class, ['name' => 'shop'])
-            ->assertSeeHtml('<form wire:submit="saveHealth" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-start">')
-            ->assertDontSeeHtml('items-end');
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
+            ->assertSee('<form wire:submit="saveHealth" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-start">')
+            ->assertDontSee('items-end');
     }
 }

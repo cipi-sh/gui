@@ -2,14 +2,14 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Firewall;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\Firewall;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -85,17 +85,17 @@ class FirewallTest extends TestCase
 
     private function tab()
     {
-        return Livewire::test(Firewall::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::open(Firewall::class, ['serverId' => $this->server->id])->call('init');
     }
 
     #[Test]
     public function the_server_page_has_a_firewall_tab(): void
     {
         $this->get('/server/'.$this->server->id.'?tab=firewall')->assertOk()->assertSee('Firewall');
-        Livewire::test(ServerManage::class, ['serverId' => $this->server->id])
+        TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])
             ->call('setTab', 'firewall')
             ->assertSet('activeTab', 'firewall')
-            ->assertSeeHtml('data-firewall');
+            ->assertSee('data-firewall');
     }
 
     #[Test]
@@ -182,8 +182,8 @@ class FirewallTest extends TestCase
             ->assertSee('recidive · repeat offenders')
             ->assertSee('6d 23h left')
             ->assertSee('Lift all')
-            ->assertSeeHtml('data-ban-source="recidive"')
-            ->assertSeeHtml('title="Lift this ban only"');
+            ->assertSee('data-ban-source="recidive"')
+            ->assertSee('title="Lift this ban only"');
 
         $tab->call('unban', '198.51.100.20', 'crowdsec');           // not a source of this address
         $tab->call('unban', '198.51.100.20', 'postfix');            // not a jail of the server
@@ -203,7 +203,7 @@ class FirewallTest extends TestCase
         $fw['fail2ban']['jails'][] = ['jail' => 'recidive', 'banned' => ['198.51.100.20'], 'count' => 1, 'total' => 1, 'failed' => 0];
         $this->answers['GET /api/firewall'] = [['data' => $fw], 200];
 
-        $tab = $this->tab()->assertSee('Lift all')->assertDontSeeHtml('title="Lift this ban only"');
+        $tab = $this->tab()->assertSee('Lift all')->assertDontSee('title="Lift this ban only"');
         $tab->call('unban', '198.51.100.20', 'recidive');
         $this->assertNull($this->sent('DELETE', '/api/firewall/bans'));
     }
@@ -300,11 +300,11 @@ class FirewallTest extends TestCase
     {
         $this->withProtocols($this->protocols());
         $tab = $this->tab()
-            ->assertSeeHtml('data-firewall-protocols')
+            ->assertSee('data-firewall-protocols')
             ->assertSee('HTTP/2 and HTTP/3')
-            ->assertDontSeeHtml('data-protocols-unsupported')
-            ->assertSeeHtml("wire:click=\"setProtocol('http2', true)\"")
-            ->assertSeeHtml("wire:click=\"setProtocol('http3', true)\"");
+            ->assertDontSee('data-protocols-unsupported')
+            ->assertSee("wire:click=\"setProtocol('http2', true)\"")
+            ->assertSee("wire:click=\"setProtocol('http3', true)\"");
 
         $tab->call('setProtocol', 'http2', true)->assertDispatched('notify');
         $this->assertNotNull($this->sent('PUT', '/api/firewall/http2'));
@@ -319,7 +319,7 @@ class FirewallTest extends TestCase
             ->assertSee('2 of 3 apps on HTTPS answer it')
             ->assertSee('443/udp is open in this firewall')
             ->assertSee('Left without it')
-            ->assertDontSeeHtml("wire:click=\"setProtocol('http2', true)\"");
+            ->assertDontSee("wire:click=\"setProtocol('http2', true)\"");
         $on->call('setProtocol', 'http3', false);
         $on->call('setProtocol', 'http2', false);
         $this->assertNotNull($this->sent('DELETE', '/api/firewall/http3'));
@@ -336,11 +336,11 @@ class FirewallTest extends TestCase
     {
         $this->withProtocols($this->protocols(nginx: ['version' => '1.31.8', 'security' => 'vulnerable']));
         $tab = $this->tab()
-            ->assertSeeHtml('data-protocols-blocked')
+            ->assertSee('data-protocols-blocked')
             ->assertSee('nginx 1.31.8 lacks the latest security fixes')
             ->assertSee('sudo cipi nginx upgrade')
-            ->assertDontSeeHtml("setProtocol('http2', true)")
-            ->assertDontSeeHtml("setProtocol('http3', true)");
+            ->assertDontSee("setProtocol('http2', true)")
+            ->assertDontSee("setProtocol('http3', true)");
         // …and a request made up for it never reaches the server.
         $tab->call('setProtocol', 'http2', true)->assertDispatched('notify');
         $tab->call('setProtocol', 'http3', true);
@@ -349,12 +349,12 @@ class FirewallTest extends TestCase
         $this->withProtocols($this->protocols(http3: ['available' => false, 'reason' => 'nginx 1.31.9 is built without HTTP/3 — nginx.org mainline has it: cipi nginx upgrade']));
         $this->tab()
             ->assertSee('is built without HTTP/3')
-            ->assertSeeHtml("setProtocol('http2', true)")
-            ->assertDontSeeHtml("setProtocol('http3', true)");
+            ->assertSee("setProtocol('http2', true)")
+            ->assertDontSee("setProtocol('http3', true)");
 
         // QUIC set up by hand: the server would refuse, so it is not offered.
         $this->withProtocols($this->protocols(http3: ['elsewhere' => ['/etc/nginx/sites-enabled/own']]));
-        $this->tab()->assertSee('/etc/nginx/sites-enabled/own')->assertDontSeeHtml("setProtocol('http3', true)");
+        $this->tab()->assertSee('/etc/nginx/sites-enabled/own')->assertDontSee("setProtocol('http3', true)");
     }
 
     #[Test]
@@ -362,13 +362,13 @@ class FirewallTest extends TestCase
     {
         $this->withProtocols($this->protocols(['enabled' => true], ['enabled' => true, 'vhosts' => 3, 'udp' => 'closed', 'held_by' => ['cloudflare']]));
         $this->tab()
-            ->assertSeeHtml('data-protocol-held')
+            ->assertSee('data-protocol-held')
             ->assertSee('which Zero Trust keeps to Cloudflare')
-            ->assertDontSeeHtml('data-protocol-closed');
+            ->assertDontSee('data-protocol-closed');
 
         // Closed, and nobody holds it: said, with the way to open it again.
         $this->withProtocols($this->protocols([], ['enabled' => true, 'vhosts' => 3, 'udp' => 'closed']));
-        $tab = $this->tab()->assertSeeHtml('data-protocol-closed')->assertSee('Check it again')->assertSee('HTTP/2 is off');
+        $tab = $this->tab()->assertSee('data-protocol-closed')->assertSee('Check it again')->assertSee('HTTP/2 is off');
         $tab->call('setProtocol', 'http3', true);
         $this->assertNotNull($this->sent('PUT', '/api/firewall/http3'), 'on again while it is on: the server checks the vhosts and the port once more');
 
@@ -376,13 +376,13 @@ class FirewallTest extends TestCase
         $fw = $this->firewall() + ['protocols' => $this->protocols([], ['enabled' => true, 'vhosts' => 3, 'udp' => 'open'])];
         $fw['ufw']['rules'] = [$this->rule(['port' => '443', 'proto' => 'udp', 'comment' => 'cipi-http3', 'managed_by' => 'http3', 'protected' => true, 'removable' => false])];
         $this->answers['GET /api/firewall'] = [['data' => $fw], 200];
-        $this->tab()->assertSee('443/udp')->assertDontSee('Kept open')->assertSeeHtml("HTTP/3's port");
+        $this->tab()->assertSee('443/udp')->assertDontSee('Kept open')->assertSee("HTTP/3's port");
     }
 
     #[Test]
     public function a_server_that_does_not_report_them_says_to_update_and_a_viewer_changes_nothing(): void
     {
-        $tab = $this->tab()->assertSeeHtml('data-protocols-unsupported')->assertSee('sudo cipi self-update');
+        $tab = $this->tab()->assertSee('data-protocols-unsupported')->assertSee('sudo cipi self-update');
         $tab->call('setProtocol', 'http2', true);
         $this->assertNull($this->sent('PUT', '/api/firewall/http2'));
 
@@ -392,8 +392,8 @@ class FirewallTest extends TestCase
         $this->actingAs($member);
         $viewer = $this->tab()
             ->assertSee('Changing them needs Manage access')
-            ->assertDontSeeHtml("setProtocol('http2', false)")
-            ->assertDontSeeHtml("setProtocol('http3', true)");
+            ->assertDontSee("setProtocol('http2', false)")
+            ->assertDontSee("setProtocol('http3', true)");
         $viewer->call('setProtocol', 'http2', false);
         $viewer->call('setProtocol', 'http3', true);
         $this->assertCount(0, Http::recorded(fn (Request $r) => $r->method() !== 'GET'));
@@ -403,10 +403,10 @@ class FirewallTest extends TestCase
     public function an_nginx_nobody_updates_at_night_is_said_while_one_of_them_is_on(): void
     {
         $this->withProtocols($this->protocols(['enabled' => true], nginx: ['autoupdate' => false]));
-        $this->tab()->assertSeeHtml('data-protocols-unattended')->assertSee('sudo cipi autoupdate on nginx');
+        $this->tab()->assertSee('data-protocols-unattended')->assertSee('sudo cipi autoupdate on nginx');
 
         $this->withProtocols($this->protocols(nginx: ['autoupdate' => false]));
-        $this->tab()->assertDontSeeHtml('data-protocols-unattended');
+        $this->tab()->assertDontSee('data-protocols-unattended');
     }
 
     #[Test]

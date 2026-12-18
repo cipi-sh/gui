@@ -2,14 +2,14 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Header;
-use CipiGui\Livewire\Nav;
-use CipiGui\Livewire\Servers;
-use CipiGui\Livewire\Settings;
+use CipiGui\Screens\Header;
+use CipiGui\Screens\Nav;
+use CipiGui\Screens\Servers;
+use CipiGui\Screens\Settings;
 use CipiGui\Support\Panel;
 use CipiGui\Tests\TestCase;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -37,11 +37,11 @@ class LayoutRefreshTest extends TestCase
         $this->actingAs($this->admin());
         session(['cipi_gui_server_id' => $prod->id]);
 
-        $header = Livewire::test(Header::class)
-            ->assertSeeHtml('class="server-switch"')
+        $header = TestableScreen::open(Header::class)
+            ->assertSee('class="server-switch"')
             ->assertSee('production')->assertDontSee('staging');
 
-        Livewire::test(Servers::class)
+        TestableScreen::open(Servers::class)
             ->call('openAdd')
             ->set('name', 'staging')->set('url', 'https://staging.example.com')->set('ip', '203.0.113.5')->set('token', 'demo-token-1234567890')
             ->call('save')
@@ -58,13 +58,13 @@ class LayoutRefreshTest extends TestCase
         $staging = $this->server(['name' => 'staging', 'url' => 'https://staging.example.com']);
         $this->actingAs($this->admin());
 
-        Livewire::test(Servers::class)->call('openEdit', $staging->id)->set('name', 'stg')->call('save')->assertHasNoErrors()->assertDispatched('servers-changed');
+        TestableScreen::open(Servers::class)->call('openEdit', $staging->id)->set('name', 'stg')->call('save')->assertHasNoErrors()->assertDispatched('servers-changed');
         $this->assertSame('stg', $staging->fresh()->name);
 
-        Livewire::test(Servers::class)->call('toggleActive', $staging->id)->assertDispatched('servers-changed');
+        TestableScreen::open(Servers::class)->call('toggleActive', $staging->id)->assertDispatched('servers-changed');
         $this->assertFalse($staging->fresh()->is_active);
 
-        Livewire::test(Servers::class)->call('confirmDelete', $staging->id)->call('deleteServer')->assertDispatched('servers-changed');
+        TestableScreen::open(Servers::class)->call('confirmDelete', $staging->id)->call('deleteServer')->assertDispatched('servers-changed');
         $this->assertNull($staging->fresh());
     }
 
@@ -75,11 +75,11 @@ class LayoutRefreshTest extends TestCase
         $this->actingAs($this->admin());
 
         // Red dot → green dot.
-        Livewire::test(Servers::class)->call('testConnection', $server->id)->assertDispatched('servers-changed');
+        TestableScreen::open(Servers::class)->call('testConnection', $server->id)->assertDispatched('servers-changed');
         $this->assertNull($server->fresh()->last_error);
 
         // Green dot stays green: nothing to tell.
-        Livewire::test(Servers::class)->call('testConnection', $server->id)->assertNotDispatched('servers-changed');
+        TestableScreen::open(Servers::class)->call('testConnection', $server->id)->assertNotDispatched('servers-changed');
     }
 
     #[Test]
@@ -88,14 +88,14 @@ class LayoutRefreshTest extends TestCase
         $prod = $this->server();
         $this->actingAs($this->admin());
 
-        $nav = Livewire::test(Nav::class)
+        $nav = TestableScreen::open(Nav::class)
             ->assertSee('Fleet')->assertSee('production')
-            ->assertSeeHtml('href="'.route('cipi-gui.server-manage', ['serverId' => $prod->id]).'"');
+            ->assertSee('href="'.route('cipi-gui.server-manage', ['serverId' => $prod->id]).'"');
 
         $staging = $this->server(['name' => 'staging', 'url' => 'https://staging.example.com']);
         $nav->dispatch('servers-changed')
             ->assertSee('staging')
-            ->assertSeeHtml('href="'.route('cipi-gui.server-manage', ['serverId' => $staging->id]).'"');
+            ->assertSee('href="'.route('cipi-gui.server-manage', ['serverId' => $staging->id]).'"');
 
         $staging->delete();
         $nav->dispatch('servers-changed')->assertDontSee('staging');
@@ -108,15 +108,15 @@ class LayoutRefreshTest extends TestCase
         $this->actingAs($this->admin());
 
         // In a Livewire update request() is /livewire/update: the page is kept from mount().
-        Livewire::test(Nav::class)->assertDontSeeHtml('aria-current="page"')
+        TestableScreen::open(Nav::class)->assertDontSee('aria-current="page"')
             ->set('routeName', 'cipi-gui.apps.show')
             ->dispatch('servers-changed')
-            ->assertSeeHtml('aria-current="page"');
+            ->assertSee('aria-current="page"');
 
-        $this->get('/server/'.$prod->id)->assertOk()->assertSeeHtml('aria-current="page"');
+        $this->get('/server/'.$prod->id)->assertOk()->assertSee('aria-current="page"');
 
-        Livewire::test(Nav::class, ['mobile' => true])->assertSeeHtml('x-on:click="mobileNavOpen = false"');
-        Livewire::test(Nav::class)->assertDontSeeHtml('x-on:click="mobileNavOpen = false"');
+        TestableScreen::open(Nav::class, ['mobile' => true])->assertSee('x-on:click="mobileNavOpen = false"');
+        TestableScreen::open(Nav::class)->assertDontSee('x-on:click="mobileNavOpen = false"');
     }
 
     #[Test]
@@ -125,10 +125,10 @@ class LayoutRefreshTest extends TestCase
         $this->server();
         $this->actingAs($this->admin());
 
-        $header = Livewire::test(Header::class)->assertSee('Admin')->assertSeeHtml('<span class="avatar">A</span>');
+        $header = TestableScreen::open(Header::class)->assertSee('Admin')->assertSee('<span class="avatar">A</span>');
 
-        Livewire::test(Settings::class)->set('name', 'Andrea Pollastri')->call('saveProfile')->assertHasNoErrors()->assertDispatched('profile-changed');
+        TestableScreen::open(Settings::class)->set('name', 'Andrea Pollastri')->call('saveProfile')->assertHasNoErrors()->assertDispatched('profile-changed');
 
-        $header->dispatch('profile-changed')->assertSee('Andrea Pollastri')->assertSeeHtml('<span class="avatar">AP</span>');
+        $header->dispatch('profile-changed')->assertSee('Andrea Pollastri')->assertSee('<span class="avatar">AP</span>');
     }
 }
