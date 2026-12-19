@@ -12,6 +12,7 @@ import { t, tn, tServer } from '@/lib/i18n';
 import { tx } from '@/lib/tx';
 import { cn } from '@/lib/utils';
 
+import { PitrCard, SlowLogCard, sixHas } from './six-cards';
 import { stateTone, type SectionProps } from './types';
 
 type Plan = { label: string; databases: string[]; local: string[]; elsewhere: string[]; switch: string | null; canSwitch: boolean; answers: boolean; needsForce: boolean; after: string };
@@ -280,6 +281,8 @@ export function Engines({ s, ask }: SectionProps) {
                 .
             </p>
 
+            {sixHas(s, 'pitr') && <PitrCard s={s} ask={ask} />}
+            {sixHas(s, 'slowlog') && <SlowLogCard s={s} ask={ask} />}
             {d.tab.uninstall && <Uninstall s={s} plan={d.tab.uninstall as Plan} />}
         </div>
     );

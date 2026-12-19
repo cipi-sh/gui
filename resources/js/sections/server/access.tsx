@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { t } from '@/lib/i18n';
 import { tx } from '@/lib/tx';
 
+import { SshPortCard, sixHas } from './six-cards';
 import type { SectionProps } from './types';
 
 /** Server → SSH: the keys that may sign in as the cipi user. */
@@ -20,6 +21,7 @@ export function Ssh({ s, ask }: SectionProps) {
     const keys: any[] = st.sshKeys ?? [];
 
     return (
+        <div className="grid gap-4">
         <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <Section flush title={t('Authorized keys — cipi user')} description={tx('App users have their own SSH access (`sudo cipi ssh apps`).')}>
                 <Table>
@@ -103,6 +105,8 @@ export function Ssh({ s, ask }: SectionProps) {
                 )}
             </Section>
         </Cards>
+            {sixHas(s, 'sshport') && <SshPortCard s={s} ask={ask} />}
+        </div>
     );
 }
 

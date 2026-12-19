@@ -336,6 +336,42 @@ async def server_cards(page):
     await expect(card.get_by_role('radio', name=re.compile('^Fastly'))).to_be_visible(timeout=12000)
     check('real ip: off again, the sources to choose from', True)
 
+    demo('DELETE', '/fra1/api/six/_demo')
+    # The SSH port moves in two steps: open, sign in, confirm.
+    await page.goto(BASE + '/server/1?tab=ssh', wait_until='networkidle')
+    await page.fill('#ssh-port', '2222')
+    await page.get_by_role('button', name='Open the new port').click()
+    await page.get_by_role('alertdialog').get_by_role('button', name='Open it').click()
+    await job_done(page)
+    await expect(page.get_by_text('Port 2222 waits to be confirmed')).to_be_visible(timeout=12000)
+    check('ssh port: the new port opens beside the old one, to be confirmed', await page.get_by_text('ssh -p 2222').count() >= 1)
+    await page.get_by_role('button', name='Go back to 22').click()
+    await job_done(page)
+    await expect(page.get_by_role('button', name='Open the new port')).to_be_visible(timeout=12000)
+    check('ssh port: given up, back to 22', True)
+    # Swap, and the log forwarding test.
+    await page.goto(BASE + '/server/1?tab=services', wait_until='networkidle')
+    await page.fill('#swap-swappiness', '30')
+    await page.get_by_role('button', name='Set', exact=True).click()
+    await job_done(page)
+    await expect(page.locator('#swap-swappiness')).to_have_value('30', timeout=12000)
+    check('swap: swappiness set', await page.get_by_role('button', name='Set', exact=True).is_disabled())
+    await page.get_by_role('button', name='Send a test line').click()
+    await expect(page.get_by_text('cipi log forwarding test')).to_be_visible(timeout=12000)
+    check('log forwarding: a test line sent, the destination not changeable here', await page.locator('input[id*="forward"], input[id*="syslog"]').count() == 0)
+    # Point-in-time recovery into a new database, and the slowest queries.
+    await page.goto(BASE + '/server/1?tab=engines', wait_until='networkidle')
+    await page.locator('tr', has_text='shop').first.get_by_role('button', name='Recover…').click()
+    dialog = page.get_by_role('dialog')
+    await dialog.locator('#pitr-as').fill('shop_before')
+    await dialog.get_by_role('button', name='Recover').click()
+    await job_done(page)
+    check('pitr: recovered into a new database beside it', True)
+    await page.get_by_role('button', name='The slowest of the last 24 hours').click()
+    await expect(page.get_by_text('an index on (customer_id, created_at)')).to_be_visible(timeout=12000)
+    check('slow log: the slowest shapes, with a hint', True)
+    demo('DELETE', '/fra1/api/six/_demo')
+
 
 async def main():
     async with signed_in() as page:

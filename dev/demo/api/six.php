@@ -898,6 +898,122 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         return $job('realip.set', $p + ['header' => $body['header'] ?? null, 'url' => $body['url'] ?? null, 'port' => $body['port'] ?? null]);
     }
 
+    // ── The SSH port: moved in two steps, never in one ──
+    if ($is('GET', '/ssh/port')) {
+        $sp = $s['six']['sshport'] ?? ['port' => 22, 'pending' => null, 'changed_at' => null];
+        $ports = $sp['pending'] ? [$sp['pending']['previous'], $sp['pending']['port']] : [$sp['port']];
+
+        return [200, ['data' => ['port' => $sp['pending']['previous'] ?? $sp['port'], 'ports' => $ports, 'default' => ($sp['pending']['previous'] ?? $sp['port']) === 22, 'pending' => $sp['pending'], 'socket_activated' => true, 'firewall_open' => true, 'changed_at' => $sp['changed_at']]]];
+    }
+    if ($is('PUT', '/ssh/port')) {
+        $port = (int) ($body['port'] ?? 0);
+        if ($port !== 22 && ($port < 1024 || $port > 65535)) {
+            return [422, ['error' => 'A port is 22, or 1024 to 65535']];
+        }
+        if (in_array($port, [80, 443, 3306, 5432, 6379, 8443], true)) {
+            return [422, ['error' => "{$port} is used by another service"]];
+        }
+
+        return $job('sshport.move', ['port' => $port]);
+    }
+    if ($is('POST', '/ssh/port/(confirm|revert)')) {
+        if (empty($s['six']['sshport']['pending'])) {
+            return [422, ['error' => 'No change of port waits: nothing to '.$m[1]]];
+        }
+
+        return $job('sshport.'.$m[1]);
+    }
+
+    // ── Swap ──
+    if ($is('GET', '/swap')) {
+        $sw = $s['six']['swap'] ?? ['enabled' => true, 'size_mb' => 2048, 'swappiness' => 10];
+
+        return [200, ['data' => ['file' => '/swapfile', 'exists' => $sw['size_mb'] > 0, 'enabled' => $sw['enabled'], 'size_mb' => $sw['size_mb'], 'total_mb' => $sw['enabled'] ? $sw['size_mb'] : 0, 'used_mb' => $sw['enabled'] ? 148 : 0, 'swappiness' => $sw['swappiness'], 'ram_mb' => DEMO_RAM_MB, 'other_swaps' => []]]];
+    }
+    if ($is('PUT', '/swap/size')) {
+        if (preg_match('/^([1-9][0-9]{0,5})(m|g|M|G)$/', (string) ($body['size'] ?? ''), $mm) !== 1) {
+            return [422, ['error' => 'size is like 2G or 512M']];
+        }
+
+        return $job('swap.resize', ['size_mb' => (int) $mm[1] * (strtolower($mm[2]) === 'g' ? 1024 : 1)]);
+    }
+    if ($is('PUT', '/swap')) {
+        return $job('swap.state', ['enabled' => filter_var($body['enabled'] ?? false, FILTER_VALIDATE_BOOL)]);
+    }
+    if ($is('PUT', '/swap/swappiness')) {
+        $v = (int) ($body['value'] ?? -1);
+
+        return $v < 0 || $v > 100 ? [422, ['error' => 'swappiness is 0 to 100']] : $job('swap.swappiness', ['value' => $v]);
+    }
+
+    // ── Log forwarding (where they go is the shell's) ──
+    if ($is('GET', '/logs/forward')) {
+        $on = $profile === 'fra1';
+
+        return [200, ['data' => ['enabled' => $on, 'host' => $on ? 'logs.example.net' : null, 'port' => $on ? 6514 : null, 'protocol' => $on ? 'tcp' : null, 'tls' => $on, 'apps' => 'all',
+            'following' => $on ? array_merge(['/var/log/auth.log', '/var/log/syslog', '/var/log/nginx/access.log', '/var/log/nginx/error.log'], array_map(fn ($a) => "/home/{$a}/logs/*.log", array_keys($s['apps']))) : [],
+            'system' => true, 'since' => $on ? gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 12) : null, 'rsyslog_running' => true, 'configured' => $on]]];
+    }
+    if ($is('POST', '/logs/forward/test')) {
+        return $profile === 'fra1' ? [200, ['data' => ['output' => '✓ A test line was sent to logs.example.net:6514 (tcp, TLS): look for "cipi log forwarding test" there']]] : [422, ['error' => 'Log forwarding is off: cipi logs forward syslog <host> first']];
+    }
+
+    // ── Point-in-time recovery (MariaDB/MySQL) and the slow query log ──
+    if ($is('GET', '/dbs/pitr')) {
+        $pt = $s['six']['pitr'] ?? ['enabled' => $profile === 'fra1', 'days' => 7];
+        $dbs = [];
+        foreach (['shop' => 'shop', 'blog' => 'blog', 'analytics' => null] as $db => $app) {
+            $dbs[] = ['name' => $db, 'app' => $app, 'exists' => true, 'bases' => $pt['enabled'] ? 7 : 0, 'bytes' => $pt['enabled'] ? 412_000_000 : 0, 'last_base_at' => $pt['enabled'] ? gmdate('Y-m-d\TH:i:s\Z', strtotime('today 03:10')) : null,
+                'from' => $pt['enabled'] ? gmdate('Y-m-d\TH:i:s\Z', strtotime('today 03:10') - 86400 * 6) : null, 'to' => $pt['enabled'] ? time() : null];
+        }
+
+        return [200, ['data' => ['enabled' => $pt['enabled'], 'installed' => true, 'flavor' => 'mariadb', 'days' => $pt['days'], 'since' => $pt['enabled'] ? gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 30) : null, 'log_bin' => $pt['enabled'], 'binlog_format' => $pt['enabled'] ? 'ROW' : null,
+            'restart_needed' => false, 'cron' => $pt['enabled'], 'binlogs' => ['count' => $pt['enabled'] ? 41 : 0, 'bytes' => $pt['enabled'] ? 1_840_000_000 : 0], 'bases_bytes' => $pt['enabled'] ? 1_236_000_000 : 0, 'databases' => $dbs]]];
+    }
+    if ($is('POST', '/dbs/pitr')) {
+        return $job('pitr.on', ['days' => (int) ($body['days'] ?? 7)]);
+    }
+    if ($is('DELETE', '/dbs/pitr')) {
+        return $job('pitr.off');
+    }
+    if ($is('POST', '/dbs/pitr/base')) {
+        return $job('pitr.base', ['database' => $body['database'] ?? null]);
+    }
+    if ($is('POST', '/dbs/([a-z0-9_]+)/pitr/recover')) {
+        if (empty($body['to']) && empty($body['ago'])) {
+            return [422, ['error' => 'to or ago: the moment to recover it at']];
+        }
+
+        return $job('pitr.recover', ['db' => $m[1], 'to' => $body['to'] ?? null, 'ago' => $body['ago'] ?? null, 'as' => $body['as'] ?? null]);
+    }
+    if ($is('GET', '/dbs/slowlog')) {
+        $sl = $s['six']['slowlog'] ?? ['enabled' => $profile === 'fra1', 'seconds' => 1, 'no_index' => false];
+
+        return [200, ['data' => ['enabled' => $sl['enabled'], 'seconds' => $sl['seconds'], 'not_using_indexes' => $sl['no_index'], 'file' => '/var/log/mysql/cipi-slow.log', 'size_bytes' => $sl['enabled'] ? 3_400_000 : 0, 'server' => 'mariadb', 'running' => $sl['enabled']]]];
+    }
+    if ($is('PUT', '/dbs/slowlog')) {
+        return $job('slowlog.on', ['seconds' => (float) ($body['seconds'] ?? 1), 'no_index' => ! empty($body['no_index'])]);
+    }
+    if ($is('DELETE', '/dbs/slowlog')) {
+        return $job('slowlog.off');
+    }
+    if ($is('POST', '/dbs/slowlog/clear')) {
+        return $job('slowlog.clear');
+    }
+    if ($is('GET', '/dbs/slowlog/digest')) {
+        $on = $s['six']['slowlog']['enabled'] ?? ($profile === 'fra1');
+        $top = [
+            ['fingerprint' => 'a1', 'query' => 'SELECT * FROM `orders` WHERE `customer_id` = ? ORDER BY `created_at` DESC', 'database' => 'shop', 'app' => 'shop', 'count' => 214, 'seconds' => 611.2, 'avg_seconds' => 2.86, 'max_seconds' => 9.1, 'rows_examined_avg' => 184000, 'rows_sent_avg' => 20, 'hint' => 'reads 184000 rows to send 20: an index on (customer_id, created_at)'],
+            ['fingerprint' => 'b2', 'query' => 'SELECT COUNT(*) FROM `wp_posts` WHERE `post_status` = ? AND `post_type` = ?', 'database' => 'blog', 'app' => 'blog', 'count' => 96, 'seconds' => 140.4, 'avg_seconds' => 1.46, 'max_seconds' => 3.2, 'rows_examined_avg' => 52000, 'rows_sent_avg' => 1, 'hint' => null],
+            ['fingerprint' => 'c3', 'query' => 'UPDATE `sessions` SET `last_activity` = ? WHERE `id` = ?', 'database' => 'shop', 'app' => 'shop', 'count' => 41, 'seconds' => 52.0, 'avg_seconds' => 1.27, 'max_seconds' => 4.8, 'rows_examined_avg' => 1, 'rows_sent_avg' => 0, 'hint' => 'waited for a lock: another statement held the row'],
+        ];
+        $top = $on ? array_values(array_filter($top, fn ($r) => empty($query['db']) || $r['database'] === $query['db'])) : [];
+
+        return [200, ['data' => ['range' => $query['range'] ?? '24h', 'app' => $query['app'] ?? null, 'queries' => array_sum(array_column($top, 'count')), 'seconds' => array_sum(array_column($top, 'seconds')), 'shapes' => count($top),
+            'databases' => $on ? [['database' => 'shop', 'app' => 'shop', 'queries' => 255, 'seconds' => 663.2], ['database' => 'blog', 'app' => 'blog', 'queries' => 96, 'seconds' => 140.4]] : [], 'top' => $top,
+            'from' => $on ? gmdate('Y-m-d\TH:i:s\Z', time() - 86400) : null, 'to' => $on ? gmdate('Y-m-d\TH:i:s\Z') : null]]];
+    }
+
     // ── Encryption at rest (read only from the panel) ──
     if ($is('GET', '/encryption')) {
         $on = $profile === 'fra1';
@@ -1201,6 +1317,57 @@ function demoSixJob(array &$s, string $op, array $p): array
                 'addresses' => count($addresses) <= 50 ? $addresses : null, 'url' => $p['url'] ?? null, 'port' => $src === 'proxy-protocol' ? (int) ($p['port'] ?: 8443) : null];
 
             return [true, "→ nginx's real_ip for {$src}\n  ✓ ".count($addresses)." addresses believed\n  ✓ nginx -t\n  ✓ nginx reloaded\n✓ nginx takes the visitor's address from {$src} now", null];
+        case 'sshport.move':
+            $prev = $s['six']['sshport']['port'] ?? 22;
+            $s['six']['sshport'] = ['port' => $prev, 'pending' => ['port' => $p['port'], 'previous' => $prev, 'until' => gmdate('Y-m-d\TH:i:s\Z', time() + 1800)], 'changed_at' => null];
+
+            return [true, "→ SSH on port {$p['port']} as well as {$prev}\n  ✓ sshd: ports {$prev} and {$p['port']}\n  ✓ firewall: {$p['port']}/tcp open\n  ✓ fail2ban: watches both\n✓ Sign in again through port {$p['port']}, then confirm — or it goes back to {$prev} by itself in 30 minutes", null];
+        case 'sshport.confirm':
+            $sp = $s['six']['sshport'];
+            $s['six']['sshport'] = ['port' => $sp['pending']['port'], 'pending' => null, 'changed_at' => gmdate('Y-m-d\TH:i:s\Z')];
+
+            return [true, "✓ SSH answers on port {$sp['pending']['port']} only — {$sp['pending']['previous']} is closed", null];
+        case 'sshport.revert':
+            $sp = $s['six']['sshport'];
+            $s['six']['sshport'] = ['port' => $sp['pending']['previous'], 'pending' => null, 'changed_at' => $sp['changed_at'] ?? null];
+
+            return [true, "✓ Back to port {$sp['pending']['previous']} only", null];
+        case 'swap.resize':
+            $s['six']['swap'] = ['enabled' => true, 'swappiness' => $s['six']['swap']['swappiness'] ?? 10, 'size_mb' => $p['size_mb']];
+
+            return [true, "✓ Swap is {$p['size_mb']} MB", null];
+        case 'swap.state':
+            $s['six']['swap'] = ['enabled' => $p['enabled']] + ($s['six']['swap'] ?? ['size_mb' => 2048, 'swappiness' => 10]);
+
+            return [true, $p['enabled'] ? '✓ Swap is on' : '✓ Swap is off — the file is kept', null];
+        case 'swap.swappiness':
+            $s['six']['swap'] = ['swappiness' => $p['value']] + ($s['six']['swap'] ?? ['enabled' => true, 'size_mb' => 2048]);
+
+            return [true, "✓ Swappiness {$p['value']} — kept across reboots", null];
+        case 'pitr.on':
+            $s['six']['pitr'] = ['enabled' => true, 'days' => $p['days']];
+
+            return [true, "→ Point-in-time recovery\n  ✓ binary log on (ROW), kept {$p['days']} days\n  ✓ MariaDB restarted\n  ✓ a base of every database\n✓ On: every database can be recovered at any second from now", null];
+        case 'pitr.off':
+            $s['six']['pitr'] = ['enabled' => false, 'days' => 7];
+
+            return [true, '✓ Off — the bases and the binary logs are kept until they are older than the days kept', null];
+        case 'pitr.base':
+            return [true, '✓ A base of '.($p['database'] ?: 'every database').' — it is the start of a recovery from now', null];
+        case 'pitr.recover':
+            $new = $p['as'] ?: $p['db'].'_'.gmdate('md_Hi');
+
+            return [true, "→ {$p['db']} as it was at ".($p['to'] ?? $p['ago'].' ago')."\n  ✓ base of ".gmdate('Y-m-d', strtotime('today'))." 03:10\n  ✓ 4 binary logs replayed, 18233 statements\n✓ Recovered into {$new} — the database in use was not touched\nDatabase: {$new}", null];
+        case 'slowlog.on':
+            $s['six']['slowlog'] = ['enabled' => true, 'seconds' => $p['seconds'], 'no_index' => $p['no_index']];
+
+            return [true, "✓ The slow query log is on: queries over {$p['seconds']} s".($p['no_index'] ? ', and every query that uses no index' : ''), null];
+        case 'slowlog.off':
+            $s['six']['slowlog'] = ['enabled' => false, 'seconds' => $s['six']['slowlog']['seconds'] ?? 1, 'no_index' => false];
+
+            return [true, '✓ The slow query log is off — what it has is kept', null];
+        case 'slowlog.clear':
+            return [true, '✓ The slow query log is empty', null];
         case 'cache.params':
             $s['apps'][$app]['info']['page_cache']['params'] = $p['params'];
 

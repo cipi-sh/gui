@@ -1,13 +1,14 @@
 import { Link } from '@inertiajs/react';
 import { Database, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 
-import { Section, TableActions } from '@/components/page';
+import { Cards, Section, TableActions } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { t, tn, tServer } from '@/lib/i18n';
 import { tx } from '@/lib/tx';
 
+import { LogForwardCard, SwapCard, sixHas } from './six-cards';
 import { appUrl, stateTone, type SectionProps } from './types';
 
 const USES: Record<string, string> = { own: 'Its own', shared: 'Shared', external: 'Elsewhere', none: 'None' };
@@ -248,6 +249,12 @@ export function Services({ s, ask }: SectionProps) {
             </Section>
 
             {(st.valkey != null || st.valkeyUnavailable) && <Valkey s={s} ask={ask} />}
+            {(sixHas(s, 'swap') || sixHas(s, 'logforward')) && (
+                <Cards cols={2}>
+                    {sixHas(s, 'swap') && <SwapCard s={s} ask={ask} />}
+                    {sixHas(s, 'logforward') && <LogForwardCard s={s} ask={ask} />}
+                </Cards>
+            )}
         </div>
     );
 }
