@@ -3833,6 +3833,13 @@ class AppDetail extends Screen
             'exclude' => PageCache::excludes($this->pageCache),
             'has_cookies' => $this->pageCacheLoaded && array_key_exists('cookies', $pc) && $supported,
             'cookies' => PageCache::cookies($this->pageCache),
+            // Cipi 6: the app's own tracking parameters, and warming after a purge or a deploy.
+            'has_params' => $this->pageCacheLoaded && array_key_exists('params', $pc) && $supported,
+            'params' => array_values(array_filter((array) ($pc['params'] ?? []), 'is_string')),
+            'params_max' => (int) ($pc['params_max'] ?? 20),
+            'has_warm' => $this->pageCacheLoaded && array_key_exists('warm', $pc) && $supported,
+            'warm' => (bool) ($pc['warm'] ?? false),
+            'warm_max' => (int) ($pc['warm_max'] ?? 30),
             // Where the pages are kept: shown when the server says it.
             'has_storage' => $this->pageCacheLoaded && $this->pageCacheHasStorage(),
             'tmpfs_mb' => $tmpfs,

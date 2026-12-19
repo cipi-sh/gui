@@ -3375,7 +3375,11 @@ function pageCacheView(string $name, array $info, array $s = []): array
         'memory' => ['tmpfs_mb' => demoTmpfsMb((string) $cache['size']), 'ram_mb' => DEMO_RAM_MB, 'share_percent' => 25, 'limit_mb' => DEMO_RAM_MB / 4, 'others_mb' => demoMemoryCommitted($s, $name, 'page')],
         'files' => $files, 'bytes' => $files * 41800, 'path' => "/var/cache/nginx/cipi/{$name}",
         'suspended' => ! empty($info['suspended']), 'clear_command' => "sudo /usr/local/bin/cipi-cache-clear {$name}",
-    ];
+    ] + (($GLOBALS['profile'] ?? null) === 'staging' ? [] : [
+        // Cipi 6: the app's own tracking parameters, and warming after a purge or a deploy.
+        'params' => array_values((array) ($cache['params'] ?? ($name === 'shop' ? ['ref', 'mc_eid'] : []))), 'params_max' => 20,
+        'warm' => (bool) ($cache['warm'] ?? $name === 'shop'), 'warm_max' => (int) ($cache['warm_max'] ?? 30),
+    ]);
 }
 
 /** The tmpfs a page cache of this size takes in memory: the size and a quarter more, 32 MB at least. */

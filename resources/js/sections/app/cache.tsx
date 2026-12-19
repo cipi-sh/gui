@@ -1,14 +1,16 @@
-import { Check as CheckIcon, Database, ExternalLink, EyeOff, Lightbulb, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Zap } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Check as CheckIcon, Database, ExternalLink, EyeOff, Flame, Lightbulb, Link2, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Zap } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
 import { Check, Detail, Details, Hint, NativeSelect } from '@/components/details';
 import { Field, Fields } from '@/components/field';
 import { Notice } from '@/components/notice';
 import { Cards, Section } from '@/components/page';
 import { Secret, SecretList } from '@/components/secret';
+import { AddLine, Chips, SixSaid } from '@/components/six';
 import { Terminal } from '@/components/terminal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { bind } from '@/lib/bind';
@@ -557,6 +559,76 @@ function OwnList({
     );
 }
 
+/** Cipi 6: the query parameters of this app that do not change its pages — a campaign's, a newsletter's. */
+function TrackingParams({ s, view }: SectionProps & { view: Record<string, any> }) {
+    const can = Boolean(s.state.can?.edit);
+    const initial: string[] = view.params ?? [];
+    const [list, setList] = useState<string[]>(initial);
+    const changed = list.join(' ') !== initial.join(' ');
+
+    return (
+        <Section title={<Title icon={<Link2 />}>{t('Tracking parameters of this app')}</Title>} description={t('On top of the usual ones (utm_*, fbclid, gclid, msclkid…): a link with them is the same page, cached once.')} actions={<Badge variant="muted">{initial.length === 0 ? t('None') : initial.length}</Badge>}>
+            <div className="grid gap-3">
+                <Chips items={list} empty={t('None of its own.')} onRemove={can ? (item) => setList((now) => now.filter((p) => p !== item)) : undefined} />
+                {can && (
+                    <>
+                        <AddLine id="cache-param" label={t('A parameter')} placeholder="ref  mc_eid  _hsenc" onAdd={(values) => setList((now) => [...new Set([...now, ...values])].slice(0, view.params_max ?? 20))} />
+                        <div className="flex flex-wrap items-center gap-3">
+                            <Button variant="outline" disabled={!changed || Boolean(s.state.jobRunning)} onClick={() => void s.call('op', 'cache.params', { params: list })}>
+                                <CheckIcon /> {t('Save parameters')}
+                            </Button>
+                            {changed && (
+                                <Button variant="ghost" onClick={() => setList(initial)}>
+                                    {t('Discard')}
+                                </Button>
+                            )}
+                            <span className="text-xs text-muted-foreground">{t('Up to :max.', { max: view.params_max ?? 20 })}</span>
+                        </div>
+                    </>
+                )}
+            </div>
+        </Section>
+    );
+}
+
+/** Cipi 6: after a purge or a deploy, the pages people open first are asked for again, so the first visitor gets a cached one. */
+function Warming({ s, view }: SectionProps & { view: Record<string, any> }) {
+    const can = Boolean(s.state.can?.edit);
+    const [max, setMax] = useState(String(view.warm_max ?? 30));
+    const busy = Boolean(s.state.jobRunning);
+
+    return (
+        <Section title={<Title icon={<Flame />}>{t('Warming')}</Title>} description={t('After a purge or a deploy, the home page and the first pages of the sitemap are asked for again — so the first visitor gets a cached page, not a slow one.')} actions={<Badge variant={view.warm ? 'success' : 'muted'}>{view.warm ? t('On') : t('Off')}</Badge>}>
+            <form
+                className="grid gap-3"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    void s.call('op', 'cache.warm', { enabled: true, max: Number(max) });
+                }}
+            >
+                <Field label={t('Pages asked for')} htmlFor="cache-warm-max" hint={t('Of the sitemap, in its order: 200 at most.')}>
+                    <Input id="cache-warm-max" type="number" min={1} max={200} className="max-w-32" disabled={!can} value={max} onChange={(e) => setMax(e.target.value)} />
+                </Field>
+                {can && (
+                    <div className="flex flex-wrap gap-2">
+                        <Button type="submit" variant="outline" disabled={busy}>
+                            <CheckIcon /> {view.warm ? t('Save') : t('Turn warming on')}
+                        </Button>
+                        {view.warm && (
+                            <Button type="button" variant="outline" disabled={busy} onClick={() => void s.call('op', 'cache.warm', { enabled: false })}>
+                                {t('Turn off')}
+                            </Button>
+                        )}
+                        <Button type="button" variant="ghost" disabled={busy || !s.state.pageCache?.enabled} title={s.state.pageCache?.enabled ? undefined : t('The cache is off')} onClick={() => void s.call('op', 'cache.warm.now')}>
+                            <Flame /> {t('Warm now')}
+                        </Button>
+                    </div>
+                )}
+            </form>
+        </Section>
+    );
+}
+
 export function Cache({ s, ask }: SectionProps) {
     const st = s.state;
     const d = s.data;
@@ -614,6 +686,14 @@ export function Cache({ s, ask }: SectionProps) {
                 </Cards>
             )}
 
+            {(view.has_params || view.has_warm) && (
+                <Cards cols={2}>
+                    {view.has_params && <TrackingParams s={s} ask={ask} view={view} key={(view.params ?? []).join(' ')} />}
+                    {view.has_warm && <Warming s={s} ask={ask} view={view} key={`${view.warm}-${view.warm_max}`} />}
+                </Cards>
+            )}
+            <SixSaid s={s} />
+
             {on && mayClear && (
                 <Section title={<Title icon={<Trash2 />}>{t('Purge some pages')}</Title>} description={t('Only those pages: the rest of the cache stays warm.')}>
                     <form
@@ -656,7 +736,7 @@ export function Cache({ s, ask }: SectionProps) {
                         )}
                     </Detail>
                     <Detail label={t('From this page')}>
-                        {t('Empty the cache now, above — or this on the server:')} <code className="font-mono text-[0.8125rem]">sudo cipi cache {app} clear</code>.{' '}
+                        {t('Empty the cache now, above — or this on the server:')} <span className="font-mono text-[0.8125rem] [overflow-wrap:anywhere]">sudo cipi cache {app} clear</span>.{' '}
                         {t('It is immediate however many pages there are: the old ones are deleted afterwards, at the lowest priority.')}
                     </Detail>
                     <Detail label={t('Anything else')}>{t("One command, as the app's own user (no password asked, and it can empty this app's cache only) — every page, or the ones named:")}</Detail>

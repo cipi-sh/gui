@@ -254,6 +254,24 @@ async def wordpress(page):
     demo('DELETE', '/fra1/api/apps/blog/wordpress/_demo')
 
 
+async def cache(page):
+    await page.goto(BASE + '/apps/shop?server=1&tab=cache', wait_until='networkidle')
+    card = page.locator('section', has_text='Tracking parameters of this app')
+    await expect(card.get_by_text('mc_eid')).to_be_visible(timeout=12000)
+    await page.fill('#cache-param', 'smoke_ref')
+    await page.locator('#cache-param').press('Enter')
+    await card.get_by_role('button', name='Save parameters').click()
+    await job_done(page)
+    await expect(card.get_by_text('smoke_ref')).to_be_visible(timeout=12000)
+    check('cache: a tracking parameter of the app is saved', await card.get_by_role('button', name='Save parameters').is_disabled())
+    await card.get_by_role('button', name=re.compile('smoke_ref')).click()
+    await card.get_by_role('button', name='Save parameters').click()
+    await job_done(page)
+    await expect(card.get_by_text('smoke_ref')).to_have_count(0, timeout=12000)
+    warm = page.locator('section', has_text='Warming').get_by_role('button', name='Warm now')
+    check('cache: nothing to warm while the cache is off', await warm.is_disabled() and await warm.get_attribute('title') == 'The cache is off')
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
@@ -262,6 +280,7 @@ async def main():
         await analytics(page)
         await traffic(page)
         await wordpress(page)
+        await cache(page)
         done(page)
 
 asyncio.run(main())

@@ -807,6 +807,29 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         }
     }
 
+    // ── The page cache: tracking parameters and warming ──
+    if ($app !== null && preg_match('#^/apps/[a-z0-9]+/cache/(params|warm)$#', $route, $mm) === 1) {
+        if ($mm[1] === 'params' && $method === 'PUT') {
+            $params = is_array($body['params'] ?? null) ? $body['params'] : preg_split('/[\s,]+/', (string) ($body['params'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+            foreach ($params as $p) {
+                if (preg_match('/^[A-Za-z0-9_.-]{1,64}$/', (string) $p) !== 1) {
+                    return [422, ['error' => "'{$p}' is not a parameter name: letters, digits, _ . and -"]];
+                }
+            }
+            if (count($params) > 20) {
+                return [422, ['error' => '20 parameters at most']];
+            }
+
+            return $job('cache.params', ['app' => $app, 'params' => array_values(array_unique($params))]);
+        }
+        if ($mm[1] === 'warm' && $method === 'PUT') {
+            return $job('cache.warm', ['app' => $app, 'enabled' => filter_var($body['enabled'] ?? false, FILTER_VALIDATE_BOOL), 'max' => (int) ($body['max'] ?? 30)]);
+        }
+        if ($mm[1] === 'warm' && $method === 'POST') {
+            return $job('cache.warm.now', ['app' => $app]);
+        }
+    }
+
     // ── WordPress ──
     if ($app !== null && $method === 'DELETE' && preg_match('#^/apps/[a-z0-9]+/wordpress/_demo$#', $route) === 1) {
         unset($s['six']['wp'][$app]);   // only in the demo: as seeded
@@ -1114,6 +1137,17 @@ function demoSixJob(array &$s, string $op, array $p): array
             return [true, "→ Installing the engines (".($p['engines'] ?? 'standard').")\n  ✓ nuclei\n  ✓ testssl.sh\n  ✓ trivy\n  ✓ wpscan\n✓ Installed", null];
         case 'secscan.tools.update':
             return [true, "→ Nuclei's templates\n  ✓ up to date\n→ WPScan's database\n  ✓ up to date", null];
+        case 'cache.params':
+            $s['apps'][$app]['info']['page_cache']['params'] = $p['params'];
+
+            return [true, $p['params'] === [] ? "✓ '{$app}' has no tracking parameters of its own: the usual ones (utm_*, fbclid, gclid…) still apply" : "✓ Tracking parameters of '{$app}': ".implode(' ', $p['params'])."\n  ✓ nginx -t\n  ✓ nginx reloaded", null];
+        case 'cache.warm':
+            $s['apps'][$app]['info']['page_cache']['warm'] = $p['enabled'];
+            $s['apps'][$app]['info']['page_cache']['warm_max'] = max(1, min(200, $p['max']));
+
+            return [true, $p['enabled'] ? "✓ After a purge or a deploy, the home page and up to {$p['max']} pages of the sitemap are asked for again" : '✓ Warming is off', null];
+        case 'cache.warm.now':
+            return [true, "→ Warming '{$app}'\n  ✓ sitemap.xml: 64 pages, 30 asked for\n  ✓ 30 pages cached in 4.2 s\n✓ Warm", null];
         case 'wp.update':
             $wp = $s['six']['wp'][$app] ?? demoSixWpSeed();
             $what = (string) ($p['what'] ?? 'all');
