@@ -397,9 +397,10 @@ function Listing({ s, ask }: { s: S; ask: Ask }) {
                                             <TableCell key={i} className={cn('max-w-[28rem] text-sm', cell.long && !['badge', 'bool', 'date'].includes(d.columns[i]?.format ?? '') && 'whitespace-normal', fit(i))}>
                                                 <CellValue cell={cell} format={d.columns[i]?.format ?? 'text'} first={i === 0} />
                                                 {i === 0 && row.cells.length > 1 && (
-                                                    // As wide as its longest line, 16rem at most: past that a line is cut. Its own width (w-max) is
-                                                    // what the table gives the column — a grid alone would let the lines run into the next cell.
-                                                    <dl className="mt-1 grid w-max max-w-64 gap-0.5 text-xs font-normal whitespace-nowrap text-muted-foreground @3xl:hidden">
+                                                    // As wide as its longest line, 16rem at most and less on a phone (the table's width but its
+                                                    // Actions): past that a line is cut. Its own width (w-max) is what the table gives the column —
+                                                    // a grid alone would let the lines run into the next cell.
+                                                    <dl className="mt-1 grid w-max max-w-[min(16rem,calc(100cqw-9rem))] gap-0.5 text-xs font-normal whitespace-nowrap text-muted-foreground @3xl:hidden">
                                                         {row.cells.slice(1, 5).map((other, j) => (
                                                             <div key={j} className={cn('flex gap-1.5', gone(j + 1))}>
                                                                 <dt className="shrink-0">{t(d.columns[j + 1]?.label ?? '')}</dt>

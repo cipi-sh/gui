@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Link2, MoreHorizontal, Plus, ShieldCheck } from 'lucide-react';
+import { Link2, MoreHorizontal, Plus, ShieldCheck, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
 import { useConfirm } from '@/components/confirm';
@@ -421,11 +421,14 @@ export default function Team({ screen }: { screen: ScreenPayload<State, Data> })
                                 {d.invites.map((invite) => (
                                     <TableRow key={invite.id}>
                                         <TableCell>
-                                            <p className="truncate text-sm font-medium">{invite.label}</p>
-                                            <p className="text-xs text-muted-foreground">
-                                                {t('created :when', { when: invite.created })}
-                                                <span className="@2xl:hidden"> · {t('expires :when', { when: invite.expires })}</span>
-                                            </p>
+                                            {/* A track that may be 0 wide: a long label is cut and the dates wrap, so the actions stay in sight on a phone. */}
+                                            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
+                                                <p className="truncate text-sm font-medium">{invite.label}</p>
+                                                <p className="text-xs whitespace-normal text-muted-foreground">
+                                                    {t('created :when', { when: invite.created })}
+                                                    <span className="@2xl:hidden"> · {t('expires :when', { when: invite.expires })}</span>
+                                                </p>
+                                            </div>
                                         </TableCell>
                                         <TableCell className="hidden @xl:table-cell">
                                             <Badge variant={invite.role === 'admin' ? 'brand' : 'muted'}>{invite.role === 'admin' ? t('Admin') : t('User')}</Badge>
@@ -434,13 +437,15 @@ export default function Team({ screen }: { screen: ScreenPayload<State, Data> })
                                         <TableCell className="hidden text-sm text-muted-foreground @2xl:table-cell">{invite.expires}</TableCell>
                                         <TableCell>
                                             <TableActions>
-                                                <Button variant="ghost" size="sm" onClick={() => void s.call('showInviteLink', invite.id)}>
-                                                    <Link2 /> {t('Show link')}
+                                                <Button variant="ghost" size="sm" onClick={() => void s.call('showInviteLink', invite.id)} aria-label={t('Show link')} title={t('Show link')}>
+                                                    <Link2 /> <span className="hidden @lg:inline">{t('Show link')}</span>
                                                 </Button>
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
                                                     className="text-danger"
+                                                    aria-label={t('Revoke')}
+                                                    title={t('Revoke')}
                                                     onClick={() =>
                                                         ask({
                                                             title: t('Revoke this invite?'),
@@ -451,7 +456,7 @@ export default function Team({ screen }: { screen: ScreenPayload<State, Data> })
                                                         })
                                                     }
                                                 >
-                                                    {t('Revoke')}
+                                                    <X className="@lg:hidden" /> <span className="hidden @lg:inline">{t('Revoke')}</span>
                                                 </Button>
                                             </TableActions>
                                         </TableCell>

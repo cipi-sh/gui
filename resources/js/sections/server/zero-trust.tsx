@@ -214,12 +214,15 @@ function Mesh({ s, ask }: SectionProps) {
                                     {mesh.network !== '' && ` · ${mesh.network}`} {mesh.controlUrl !== '' && <span className="font-mono text-xs text-muted-foreground">{mesh.controlUrl}</span>}
                                 </Detail>
                                 <Detail label={t('Address')}>
-                                    {/* The address and the name, each whole: the name goes under the address rather than break at a hyphen. */}
+                                    {/* The address and the name, each whole: the name goes under the address rather than break at a hyphen, and is cut
+                                        (…, its whole in the tooltip) only where even its own line is too short for it. */}
                                     <span className="font-mono text-[0.8125rem] whitespace-nowrap">{mesh.ip || '—'}</span>
                                     {mesh.fqdn !== '' && (
                                         <>
                                             {' '}
-                                            <span className="font-mono text-[0.8125rem] whitespace-nowrap text-muted-foreground">· {mesh.fqdn}</span>
+                                            <span className="inline-block max-w-full truncate align-bottom font-mono text-[0.8125rem] text-muted-foreground" title={mesh.fqdn}>
+                                                · {mesh.fqdn}
+                                            </span>
                                         </>
                                     )}
                                 </Detail>
