@@ -68,6 +68,14 @@ trait ManagesSixServer
             $tab === 'storage' && ($this->six['storage']['installed'] ?? false) => ['buckets' => ['storage.buckets'], 'keys' => ['storage.keys']],
             default => [],
         };
+        if ($tab === 'storage' && ($this->six['storage']['installed'] ?? false)) {
+            // The names of this server's apps, to link one to a bucket: names only.
+            try {
+                $this->six['appNames'] = array_values(array_filter(array_map(fn ($a) => is_array($a) ? ($a['app'] ?? $a['name'] ?? null) : null, $this->client()->listApps()), 'is_string'));
+            } catch (CipiApiException) {
+                $this->six['appNames'] = [];
+            }
+        }
         foreach ($more as $slot => $read) {
             // Each its own: one that cannot be read leaves its card a note, never the tab.
             try {

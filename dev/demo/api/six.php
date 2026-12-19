@@ -687,6 +687,54 @@ function demoSixMailerRecords(string $d, array $dom): array
     ];
 }
 
+// ── Cipi Storage (Garage) ────────────────────────────────────────
+
+function demoSixStorage(array $s, string $profile): array
+{
+    if (isset($s['six']['storage'])) {
+        return $s['six']['storage'];
+    }
+    if ($profile !== 'fra1') {
+        return ['installed' => false];
+    }
+
+    return ['installed' => true, 'endpoint' => 's3.shop-example.com', 'since' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 15),
+        'buckets' => [
+            'media' => ['id' => 'b1e9', 'objects' => 18342, 'bytes' => 23_400_000_000, 'quota' => ['bytes' => 53_687_091_200, 'objects' => null], 'public' => true, 'domain' => 'media.shop-example.com', 'apps' => ['shop' => 'read-write', 'console' => 'read'],
+                'keys' => ['uploads' => 'write'], 'lifecycle' => ['expire_days' => null, 'expire_prefix' => '', 'abort_days' => 7], 'cors' => ['https://www.shop-example.com', 'https://shop-example.com']],
+            'exports' => ['id' => 'c2f0', 'objects' => 412, 'bytes' => 1_900_000_000, 'quota' => ['bytes' => null, 'objects' => null], 'public' => false, 'domain' => null, 'apps' => ['console' => 'read-write'],
+                'keys' => [], 'lifecycle' => ['expire_days' => 30, 'expire_prefix' => 'tmp/', 'abort_days' => 2], 'cors' => []],
+        ],
+        'keys' => ['uploads' => 'GK3f9a2c71d0be44e1a6b2c3d4', 'partner-acme' => 'GK8812ee90aa0c4f6d98a1b0f2']];
+}
+
+/** A quota as `cipi storage` reads one: 50G, 500M, 2T — or none. */
+function demoSixQuota(mixed $q): ?int
+{
+    if ($q === null || $q === '' || $q === 'none') {
+        return null;
+    }
+    if (preg_match('/^([0-9]+)([MGT]?)$/i', (string) $q, $m) !== 1) {
+        return null;
+    }
+
+    return (int) $m[1] * ['' => 1073741824, 'M' => 1048576, 'G' => 1073741824, 'T' => 1099511627776][strtoupper($m[2])];
+}
+
+function demoSixBucketJson(string $name, array $b, array $st): array
+{
+    $keys = [];
+    foreach ($b['keys'] as $k => $scope) {
+        $keys[] = ['id' => $st['keys'][$k] ?? 'GK?', 'name' => $k, 'scope' => $scope];
+    }
+    foreach ($b['apps'] as $app => $scope) {
+        $keys[] = ['id' => 'GKapp'.substr(md5($app), 0, 18), 'name' => "app-{$app}", 'scope' => $scope];
+    }
+
+    return ['name' => $name, 'id' => $b['id'], 'objects' => $b['objects'], 'bytes' => $b['bytes'], 'unfinished_uploads' => 0, 'quota' => $b['quota'], 'public' => $b['public'], 'domain' => $b['domain'],
+        'keys' => $keys, 'apps' => array_keys($b['apps']), 'lifecycle' => $b['lifecycle'], 'cors' => $b['cors']];
+}
+
 /** @return array{0: int, 1: array}|null */
 function demoSixRoute(string $method, string $route, array $body, array $query, array &$s, array &$state, string $profile): ?array
 {
@@ -1511,6 +1559,179 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         }
     }
 
+    // ── Cipi Storage ──
+    if (preg_match('#^/storage(/|$)#', $route) === 1) {
+        $st = demoSixStorage($s, $profile);
+        $keep = function (array $st) use (&$s): void {
+            $s['six']['storage'] = $st;
+        };
+        $said = fn (string $text) => [200, ['data' => ['output' => $text]]];
+        if ($is('GET', '/storage')) {
+            if (! $st['installed']) {
+                return [200, ['data' => ['installed' => false, 'running' => false, 'health' => null, 'engine' => 'garage', 'version' => 'v2.1.0', 's3_endpoint' => '127.0.0.1:3900', 'region' => 'garage', 'endpoint' => null, 'data' => null, 'since' => null, 'buckets' => [], 'totals' => ['buckets' => 0, 'objects' => 0, 'bytes' => 0]]]];
+            }
+            $bk = [];
+            foreach ($st['buckets'] as $n => $b) {
+                $bk[] = demoSixBucketJson($n, $b, $st);
+            }
+
+            return [200, ['data' => ['installed' => true, 'running' => true, 'health' => 'healthy', 'engine' => 'garage', 'version' => 'v2.1.0', 's3_endpoint' => '127.0.0.1:3900', 'region' => 'garage', 'endpoint' => $st['endpoint'], 'data' => '/var/lib/cipi/storage', 'since' => $st['since'],
+                'buckets' => $bk, 'totals' => ['buckets' => count($bk), 'objects' => array_sum(array_column($bk, 'objects')), 'bytes' => array_sum(array_column($bk, 'bytes'))]]]];
+        }
+        if ($is('POST', '/storage/install')) {
+            return $job('storage.install');
+        }
+        if (! $st['installed']) {
+            return [422, ['error' => 'Cipi Storage is not installed: cipi storage install']];
+        }
+        if ($is('GET', '/storage/buckets')) {
+            $bk = [];
+            foreach ($st['buckets'] as $n => $b) {
+                $bk[] = demoSixBucketJson($n, $b, $st);
+            }
+
+            return [200, ['data' => ['buckets' => $bk, 'totals' => ['buckets' => count($bk), 'objects' => array_sum(array_column($bk, 'objects')), 'bytes' => array_sum(array_column($bk, 'bytes'))]]]];
+        }
+        if ($is('POST', '/storage/buckets')) {
+            $n = (string) ($body['name'] ?? '');
+            if (preg_match('/^[a-z0-9][a-z0-9-]{2,62}$/', $n) !== 1) {
+                return [422, ['error' => "A bucket's name: 3 to 63 lower-case letters, digits and -"]];
+            }
+            if (isset($st['buckets'][$n])) {
+                return [422, ['error' => "There is a bucket named '{$n}' already"]];
+            }
+            $st['buckets'][$n] = ['id' => substr(md5($n), 0, 4), 'objects' => 0, 'bytes' => 0, 'quota' => ['bytes' => demoSixQuota($body['quota'] ?? null), 'objects' => null], 'public' => false, 'domain' => null, 'apps' => [], 'keys' => [], 'lifecycle' => ['expire_days' => null, 'expire_prefix' => '', 'abort_days' => null], 'cors' => []];
+            $keep($st);
+
+            return $said("✓ Bucket '{$n}' is made — no key reaches it until allowed");
+        }
+        if ($is('GET', '/storage/keys')) {
+            $rows = [];
+            foreach ($st['keys'] as $k => $id) {
+                $bks = [];
+                foreach ($st['buckets'] as $n => $b) {
+                    if (isset($b['keys'][$k])) {
+                        $bks[] = ['name' => $n, 'scope' => $b['keys'][$k]];
+                    }
+                }
+                $rows[] = ['id' => $id, 'name' => $k, 'buckets' => $bks];
+            }
+
+            return [200, ['data' => ['keys' => $rows]]];
+        }
+        if ($is('POST', '/storage/keys')) {
+            $k = (string) ($body['name'] ?? '');
+            if (preg_match('/^[a-z0-9][a-z0-9._-]{1,62}$/', $k) !== 1) {
+                return [422, ['error' => "A key's name: lower-case letters, digits, . _ - — cipi storage key create uploads"]];
+            }
+            if (isset($st['keys'][$k])) {
+                return [422, ['error' => "There is a key named '{$k}' already"]];
+            }
+            $id = 'GK'.bin2hex(random_bytes(12));
+            $st['keys'][$k] = $id;
+            $keep($st);
+
+            return [200, ['data' => ['id' => $id, 'name' => $k, 'secret' => bin2hex(random_bytes(32))]]];
+        }
+        if ($method === 'DELETE' && preg_match('#^/storage/keys/([a-z0-9._-]+)$#', $route, $mm) === 1) {
+            unset($st['keys'][$mm[1]]);
+            foreach ($st['buckets'] as &$b) {
+                unset($b['keys'][$mm[1]]);
+            }
+            unset($b);
+            $keep($st);
+
+            return $said("✓ Key '{$mm[1]}' is deleted: whatever used it is refused from now on");
+        }
+        if ($is('PUT', '/storage/endpoint')) {
+            return $job('storage.endpoint', ['domain' => (string) ($body['domain'] ?? '')]);
+        }
+        if ($is('DELETE', '/storage/endpoint')) {
+            $st['endpoint'] = null;
+            $keep($st);
+
+            return $said('✓ S3 answers on this server only (127.0.0.1:3900)');
+        }
+        if (preg_match('#^/storage/buckets/([a-z0-9-]+)(/[a-z]+(?:/[a-z0-9._-]+)?)?$#', $route, $mm) === 1) {
+            $n = $mm[1];
+            $sub = $mm[2] ?? '';
+            if (! isset($st['buckets'][$n])) {
+                return [404, ['error' => "No bucket '{$n}'"]];
+            }
+            $b = &$st['buckets'][$n];
+            if ($method === 'GET' && $sub === '') {
+                return [200, ['data' => demoSixBucketJson($n, $b, $st)]];
+            }
+            if ($method === 'DELETE' && $sub === '') {
+                if ($b['objects'] > 0) {
+                    return [422, ['error' => "'{$n}' is not empty: {$b['objects']} objects — empty it first (with any S3 client), then delete it"]];
+                }
+                unset($st['buckets'][$n]);
+                $keep($st);
+
+                return $said("✓ Bucket '{$n}' is deleted");
+            }
+            if ($method === 'PUT' && $sub === '/quota') {
+                $b['quota'] = ['bytes' => demoSixQuota($body['quota'] ?? null), 'objects' => isset($body['max_objects']) && $body['max_objects'] !== '' ? (int) $body['max_objects'] : null];
+                $keep($st);
+
+                return $said("✓ {$n}: ".($b['quota']['bytes'] ? round($b['quota']['bytes'] / 1073741824).' GB at most' : 'no size limit'));
+            }
+            if (preg_match('#^/keys/([a-z0-9._-]+)$#', $sub, $km) === 1) {
+                if (! isset($st['keys'][$km[1]])) {
+                    return [404, ['error' => "No key '{$km[1]}'"]];
+                }
+                if ($method === 'PUT') {
+                    $b['keys'][$km[1]] = (string) ($body['scope'] ?? 'read-write');
+                    $keep($st);
+
+                    return $said("✓ '{$km[1]}' may {$b['keys'][$km[1]]} '{$n}'");
+                }
+                unset($b['keys'][$km[1]]);
+                $keep($st);
+
+                return $said("✓ '{$km[1]}' no longer reaches '{$n}'");
+            }
+            if (preg_match('#^/apps/([a-z0-9]+)$#', $sub, $am) === 1) {
+                if (! isset($s['apps'][$am[1]])) {
+                    return [404, ['error' => "App '{$am[1]}' not found"]];
+                }
+                if ($method === 'PUT') {
+                    $b['apps'][$am[1]] = (string) ($body['scope'] ?? 'read-write');
+                    $keep($st);
+
+                    return $said("✓ '{$am[1]}' reaches '{$n}' (".$b['apps'][$am[1]].')'.(empty($body['no_env']) ? " — its .env has AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_BUCKET={$n}, AWS_ENDPOINT=http://127.0.0.1:3900, AWS_USE_PATH_STYLE_ENDPOINT=true" : ''));
+                }
+                unset($b['apps'][$am[1]]);
+                $keep($st);
+
+                return $said("✓ '{$am[1]}' no longer reaches '{$n}'");
+            }
+            if ($sub === '/lifecycle') {
+                $b['lifecycle'] = $method === 'PUT' ? ['expire_days' => isset($body['expire_days']) && $body['expire_days'] !== '' ? (int) $body['expire_days'] : null, 'expire_prefix' => (string) ($body['prefix'] ?? ''), 'abort_days' => isset($body['abort_days']) && $body['abort_days'] !== '' ? (int) $body['abort_days'] : null] : ['expire_days' => null, 'expire_prefix' => '', 'abort_days' => null];
+                $keep($st);
+
+                return $said($method === 'PUT' ? "✓ {$n}: its lifecycle is set" : "✓ {$n}: nothing expires");
+            }
+            if ($sub === '/cors') {
+                $b['cors'] = $method === 'PUT' ? array_values(is_array($body['origins'] ?? null) ? $body['origins'] : preg_split('/[\s,]+/', (string) ($body['origins'] ?? ''), -1, PREG_SPLIT_NO_EMPTY)) : [];
+                $keep($st);
+
+                return $said($b['cors'] ? "✓ {$n}: browsers of ".implode(', ', $b['cors']).' may read and upload' : "✓ {$n}: no browser may reach it from another site");
+            }
+            if ($sub === '/public') {
+                if ($method === 'PUT') {
+                    return $job('storage.public', ['bucket' => $n, 'domain' => (string) ($body['domain'] ?? '')]);
+                }
+                $b['public'] = false;
+                $b['domain'] = null;
+                $keep($st);
+
+                return $said("✓ {$n} is private again: only keys reach it");
+            }
+        }
+    }
+
     // ── Encryption at rest (read only from the panel) ──
     if ($is('GET', '/encryption')) {
         $on = $profile === 'fra1';
@@ -1974,6 +2195,23 @@ function demoSixJob(array &$s, string $op, array $p): array
             $s['six']['mailer'] = $m;
 
             return [true, "→ Let's Encrypt for {$m['hostname']}\n  ✓ certificate\n  ✓ Postfix reloaded\n✓ The sending ports present a certificate clients trust", null];
+        case 'storage.install':
+            $s['six']['storage'] = ['installed' => true, 'endpoint' => null, 'since' => gmdate('Y-m-d\TH:i:s\Z'), 'buckets' => [], 'keys' => []];
+
+            return [true, "→ Cipi Storage\n  ✓ Garage v2.1.0 (its checksum checked)\n  ✓ S3 on 127.0.0.1:3900\n  ✓ backed up with the server's backups\n✓ Installed — make a bucket next", null];
+        case 'storage.endpoint':
+            $st = demoSixStorage($s, $profile);
+            $st['endpoint'] = $p['domain'];
+            $s['six']['storage'] = $st;
+
+            return [true, "→ https://{$p['domain']}\n  ✓ certificate\n  ✓ nginx in front of S3\n✓ S3 answers on https://{$p['domain']} — with a key", null];
+        case 'storage.public':
+            $st = demoSixStorage($s, $profile);
+            $st['buckets'][$p['bucket']]['public'] = true;
+            $st['buckets'][$p['bucket']]['domain'] = $p['domain'];
+            $s['six']['storage'] = $st;
+
+            return [true, "→ {$p['bucket']} on https://{$p['domain']}\n  ✓ certificate\n✓ Everyone can read {$p['bucket']} at https://{$p['domain']}/<object> — writing still needs a key", null];
         case 'cache.params':
             $s['apps'][$app]['info']['page_cache']['params'] = $p['params'];
 

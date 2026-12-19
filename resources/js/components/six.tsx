@@ -23,7 +23,7 @@ type S = Screen<Record<string, any>, Record<string, any>>;
  */
 export function SixGate({ s, section, feature, children }: { s: S; section: string; feature: string; children: ReactNode }) {
     const state = s.state.six?.[`@${section}`];
-    const why = s.state.sixErrors?.[`@${section}`];
+    const why = sixError(s, `@${section}`);
     const again = (
         <Button variant="outline" size="sm" onClick={() => void s.call('setTab', section)} disabled={s.isBusy('setTab')}>
             <RefreshCw /> {t('Check again')}
@@ -66,9 +66,24 @@ export function SixGate({ s, section, feature, children }: { s: S; section: stri
     );
 }
 
+/**
+ * Why a slot could not be read — only ever a string. An empty list from the
+ * server arrives as [] and not {}: `[]['keys']` would be the array's own
+ * method, and a card would show an empty warning.
+ */
+export function sixError(s: S, slot: string): string | null {
+    const errors = s.state.sixErrors;
+    if (!errors || Array.isArray(errors) || !Object.prototype.hasOwnProperty.call(errors, slot)) {
+        return null;
+    }
+    const why = errors[slot];
+
+    return typeof why === 'string' && why !== '' ? why : null;
+}
+
 /** Why one card of a section could not be read, in its place. */
 export function SlotError({ s, slot }: { s: S; slot: string }) {
-    const why = s.state.sixErrors?.[slot];
+    const why = sixError(s, slot);
 
     return why ? <Notice type="warn">{tServer(why)}</Notice> : null;
 }

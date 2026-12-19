@@ -18,6 +18,7 @@ import { Php } from './php';
 import { ServerEncryption, ServerScanner, ServerShield } from './security';
 import { Services } from './services';
 import { Packages, Search } from './stack';
+import { ServerStorage } from './storage';
 import { Sync } from './sync';
 import { Updates } from './updates';
 import { ServerAnalytics, ServerOptimizer, ServerTraffic, ServerWordpress } from './web';
@@ -61,4 +62,5 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     docker: ServerDocker,
     balancers: ServerBalancers,
     mailer: ServerMailer,
+    storage: ServerStorage,
 };
