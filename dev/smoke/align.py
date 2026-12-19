@@ -261,10 +261,15 @@ async def main():
             # Every width of one page from one load: the window is resized, and the page answers as it would to a hand on its edge.
             ctx, page = await signed_in(browser, widths[0])
             for spec in paths:
-                path = spec.partition('@@')[0]
+                # path##Button text: that button pressed first — a balancer opened, a dialog shown — and swept as it then is.
+                path, _, click = spec.partition('@@')[0].partition('##')
                 await page.set_viewport_size({'width': widths[0], 'height': 900})
                 await page.goto(BASE + path, wait_until='networkidle')
                 await page.wait_for_timeout(1800)
+                if click:
+                    await page.get_by_role('button', name=click, exact=True).first.click()
+                    await page.wait_for_timeout(1500)
+                    path = f'{path} → {click}'
                 for width in widths:
                     await page.set_viewport_size({'width': width, 'height': 900})
                     await page.wait_for_timeout(350)

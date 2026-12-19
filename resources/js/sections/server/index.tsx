@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { ApiAccess, Ssh } from './access';
 import { Audit } from './audit';
 import { Backups } from './backups';
+import { ServerBalancers } from './balancers';
 import { Certificates } from './certificates';
 import { Aws, Lambda } from './cloud';
 import { Disk } from './disk';
@@ -57,4 +58,5 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     optimizer: ServerOptimizer,
     wordpress: ServerWordpress,
     docker: ServerDocker,
+    balancers: ServerBalancers,
 };

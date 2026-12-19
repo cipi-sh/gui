@@ -406,6 +406,42 @@ async def server_docker(page):
     demo('DELETE', '/fra1/api/six/_demo')
 
 
+async def server_balancers(page):
+    demo('DELETE', '/fra1/api/six/_demo')
+    await page.goto(BASE + '/server/1?tab=balancers', wait_until='networkidle')
+    await page.get_by_role('button', name='shoplb').click()
+    await expect(page.get_by_text('10.0.0.13:80')).to_be_visible(timeout=12000)
+    check('balancer: backends live, with their checks', await page.locator('tr', has_text='10.0.0.13:80').get_by_text('down').count() >= 1)
+    await page.get_by_label('Weight of 10.0.0.11').fill('3')
+    bar = page.get_by_role('status').filter(has_text='not applied yet')
+    await expect(bar).to_be_visible(timeout=8000)
+    await page.get_by_text('A canary', exact=True).click()
+    await expect(bar.get_by_text('2 changes not applied yet')).to_be_visible(timeout=8000)
+    check('balancer: a weight and a canary wait together', True)
+    await bar.get_by_role('button', name='Apply').click()
+    await job_done(page)
+    await expect(bar).to_have_count(0, timeout=12000)
+    await expect(page.get_by_text(re.compile('canary 10%'))).to_be_visible(timeout=12000)
+    check('balancer: applied, the canary shows on its backend', await page.get_by_label('Weight of 10.0.0.11').input_value() == '3')
+    await page.locator('tr', has_text='10.0.0.12:80').get_by_role('button', name='Drain').click()
+    await page.get_by_role('alertdialog').get_by_role('button', name='Drain').click()
+    await job_done(page)
+    await expect(page.locator('tr', has_text='10.0.0.12:80').get_by_text('drained').locator('visible=true').first).to_be_visible(timeout=12000)
+    check('balancer: a backend drained', True)
+    await page.get_by_role('button', name='All balancers').click()
+    await page.get_by_role('button', name='New balancer').click()
+    dialog = page.get_by_role('dialog')
+    await dialog.locator('#lb-name').fill('smokelb')
+    await dialog.locator('#lb-domain').fill('smoke.example.com')
+    await dialog.locator('#lb-backend').fill('10.9.0.1 10.9.0.2')
+    await dialog.locator('#lb-backend').press('Enter')
+    await dialog.get_by_role('button', name='Create').click()
+    await job_done(page)
+    await expect(page.get_by_role('button', name='smokelb')).to_be_visible(timeout=12000)
+    check('balancer: a new one over two backends', True)
+    demo('DELETE', '/fra1/api/six/_demo')
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
@@ -419,6 +455,7 @@ async def main():
         await server_web(page)
         await server_cards(page)
         await server_docker(page)
+        await server_balancers(page)
         done(page)
 
 asyncio.run(main())

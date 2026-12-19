@@ -591,6 +591,58 @@ function demoSixDockerService(string $name, array $sv, bool $secrets): array
         'app_env' => array_map(fn ($h) => $secrets || ! preg_match('/PASS|SECRET|URI/', $h) ? $h : preg_replace('/=.*/', '=•••', $h), $sv['hints'])];
 }
 
+// ── Balancers ────────────────────────────────────────────────────
+
+function demoSixBalancerOptions(string $mode): array
+{
+    $all = ['timeout' => [60, 600], 'connect_timeout' => [5, 5], 'max_fails' => [3, 3], 'fail_timeout' => [10, 10], 'body' => ['64m', null], 'buffering' => ['on', null], 'websocket' => ['on', null], 'retries' => [3, null], 'keepalive' => [32, null], 'verify' => ['off', null], 'expose' => ['off', null], 'host' => ['', null], 'sticky_cookie' => ['cipi_lb', null], 'sticky_ttl' => [86400, null]];
+    $out = [];
+    foreach ($all as $k => [$h, $t]) {
+        if ($mode === 'http' || $t !== null) {
+            $out[$k] = $mode === 'http' ? $h : $t;
+        }
+    }
+
+    return $out;
+}
+
+function demoSixBalancers(array $s, string $profile): array
+{
+    if (isset($s['six']['balancers'])) {
+        return $s['six']['balancers'];
+    }
+    if ($profile !== 'fra1') {
+        return [];
+    }
+    $b = fn ($id, $addr, $label, $w = 1, $backup = false) => ['id' => $id, 'address' => $addr, 'port' => 80, 'label' => $label, 'weight' => $w, 'backup' => $backup, 'drain' => false, 'max_conns' => 0];
+
+    return [
+        'shoplb' => ['mode' => 'http', 'domain' => 'www.shop-example.com', 'aliases' => ['shop-example.com'], 'scheme' => 'http', 'method' => 'least-conn',
+            'backends' => [$b(1, '10.0.0.11', 'web1'), $b(2, '10.0.0.12', 'web2'), $b(3, '10.0.0.13', 'web3', 2), $b(4, '10.0.0.20', 'spare', 1, true)], 'next_id' => 5,
+            'health' => ['path' => '/up', 'expect' => '200-399', 'interval' => 10, 'rise' => 2, 'fall' => 3, 'timeout' => 3], 'canary' => null, 'routes' => [['path' => '/api/*', 'backends' => [1, 2]]],
+            'options' => demoSixBalancerOptions('http'), 'maintenance' => false, 'force_https' => true, 'tls' => true, 'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 33)],
+        'dblb' => ['mode' => 'tcp', 'port' => 3307, 'method' => 'least-conn', 'proxy_protocol' => false, 'allow' => ['10.0.0.0/24'],
+            'backends' => [['id' => 1, 'address' => '10.0.1.21', 'port' => 3306, 'label' => 'db-a', 'weight' => 1, 'backup' => false, 'drain' => false, 'max_conns' => 0], ['id' => 2, 'address' => '10.0.1.22', 'port' => 3306, 'label' => 'db-b', 'weight' => 1, 'backup' => true, 'drain' => false, 'max_conns' => 0]], 'next_id' => 3,
+            'health' => ['path' => '', 'expect' => '200-399', 'interval' => 10, 'rise' => 2, 'fall' => 3, 'timeout' => 3], 'canary' => null, 'routes' => [], 'options' => demoSixBalancerOptions('tcp'), 'maintenance' => false, 'tls' => false, 'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 12)],
+    ];
+}
+
+function demoSixBalancerShow(string $name, array $e): array
+{
+    $states = ['shoplb' => [1 => ['up', 200, 38], 2 => ['up', 200, 41], 3 => ['down', 502, 3000], 4 => ['up', 200, 52]], 'dblb' => [1 => ['up', null, 2], 2 => ['up', null, 3]]][$name] ?? [];
+    $backs = [];
+    foreach ($e['backends'] as $b) {
+        $st = $states[$b['id']] ?? ['up', 200, 40];
+        $state = $b['drain'] ? 'drained' : ($e['health'] === null ? 'unchecked' : $st[0]);
+        $backs[] = $b + ['state' => $state, 'serving' => ! $b['drain'] && ($e['health'] === null || $st[0] !== 'down'), 'code' => $e['health'] === null ? null : $st[1], 'ms' => $e['health'] === null ? null : $st[2],
+            'checked_at' => $e['health'] === null ? null : gmdate('Y-m-d\TH:i:s\Z', time() - 7), 'changed_at' => gmdate('Y-m-d\TH:i:s\Z', time() - ($st[0] === 'down' ? 640 : 86400 * 3))];
+    }
+    $tls = ! empty($e['tls']);
+
+    return array_merge(['name' => $name], $e, ['tls' => $tls, 'failsafe' => false, 'server_ip' => '203.0.113.24', 'url' => $e['mode'] === 'http' ? ($tls ? 'https://' : 'http://').$e['domain'] : null, 'backends' => $backs,
+        'trust_command' => $e['mode'] === 'http' ? 'cipi nginx real-ip proxy 203.0.113.24' : (! empty($e['proxy_protocol']) ? 'cipi nginx real-ip proxy-protocol 203.0.113.24' : null)]);
+}
+
 /** @return array{0: int, 1: array}|null */
 function demoSixRoute(string $method, string $route, array $body, array $query, array &$s, array &$state, string $profile): ?array
 {
@@ -1108,6 +1160,100 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         }
     }
 
+    // ── Balancers ──
+    if (preg_match('#^/balancers(/|$)#', $route) === 1) {
+        $all = demoSixBalancers($s, $profile);
+        if ($is('GET', '/balancers')) {
+            $rows = [];
+            foreach ($all as $n => $e) {
+                $j = demoSixBalancerShow($n, $e);
+                $rows[] = ['name' => $n, 'mode' => $e['mode'], 'domain' => $e['domain'] ?? null, 'port' => $e['port'] ?? null, 'url' => $j['url'], 'method' => $e['method'], 'tls' => $j['tls'], 'maintenance' => $e['maintenance'], 'failsafe' => false,
+                    'health' => $e['health'] !== null, 'canary' => $e['canary'] !== null, 'backends' => count($e['backends']), 'serving' => count(array_filter($j['backends'], fn ($b) => $b['serving'])),
+                    'down' => count(array_filter($j['backends'], fn ($b) => $b['state'] === 'down')), 'drained' => count(array_filter($j['backends'], fn ($b) => $b['state'] === 'drained'))];
+            }
+
+            return [200, ['data' => ['balancers' => $rows]]];
+        }
+        if ($is('POST', '/balancers')) {
+            $name = (string) ($body['name'] ?? '');
+            if (preg_match('/^[a-z][a-z0-9]{2,31}$/', $name) !== 1) {
+                return [422, ['error' => "a balancer's name is 3 to 32 lower-case letters and digits, a letter first"]];
+            }
+            if (isset($all[$name])) {
+                return [422, ['error' => "A balancer called '{$name}' already exists"]];
+            }
+            $backs = is_array($body['backends'] ?? null) ? $body['backends'] : preg_split('/[\s,]+/', (string) ($body['backends'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+            if ($backs === []) {
+                return [422, ['error' => 'a balancer needs a backend: --backends=10.0.0.11,10.0.0.12']];
+            }
+            $tcp = ! empty($body['tcp']);
+            if (! $tcp && empty($body['domain'])) {
+                return [422, ['error' => 'Which domain does it answer? --domain=shop.example.com  (a TCP balancer: --tcp --port=…)']];
+            }
+            if ($tcp && ((int) ($body['port'] ?? 0) < 1024)) {
+                return [422, ['error' => 'Which port does it listen on? --port=3307  (1024 to 65535)']];
+            }
+
+            return $job('balancer.create', ['name' => $name, 'tcp' => $tcp, 'domain' => $body['domain'] ?? null, 'port' => (int) ($body['port'] ?? 0), 'backends' => $backs, 'method' => $body['method'] ?? 'round-robin', 'health' => $body['health'] ?? null, 'health_tcp' => ! empty($body['health_tcp']), 'scheme' => $body['scheme'] ?? 'http']);
+        }
+        if (preg_match('#^/balancers/([a-z][a-z0-9]{2,31})(/.*)?$#', $route, $mm) === 1) {
+            $name = $mm[1];
+            $sub = $mm[2] ?? '';
+            if (! isset($all[$name])) {
+                return [404, ['error' => "No balancer called '{$name}'"]];
+            }
+            $e = $all[$name];
+            if ($method === 'GET' && $sub === '') {
+                return [200, ['data' => demoSixBalancerShow($name, $e)]];
+            }
+            if ($method === 'PUT' && $sub === '') {
+                $cfg = is_array($body['config'] ?? null) ? $body['config'] : json_decode((string) ($body['config'] ?? ''), true);
+                if (! is_array($cfg)) {
+                    return [422, ['error' => 'config is an object']];
+                }
+                foreach ($cfg['backends'] ?? [] as $b) {
+                    if (filter_var((string) ($b['address'] ?? ''), FILTER_VALIDATE_IP) === false && preg_match('/^[a-z0-9.-]+$/', (string) ($b['address'] ?? '')) !== 1) {
+                        return [422, ['error' => "'".($b['address'] ?? '')."' is not an address"]];
+                    }
+                }
+                if (isset($cfg['backends']) && count(array_filter($cfg['backends'], fn ($b) => empty($b['backup']))) === 0) {
+                    return [422, ['error' => 'every backend is a backup: one has to take the traffic']];
+                }
+
+                return $job('balancer.apply', ['name' => $name, 'config' => $cfg]);
+            }
+            if ($method === 'GET' && $sub === '/stats') {
+                if ($e['mode'] !== 'http') {
+                    return [422, ['error' => "'{$name}' forwards TCP: nginx keeps no request log of it"]];
+                }
+                $rows = [];
+                $total = 18420;
+                foreach ($e['backends'] as $i => $b) {
+                    $share = [0.31, 0.33, 0.27, 0.09][$i] ?? 0.05;
+                    $n = (int) ($total * $share);
+                    $rows[] = ['address' => "{$b['address']}:{$b['port']}", 'requests' => $n, 'share' => round($share * 100, 1), 's2xx' => (int) ($n * 0.93), 's3xx' => (int) ($n * 0.05), 's4xx' => (int) ($n * 0.018), 's5xx' => $i === 2 ? 212 : (int) ($n * 0.001), 'avg_ms' => [84, 79, 211, 96][$i] ?? 90];
+                }
+
+                return [200, ['data' => ['requests' => $total, 'retried' => 198, 'backends' => $rows]]];
+            }
+            if ($method === 'POST' && preg_match('#^/backends/(\d+)/(drain|undrain)$#', $sub, $bm) === 1) {
+                return $job('balancer.'.$bm[2], ['name' => $name, 'backend' => (int) $bm[1]]);
+            }
+            if ($method === 'PUT' && $sub === '/maintenance') {
+                return $job('balancer.maintenance', ['name' => $name, 'enabled' => filter_var($body['enabled'] ?? false, FILTER_VALIDATE_BOOL)]);
+            }
+            if ($method === 'POST' && $sub === '/ssl') {
+                return $job('balancer.ssl', ['name' => $name, 'force_https' => ! empty($body['force_https'])]);
+            }
+            if ($method === 'POST' && $sub === '/check') {
+                return $job('balancer.check', ['name' => $name]);
+            }
+            if ($method === 'DELETE' && $sub === '') {
+                return $job('balancer.delete', ['name' => $name]);
+            }
+        }
+    }
+
     // ── Encryption at rest (read only from the panel) ──
     if ($is('GET', '/encryption')) {
         $on = $profile === 'fra1';
@@ -1499,6 +1645,68 @@ function demoSixJob(array &$s, string $op, array $p): array
             $s['six']['docker'] = $dk;
 
             return [true, "✓ '{$p['name']}' is removed".($p['purge'] ? ' — its data too' : ' — its data is kept in /var/lib/cipi/docker/'.$p['name']), null];
+        case 'balancer.create':
+            $all = demoSixBalancers($s, $profile);
+            $backs = [];
+            foreach (array_values($p['backends']) as $i => $hp) {
+                [$addr, $port] = array_pad(explode(':', (string) $hp, 2), 2, null);
+                $backs[] = ['id' => $i + 1, 'address' => $addr, 'port' => (int) ($port ?: ($p['tcp'] ? 3306 : 80)), 'label' => '', 'weight' => 1, 'backup' => false, 'drain' => false, 'max_conns' => 0];
+            }
+            $health = ($p['health'] || $p['health_tcp']) ? ['path' => $p['tcp'] ? '' : ($p['health'] ?: '/'), 'expect' => '200-399', 'interval' => 10, 'rise' => 2, 'fall' => 3, 'timeout' => 3] : null;
+            $all[$p['name']] = ($p['tcp'] ? ['mode' => 'tcp', 'port' => $p['port'], 'proxy_protocol' => false, 'allow' => []] : ['mode' => 'http', 'domain' => strtolower((string) $p['domain']), 'aliases' => [], 'scheme' => $p['scheme'], 'force_https' => false, 'tls' => false])
+                + ['method' => $p['method'], 'backends' => $backs, 'next_id' => count($backs) + 1, 'health' => $health, 'canary' => null, 'routes' => [], 'options' => demoSixBalancerOptions($p['tcp'] ? 'tcp' : 'http'), 'maintenance' => false, 'created_at' => gmdate('Y-m-d\TH:i:s\Z')];
+            $s['six']['balancers'] = $all;
+
+            return [true, "→ Balancer '{$p['name']}'\n  ✓ nginx -t\n  ✓ nginx reloaded\n✓ Balancer '{$p['name']}' is up: ".($p['tcp'] ? "port {$p['port']}" : "http://{$p['domain']}").' → '.implode(', ', array_map(fn ($b) => "{$b['address']}:{$b['port']}", $backs)), null];
+        case 'balancer.apply':
+            $all = demoSixBalancers($s, $profile);
+            $e = array_merge($all[$p['name']], array_intersect_key($p['config'], array_flip(['aliases', 'scheme', 'method', 'backends', 'health', 'canary', 'routes', 'options', 'maintenance', 'force_https', 'allow', 'proxy_protocol'])));
+            $next = $e['next_id'];
+            foreach ($e['backends'] as &$b) {
+                $b += ['label' => '', 'weight' => 1, 'backup' => false, 'drain' => false, 'max_conns' => 0, 'port' => $e['mode'] === 'tcp' ? 3306 : 80];
+                if (empty($b['id'])) {
+                    $b['id'] = $next++;
+                }
+            }
+            unset($b);
+            $e['next_id'] = $next;
+            $all[$p['name']] = $e;
+            $s['six']['balancers'] = $all;
+
+            return [true, "→ Balancer '{$p['name']}'\n  ✓ checked\n  ✓ nginx -t\n  ✓ nginx reloaded\n✓ Applied", null];
+        case 'balancer.drain':
+        case 'balancer.undrain':
+            $all = demoSixBalancers($s, $profile);
+            foreach ($all[$p['name']]['backends'] as &$b) {
+                if ($b['id'] === $p['backend']) {
+                    $b['drain'] = $op === 'balancer.drain';
+                }
+            }
+            unset($b);
+            $s['six']['balancers'] = $all;
+
+            return [true, $op === 'balancer.drain' ? "✓ #{$p['backend']} gets no new request: the ones it has end, then it is free for maintenance" : "✓ #{$p['backend']} takes requests again", null];
+        case 'balancer.maintenance':
+            $all = demoSixBalancers($s, $profile);
+            $all[$p['name']]['maintenance'] = $p['enabled'];
+            $s['six']['balancers'] = $all;
+
+            return [true, $p['enabled'] ? '✓ Every request gets the maintenance page (503)' : '✓ The backends answer again', null];
+        case 'balancer.ssl':
+            $all = demoSixBalancers($s, $profile);
+            $all[$p['name']]['tls'] = true;
+            $all[$p['name']]['force_https'] = $p['force_https'];
+            $s['six']['balancers'] = $all;
+
+            return [true, "→ Let's Encrypt for {$all[$p['name']]['domain']}\n  ✓ certificate\n✓ https://{$all[$p['name']]['domain']} is served by the balancer '{$p['name']}'", null];
+        case 'balancer.check':
+            return [true, "→ Health of the backends\n  ✓ #1 200 in 38 ms\n  ✓ #2 200 in 41 ms\n  ✗ #3 502 in 3000 ms — out until it passes 2 checks\n  ✓ #4 200 in 52 ms", null];
+        case 'balancer.delete':
+            $all = demoSixBalancers($s, $profile);
+            unset($all[$p['name']]);
+            $s['six']['balancers'] = $all;
+
+            return [true, "✓ Balancer '{$p['name']}' is deleted", null];
         case 'cache.params':
             $s['apps'][$app]['info']['page_cache']['params'] = $p['params'];
 
