@@ -88,7 +88,7 @@ SHOTS = {
     'server-certificates': dict(path='/server/1?tab=certificates', frame=dict(head=True, cards=['Where certificates come from', 'On a private network', 'Trusted certificate authorities'])),
     'server-updates': dict(path='/server/1?tab=updates', frame=dict(head=True, cards=['How this server updates Cipi', 'Now'])),
     'server-transfer': dict(path='/server/1?tab=sync', frame=dict(head=True, cards=['Send apps to another server'])),
-    'server-zero-trust': dict(path='/server/1?tab=zt', frame=dict(head=True, cards=['Cloudflare Zero Trust', 'Mesh network', 'Close the server to the world'])),
+    'server-zero-trust': dict(path='/server/1?tab=zt', frame=dict(head=True, cards=['Cloudflare Zero Trust', 'Hostnames', 'Mesh network', 'Close the server to the world'])),
     'server-zero-trust-lp': dict(path='/server/1?tab=zt', frame=dict(head=True, cards=['Cloudflare Zero Trust', 'Mesh network']), aspect=LP),
     'mesh-joined': dict(path='/server/1?tab=zt', frame=dict(cards=['Mesh network', 'Close the server to the world'])),
     'mesh-join': dict(path='/server/2?tab=zt', frame=dict(cards=['Mesh network', 'In three steps'])),
