@@ -45,7 +45,7 @@ export function PhpIni({ s, view, ask }: { s: Screen<any, any>; view: PhpIniView
                 <TableHeader>
                     <TableRow>
                         <TableHead>{t('Setting')}</TableHead>
-                        <TableHead className="w-48">{t('Value')}</TableHead>
+                        <TableHead className="w-48 min-w-32">{t('Value')}</TableHead>
                         <TableHead className="hidden md:table-cell">{t('Set by')}</TableHead>
                         {!forServer && <TableHead className="hidden lg:table-cell">{t('Server')}</TableHead>}
                         {write && <TableHead />}
@@ -58,7 +58,8 @@ export function PhpIni({ s, view, ask }: { s: Screen<any, any>; view: PhpIniView
                         return (
                             <TableRow key={setting.field}>
                                 <TableCell className="whitespace-normal">
-                                    <label htmlFor={`ini-${setting.field}`} className="font-mono text-sm">
+                                    {/* A directive is one long word: it breaks where it must, so the value beside it keeps the room to be typed in. */}
+                                    <label htmlFor={`ini-${setting.field}`} className="font-mono text-sm [overflow-wrap:anywhere]">
                                         {setting.key}
                                     </label>
                                     <p className="text-xs text-muted-foreground">{tServer(setting.description)}</p>

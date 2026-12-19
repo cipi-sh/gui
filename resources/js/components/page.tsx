@@ -142,18 +142,22 @@ export function Section({
     title?: ReactNode;
     description?: ReactNode;
     actions?: ReactNode;
-    children: ReactNode;
+    children?: ReactNode;
     className?: string;
     flush?: boolean;
 }) {
     const lined = useContext(InCards);
     // The title and what is done from the heading share a line; the description has the line under them to itself,
     // as wide as the card — beside a badge or a button it was a narrow column on a phone.
+    // A card that is its heading alone — nothing more to say — has no rule under it and no empty box.
+    const bare = children == null || children === false;
     const head = (title || actions) && (
-        <div className="border-b px-5 py-4">
+        <div className={cn('px-5 py-4', !bare && 'border-b')}>
             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-                {title && <h2 className="min-w-[12rem] flex-1 text-base leading-8 font-semibold">{title}</h2>}
-                {actions && <div className="flex min-h-8 max-w-full flex-wrap items-center gap-2 [&_[data-slot=button]]:h-8 [&_[data-slot=button]]:px-3 [&_[data-slot=button][data-size^=icon]]:w-8 [&_[data-slot=button][data-size^=icon]]:px-0 [&_input]:h-8 [&_select]:h-8">{actions}</div>}
+                {/* A button with no box at rest ends, as text does, on the card's edge: it is pulled out by its padding (see TableActions). */}
+                {/* The title keeps its line whenever it fits the card: what is done from the heading goes under it, not the title into a column. */}
+                {title && <h2 className="min-w-fit flex-1 text-base leading-8 font-semibold">{title}</h2>}
+                {actions && <div className="flex min-h-8 max-w-full flex-wrap items-center gap-2 [&_[data-slot=button]]:h-8 [&_[data-slot=button]]:px-3 [&_[data-slot=button][data-size^=icon]]:w-8 [&_[data-slot=button][data-size^=icon]]:px-0 [&_input]:h-8 [&_select]:h-8 [&>[data-slot=button][data-variant=ghost]:last-child]:-mr-3">{actions}</div>}
             </div>
             {description && <p className="text-sm leading-relaxed text-muted-foreground [&_code]:font-mono [&_code]:text-[0.92em] [&_code]:text-foreground/80">{description}</p>}
         </div>
@@ -167,7 +171,7 @@ export function Section({
         return (
             <section className={cn('row-span-2 mb-4 grid min-w-0 grid-rows-subgrid gap-y-0 border bg-card', className)}>
                 {head || <div />}
-                {body}
+                {bare ? <div /> : body}
             </section>
         );
     }
@@ -175,7 +179,7 @@ export function Section({
     return (
         <section className={cn('min-w-0 border bg-card', className)}>
             {head}
-            {body}
+            {!bare && body}
         </section>
     );
 }

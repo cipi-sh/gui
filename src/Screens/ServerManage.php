@@ -78,56 +78,72 @@ class ServerManage extends Screen
     #[Url(as: 'tab', except: 'overview')]
     public string $activeTab = 'overview';
 
+    #[Locked]
     public bool $loading = true;
 
     /** @var array<string, bool> tab => endpoint missing or ability not granted */
+    #[Locked]
     public array $unsupported = [];
 
     /** @var array<string, string> tab => what the server answered when it refused (shown with "Not available") */
+    #[Locked]
     public array $unsupportedReason = [];
 
     /**
      * @var array<string, string> tab => why its read failed, for any other reason.
      *                            Shown in the section: empty data is not what the server said.
      */
+    #[Locked]
     public array $tabError = [];
 
     /** @var array<string, bool> */
+    #[Locked]
     public array $loaded = [];
 
+    #[Locked]
     public array $status = [];
 
     /** @var array{default: ?string, installable: list<string>, versions: list<array>} */
+    #[Locked]
     public array $phpData = ['default' => null, 'installable' => [], 'versions' => []];
 
     public string $phpInstallVersion = '8.5';
 
     /** @var array{default: ?string, engines: list<array>} */
+    #[Locked]
     public array $enginesData = ['default' => null, 'engines' => []];
 
+    #[Locked]
     public array $sshKeys = [];
 
     public string $sshKey = '';
 
+    #[Locked]
     public array $services = [];
 
     /**
      * Valkey per app (Cipi 5.17.0): {shared_port, apps, shared, isolated};
      * null when the server does not say. No password is in it.
      */
+    #[Locked]
     public ?array $valkey = null;
 
     /** Why the Valkey card cannot be used on this server; null when it can. */
+    #[Locked]
     public ?string $valkeyUnavailable = null;
 
     /** The shared instance was emptied from this page (its password changed with it). */
+    #[Locked]
     public bool $valkeyFlushed = false;
 
+    #[Locked]
     public array $healthChecks = [];
 
     /** The server's API is older than 1.42 (or its Cipi than 5.12): only the SMTP form of before. */
+    #[Locked]
     public bool $notificationsLegacy = false;
 
+    #[Locked]
     public array $smtp = [];
 
     public string $smtpHost = '';
@@ -148,6 +164,7 @@ class ServerManage extends Screen
 
     public bool $smtpSendTest = true;
 
+    #[Locked]
     public array $nodeRuntimes = [];
 
     /**
@@ -165,6 +182,7 @@ class ServerManage extends Screen
      *
      * @var array<string, mixed>|null
      */
+    #[Locked]
     public ?array $goStatus = null;
 
     /** Node major to install (Node tab; API 1.39+ / Cipi ≥ 5.9.0). */
@@ -176,26 +194,33 @@ class ServerManage extends Screen
     /** Even majors offered for install, newest first; what is installed is left out. */
     public const NODE_MAJORS = ['26', '24', '22', '20'];
 
+    #[Locked]
     public array $packages = [];
 
+    #[Locked]
     public array $monitor = [];
 
     /** `GET /api/zt`, as the server last answered: what the mesh card offers comes from it. */
     #[Locked]
     public array $zt = [];
 
+    #[Locked]
     public array $ipWhitelist = [];
 
     public string $ipWhitelistEntry = '';
 
+    #[Locked]
     public array $search = [];
 
     /** `cipi disk --json` — API 1.33+ */
+    #[Locked]
     public array $disk = [];
 
     /** `cipi disk db --json` — one entry per installed engine */
+    #[Locked]
     public array $diskDbs = [];
 
+    #[Locked]
     public ?string $diskDbsError = null;
 
     public function mount(?int $serverId = null): void
@@ -1015,17 +1040,159 @@ class ServerManage extends Screen
         };
     }
 
+    // ── what a section shows, worked out here ────────────────────────
+
+    /** @return array<string, mixed> what the open section needs beside the state: labels, sizes, lists already worked out */
+    protected function tabView(string $tab): array
+    {
+        $method = 'tabView'.str_replace(' ', '', ucwords(str_replace(['-', '_'], ' ', $tab)));
+
+        return method_exists($this, $method) ? $this->{$method}() : [];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewDisk(): array
+    {
+        $apps = [];
+        foreach (is_array($this->disk['apps'] ?? null) ? $this->disk['apps'] : [] as $row) {
+            $limit = is_numeric($row['limit_gb'] ?? null) ? $row['limit_gb'] + 0 : null;
+            $apps[] = [
+                'app' => (string) ($row['app'] ?? ''),
+                'files' => $this->diskSize($row['files_kb'] ?? null, $row['files_gb'] ?? 0),
+                'database' => $this->diskSize($row['database_kb'] ?? null, $row['database_gb'] ?? 0),
+                'total' => $this->diskSize($row['total_kb'] ?? null, $row['total_gb'] ?? 0),
+                'share' => (float) ($row['percent'] ?? 0),
+                'limit' => $limit,
+                'limit_percent' => $limit !== null ? (int) ($row['limit_percent'] ?? 0) : null,
+                'over' => ! empty($row['over_limit']),
+            ];
+        }
+        $engines = [];
+        foreach ($this->diskDbs as $engine) {
+            $kind = (string) ($engine['engine'] ?? '');
+            $items = [];
+            foreach (is_array($engine['databases'] ?? null) ? $engine['databases'] : [] as $db) {
+                $count = $kind === 'valkey' ? ($db['keys'] ?? null) : ($kind === 'meilisearch' ? ($db['documents'] ?? null) : null);
+                $items[] = ['name' => (string) ($db['name'] ?? '—'), 'count' => $count !== null ? number_format((int) $count) : null, 'size' => $this->diskMb($db['size_mb'] ?? null)];
+            }
+            $engines[] = [
+                'engine' => $kind,
+                'label' => $this->engineLabel($kind),
+                'note' => (string) ($engine['note'] ?? ''),
+                'on_disk' => isset($engine['on_disk_mb']) ? $this->diskMb($engine['on_disk_mb']) : null,
+                'memory' => $kind === 'valkey' && isset($engine['memory_mb']) ? $this->diskMb($engine['memory_mb']) : null,
+                'items' => $items,
+            ];
+        }
+
+        return ['apps' => $apps, 'engines' => $engines];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewPhp(): array
+    {
+        $offered = $this->phpData['installable'] ?: ['8.3', '8.4', '8.5'];
+
+        return [
+            'legacy' => array_values(array_map('strval', \CipiGui\Support\PhpVersions::legacy($this->phpData))),
+            'offered' => array_values(array_map('strval', $offered)),
+            'installable' => array_values(array_map('strval', array_diff($offered, array_column($this->phpData['versions'] ?? [], 'version')))),
+            'ini' => $this->phpIniView(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewEngines(): array
+    {
+        $labels = [];
+        foreach ($this->enginesData['engines'] ?? [] as $engine) {
+            $key = (string) ($engine['engine'] ?? '');
+            $labels[$key] = (string) ($engine['label'] ?? $this->engineLabel($key ?: null));
+        }
+
+        return [
+            'labels' => $labels,
+            // A server that can replace or remove a database server from here says so with the `local` key (Cipi 5.34.0+).
+            'replaceable' => array_key_exists('local', $this->enginesData),
+            'uninstall' => $this->uninstallEngine === null ? null : [
+                'label' => $this->uninstallLabel(),
+                'databases' => $this->uninstallNames('databases'),
+                'local' => $this->uninstallNames('apps_local'),
+                'elsewhere' => $this->uninstallNames('apps_elsewhere'),
+                'switch' => $this->uninstallSwitchLabel(),
+                'canSwitch' => $this->uninstallCanSwitch(),
+                'answers' => $this->uninstallAnswers(),
+                'needsForce' => $this->uninstallNeedsForce(),
+                'after' => $this->uninstallAfter(),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewServices(): array
+    {
+        return ['valkeyShared' => $this->valkeyShared()];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewMonitor(): array
+    {
+        $checks = [];
+        foreach ((array) ($this->monitor['checks'] ?? []) as $check) {
+            $config = is_array($check['config'] ?? null) ? $check['config'] : [];
+            $thresholds = [];
+            foreach ($config as $key => $value) {
+                if ($key !== 'enabled') {
+                    $thresholds[] = $key.'='.(is_bool($value) ? ($value ? 'on' : 'off') : (is_scalar($value) ? $value : json_encode($value)));
+                }
+            }
+            $checks[] = [
+                'check' => (string) ($check['check'] ?? '—'),
+                'state' => (string) ($check['state'] ?? 'pending'),
+                'enabled' => (bool) ($config['enabled'] ?? true),
+                'thresholds' => implode(' · ', $thresholds),
+                'last_alert' => ! empty($check['last_alert']) ? \Illuminate\Support\Carbon::createFromTimestamp((int) $check['last_alert'])->diffForHumans() : null,
+            ];
+        }
+
+        return ['checks' => $checks, 'reminder' => $this->monitor['reminder_minutes'] ?? null];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewNode(): array
+    {
+        return ['installable' => $this->nodeInstallable()];
+    }
+
     public function render(): ScreenView
     {
         $server = $this->currentServer();
         $fleet = Panel::fleetView();
+        $picker = [];
+        foreach ($fleet && Panel::serverNav() === 'picker' ? Access::serversWithLevel($this->panelUser()) : [] as $other) {
+            $picker[] = ['id' => (int) $other->id, 'name' => (string) $other->name];
+        }
+        $loaded = (bool) ($this->loaded[$this->activeTab] ?? false);
 
         return $this->view('server-manage', [
             'canManage' => $server ? Access::canManageServer($this->panelUser(), $server->id) : false,
-            'picker' => $fleet && Panel::serverNav() === 'picker' ? Access::serversWithLevel($this->panelUser()) : collect(),
-
-            'server' => $server,
+            'picker' => $picker,
+            // The server as the page names it. Its token and its address's secrets stay here.
+            'server' => $server === null ? null : [
+                'id' => (int) $server->id,
+                'name' => (string) $server->name,
+                'host' => (string) $server->host,
+                'ip' => $server->ip ? (string) $server->ip : null,
+                'machine' => CipiServer::cleanHostname($this->status['system']['hostname'] ?? null) ?? ($server->hostname ? (string) $server->hostname : null),
+            ],
+            'urls' => $server === null ? ['servers' => route('cipi-gui.servers')] : [
+                'servers' => route('cipi-gui.servers'),
+                'apps' => route('cipi-gui.apps', ['server' => $server->id]),
+                // The page of an app of this server: __APP__ is the app's name.
+                'app' => route('cipi-gui.apps.show', ['name' => '__APP__', 'server' => $server->id]),
+            ],
             'tabs' => self::TABS,
+            'tab' => $server !== null && $loaded && ! ($this->unsupported[$this->activeTab] ?? false) ? $this->tabView($this->activeTab) : [],
             'sectionNav' => [
                 'sections' => Sections::group(self::TABS, self::TAB_GROUPS),
                 'activeTab' => $this->activeTab,
