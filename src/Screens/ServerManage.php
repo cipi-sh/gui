@@ -14,6 +14,7 @@ use CipiGui\Screens\Concerns\ManagesServerAws;
 use CipiGui\Screens\Concerns\ManagesServerServerless;
 use CipiGui\Screens\Concerns\ManagesServerDomain;
 use CipiGui\Screens\Concerns\ManagesSync;
+use CipiGui\Screens\Concerns\ManagesSixServer;
 use CipiGui\Screens\Concerns\ManagesUpdatePolicy;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
@@ -39,6 +40,7 @@ class ServerManage extends Screen
     use ManagesServerDomain;
     use ManagesSync;
     use ManagesUpdatePolicy;
+    use ManagesSixServer;
 
     public const TABS = [
         'overview' => 'Overview',
@@ -65,14 +67,27 @@ class ServerManage extends Screen
         'updates' => 'Updates',
         'ip' => 'API access',
         'audit' => 'Audit trail',
+        // Cipi 6
+        'shield' => 'Shield',
+        'scanner' => 'Security scanner',
+        'encryption' => 'Encryption',
+        'traffic' => 'Traffic',
+        'analytics' => 'Analytics',
+        'optimizer' => 'Optimizer',
+        'balancers' => 'Balancers',
+        'wordpress' => 'WordPress',
+        'docker' => 'Docker',
+        'mailer' => 'Mailer',
+        'storage' => 'Storage',
     ];
 
     /** The section column groups TABS under these headings, in this order. */
     public const TAB_GROUPS = [
         'General' => ['overview', 'domain', 'metrics', 'health', 'monitor'],
-        'Stack' => ['php', 'node', 'engines', 'services', 'search', 'packages', 'aws', 'serverless'],
-        'Security' => ['ssh', 'firewall', 'certificates', 'zt', 'ip', 'audit'],
-        'Operations' => ['backups', 'sync', 'updates', 'smtp', 'disk'],
+        'Web' => ['traffic', 'analytics', 'optimizer', 'balancers'],
+        'Stack' => ['php', 'node', 'engines', 'services', 'docker', 'wordpress', 'search', 'packages', 'aws', 'serverless'],
+        'Security' => ['ssh', 'firewall', 'shield', 'scanner', 'certificates', 'encryption', 'zt', 'ip', 'audit'],
+        'Operations' => ['backups', 'sync', 'updates', 'smtp', 'mailer', 'storage', 'disk'],
     ];
 
     #[Url(as: 'tab', except: 'overview')]
@@ -422,12 +437,15 @@ class ServerManage extends Screen
             'serverless' => fn () => [$this->loadAws(), $this->loadServerless()],
             'ip' => fn () => $this->ipWhitelist = $this->client()->getIpWhitelist(),
             'audit' => fn () => $this->loadAuditTrail(),
-            default => null,
+            default => $this->sixServerLoader($tab),
         };
 
         if ($loader) {
             $this->guard($tab, $loader);
         }
+        // Cipi 6: its cards in tabs that were there before, and the lists of a service that is installed.
+        $this->sixServerCards($tab);
+        $this->sixServerMore($tab);
     }
 
     /**

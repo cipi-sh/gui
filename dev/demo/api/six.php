@@ -715,6 +715,11 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
     if ($is('POST', '/secscan/tools/(install|update)')) {
         return $job('secscan.tools.'.$m[1], ['engines' => $body['engines'] ?? 'standard']);
     }
+    if ($is('DELETE', '/secscan/tools/_demo')) {
+        unset($s['six']['scanTools']);   // only in the demo: as seeded
+
+        return [200, ['data' => ['reset' => true]]];
+    }
     if ($is('PUT', '/secscan/wpscan-token')) {
         if (preg_match('/^[A-Za-z0-9_-]{16,128}$/', (string) ($body['token'] ?? '')) !== 1) {
             return [422, ['error' => 'token is a token']];
@@ -857,6 +862,15 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         $st = demoSixWpStatus($s, 'blog');
 
         return [200, ['data' => ['wp_cli' => true, 'apps' => isset($s['apps']['blog']) ? [array_intersect_key($st, array_flip(['app', 'domain', 'version', 'managed', 'updates', 'core_update', 'can_update', 'snapshots']))] : []]]];
+    }
+
+    // ── Encryption at rest (read only from the panel) ──
+    if ($is('GET', '/encryption')) {
+        $on = $profile === 'fra1';
+
+        return [200, ['data' => $on ? ['enabled' => true, 'backing' => '/var/lib/cipi-crypt.img', 'device' => '/dev/mapper/cipi-crypt', 'key' => 'keyfile', 'cipher' => 'aes-xts-plain64', 'groups' => ['apps', 'databases', 'logs'],
+            'unlocked' => true, 'paths' => 9, 'mounted_paths' => 9, 'plain_copies' => 0, 'size_bytes' => 42_949_672_960, 'used_bytes' => 17_394_617_344, 'cpu_aes' => true, 'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 40), 'apps' => array_keys($s['apps'])]
+            : ['enabled' => false, 'backing' => null, 'device' => null, 'key' => null, 'cipher' => null, 'groups' => [], 'unlocked' => false, 'paths' => 0, 'mounted_paths' => 0, 'plain_copies' => 0, 'size_bytes' => 0, 'used_bytes' => 0, 'cpu_aes' => true, 'created_at' => null, 'apps' => []]]];
     }
 
     // ── Traffic ──

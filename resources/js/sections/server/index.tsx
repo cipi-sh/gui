@@ -12,6 +12,7 @@ import { Firewall, Notifications, ServerMetrics } from './mounted';
 import { Node } from './node';
 import { Overview } from './overview';
 import { Php } from './php';
+import { ServerEncryption, ServerScanner, ServerShield } from './security';
 import { Services } from './services';
 import { Packages, Search } from './stack';
 import { Sync } from './sync';
@@ -46,4 +47,7 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     sync: Sync,
     zt: ZeroTrust,
     audit: Audit,
+    shield: ServerShield,
+    scanner: ServerScanner,
+    encryption: ServerEncryption,
 };

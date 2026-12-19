@@ -272,6 +272,33 @@ async def cache(page):
     check('cache: nothing to warm while the cache is off', await warm.is_disabled() and await warm.get_attribute('title') == 'The cache is off')
 
 
+async def server_security(page):
+    await page.goto(BASE + '/server/1?tab=shield', wait_until='networkidle')
+    await expect(page.get_by_text('Web application firewall')).to_be_visible(timeout=12000)
+    check('server shield: the WAF and every app with its mode', await page.get_by_role('link', name='shop', exact=True).count() == 1 and await page.get_by_text('blocks', exact=True).count() >= 1)
+    await page.goto(BASE + '/server/1?tab=scanner', wait_until='networkidle')
+    await expect(page.get_by_text('What scans')).to_be_visible(timeout=12000)
+    await page.fill('#wpscan-token', 'x' * 43)
+    await page.get_by_role('button', name='Save the token').click()
+    await expect(page.get_by_text('Token set')).to_be_visible(timeout=12000)
+    check('server scanner: the WPScan token is sent once and the field emptied', await page.locator('#wpscan-token').input_value() == '')
+    await page.get_by_role('button', name='Remove it').click()
+    await expect(page.get_by_text('No token')).to_be_visible(timeout=12000)
+    demo('DELETE', '/fra1/api/secscan/tools/_demo')
+    await page.reload(wait_until='networkidle')
+    await page.get_by_role('button', name='Install all').click()
+    await job_done(page)
+    await expect(page.locator('tr', has_text='nikto').get_by_text('installed')).to_be_visible(timeout=12000)
+    check('server scanner: every engine installed at once', await page.get_by_role('button', name='Install all').count() == 0)
+    demo('DELETE', '/fra1/api/secscan/tools/_demo')
+    await page.goto(BASE + '/server/1?tab=encryption', wait_until='networkidle')
+    await expect(page.get_by_text('From the server’s shell only')).to_be_visible(timeout=12000)
+    check('server encryption: read only, with the commands for the shell', await page.get_by_role('button', name=re.compile('unlock|enable', re.I)).count() == 0)
+    await page.goto(BASE + '/server/3?tab=shield', wait_until='networkidle')
+    await expect(page.get_by_text('Shield is not available on this server')).to_be_visible(timeout=12000)
+    check('server shield: an older server says so', True)
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
@@ -281,6 +308,7 @@ async def main():
         await traffic(page)
         await wordpress(page)
         await cache(page)
+        await server_security(page)
         done(page)
 
 asyncio.run(main())
