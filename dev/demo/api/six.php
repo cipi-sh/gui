@@ -109,6 +109,144 @@ function demoSixWafStatus(array $s, string $profile): array
     ];
 }
 
+// ── The Security Scanner ─────────────────────────────────────────
+
+function demoSixScanSeed(string $app): array
+{
+    $on = in_array($app, ['shop', 'blog', 'shopapi'], true);
+
+    return ['enabled' => $on, 'since' => $on ? gmdate('c', time() - 86400 * 40) : null, 'profile' => $app === 'shop' ? 'deep' : 'standard', 'schedule' => 'weekly',
+        'at' => '03:30', 'day' => 'mon', 'notify' => 'issues', 'min_severity' => 'low', 'errors' => 'on', 'marks' => []];
+}
+
+/** The register of an app: the same issues at every read, with what the person marked. */
+function demoSixScanIssues(string $app, array $scan): array
+{
+    if (! $scan['enabled']) {
+        return [];
+    }
+    $prefix = strtoupper(substr($app, 0, 4));
+    $day = fn (int $d) => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * $d);
+    $rows = [
+        ['high', 'dependencies', 'composer', 'laravel/framework 11.9.2 has a known vulnerability (CVE-2024-52301)', 'composer.lock: laravel/framework 11.9.2 — fixed in 11.31.0', 'composer update laravel/framework, then deploy', 'https://github.com/advisories/GHSA-gv7v-rgg6-548h', 31],
+        ['high', 'exposure', 'builtin', 'A backup of the database answers on the web', 'GET /backup.sql → 200, 48 MB, application/sql', 'Delete the file from the release, and block the path: Shield → Blocked paths', 'https://owasp.org/Top10/A05_2021-Security_Misconfiguration/', 12],
+        ['medium', 'headers', 'builtin', 'No Content-Security-Policy', 'GET / answers without the header', 'Add the header in the app, or with the Optimizer', 'https://developer.mozilla.org/docs/Web/HTTP/CSP', 31],
+        ['medium', 'laravel', 'builtin', 'APP_DEBUG is true in production', '.env: APP_DEBUG=true', 'Set APP_DEBUG=false in the app’s Environment and deploy', 'https://laravel.com/docs/configuration#debug-mode', 9],
+        ['low', 'tls', 'testssl', 'TLS 1.0 and 1.1 are offered', 'testssl: TLS 1 offered (deprecated), TLS 1.1 offered (deprecated)', 'The server’s nginx should offer 1.2 and 1.3 only', 'https://datatracker.ietf.org/doc/html/rfc8996', 31],
+        ['low', 'protection', 'builtin', 'The login form has no rate limit', 'POST /login: 30 requests in 10 s, none refused', 'Shield → Rate limits: 10 a minute on POST /login', '', 20],
+        ['low', 'headers', 'builtin', 'The cookie laravel_session has no SameSite attribute', 'Set-Cookie: laravel_session=…; path=/; httponly', 'SESSION_SAME_SITE=lax in the app’s Environment', 'https://developer.mozilla.org/docs/Web/HTTP/Cookies#samesitesamesite-value', 31],
+        ['low', 'exposure', 'nuclei', 'The server’s software is in a header', 'X-Powered-By: PHP/8.5.1', 'expose_php = Off — App → PHP', '', 31],
+        ['high', 'errors', 'logs', 'SQLSTATE[HY000] [2002] Connection refused', 'storage/logs/laravel.log · app/Jobs/SyncStock.php:42 · 318 times since yesterday', 'The database was not reachable: check Server → Databases', '', 2],
+    ];
+    $out = [];
+    foreach ($rows as $i => [$sev, $cat, $source, $title, $evidence, $remedy, $ref, $age]) {
+        $code = $prefix.'-'.($i + 1);
+        $mark = $scan['marks'][$code] ?? null;
+        $status = $mark['status'] ?? ($i === 6 ? 'ack' : ($i === 7 || $i === 1 ? 'fixed' : 'open'));
+        $out[] = ['code' => $code, 'key' => md5($app.$title), 'status' => $status, 'first_seen' => $day($age), 'last_seen' => $day($status === 'fixed' ? 6 : 0), 'seen' => max(1, intdiv($age, 7)), 'reopened' => 0,
+            'note' => (string) ($mark['note'] ?? ($i === 6 ? 'Known: the session cookie is first-party only.' : '')), 'check' => $cat.'.'.$i, 'category' => $cat, 'title' => $title, 'severity' => $sev,
+            'evidence' => $evidence, 'remedy' => $remedy, 'ref' => $ref, 'source' => $source, 'last_report' => gmdate('Ymd', time() - 86400).'-033000'] + ($cat === 'errors' ? ['count' => 318] : []);
+    }
+
+    return $out;
+}
+
+function demoSixScanCounts(array $issues): array
+{
+    $c = ['critical' => 0, 'high' => 0, 'medium' => 0, 'low' => 0];
+    foreach ($issues as $it) {
+        if (in_array($it['status'], ['open', 'ack'], true) && $it['category'] !== 'errors') {
+            $c[$it['severity']]++;
+        }
+    }
+
+    return $c;
+}
+
+function demoSixScanReports(string $app, array $scan): array
+{
+    if (! $scan['enabled']) {
+        return [];
+    }
+    $out = [];
+    foreach ([[1, 53, 'D', 'schedule'], [8, 28, 'F', 'schedule'], [12, 28, 'F', 'manual'], [15, 36, 'E', 'schedule'], [22, 61, 'D', 'schedule']] as [$d, $score, $grade, $trigger]) {
+        $t = strtotime(gmdate('Y-m-d 03:30:00', time() - 86400 * $d));
+        $out[] = ['id' => gmdate('Ymd-His', $t), 'started_at' => gmdate('c', $t), 'finished_at' => gmdate('c', $t + 214), 'duration_s' => 214.3, 'profile' => $scan['profile'], 'trigger' => $trigger,
+            'score' => $score, 'grade' => $grade, 'summary' => ['critical' => 0, 'high' => $d === 1 ? 1 : 2, 'medium' => 2, 'low' => 3, 'failed' => $d === 1 ? 6 : 7, 'passed' => 41, 'skipped' => 3, 'new' => $d === 12 ? 2 : 0, 'reopened' => 0, 'fixed' => $d === 1 ? 1 : 0, 'open' => 7, 'requests' => 612]];
+    }
+
+    return $out;
+}
+
+function demoSixScanStatus(array $s, string $app): array
+{
+    $scan = $s['six']['scan'][$app] ?? demoSixScanSeed($app);
+    $issues = demoSixScanIssues($app, $scan);
+    $counts = demoSixScanCounts($issues);
+    $reports = demoSixScanReports($app, $scan);
+    $by = ['open' => 0, 'ack' => 0, 'fixed' => 0, 'false_positive' => 0];
+    foreach ($issues as $it) {
+        $by[$it['status']]++;
+    }
+    $info = $s['apps'][$app]['info'] ?? [];
+    $score = max(0, 100 - 50 * $counts['critical'] - 25 * $counts['high'] - 8 * $counts['medium'] - 2 * $counts['low']);
+    $grade = $score >= 90 ? 'A' : ($score >= 80 ? 'B' : ($score >= 65 ? 'C' : ($score >= 50 ? 'D' : ($score >= 30 ? 'E' : 'F'))));
+
+    return ['app' => $app, 'kind' => ! empty($info['node']) ? 'node' : (($info['framework'] ?? '') === 'wordpress' ? 'wordpress' : (! empty($info['custom']) ? 'custom' : 'laravel')), 'domain' => $info['domain'] ?? '',
+        'enabled' => $scan['enabled'], 'since' => $scan['since'], 'profile' => $scan['profile'], 'schedule' => $scan['schedule'], 'at' => $scan['at'], 'day' => $scan['day'], 'notify' => $scan['notify'],
+        'min_severity' => $scan['min_severity'], 'errors' => $scan['errors'], 'next' => $scan['enabled'] && $scan['schedule'] !== 'off' ? gmdate('Y-m-d', strtotime('next monday')).' '.$scan['at'] : null,
+        'cron' => $scan['enabled'] ? '30 3 * * 1' : null,
+        'last' => $reports === [] ? null : ['id' => $reports[0]['id'], 'at' => $reports[0]['finished_at'], 'score' => $score, 'grade' => $grade, 'profile' => $scan['profile']],
+        'counts' => $counts, 'open' => array_sum($counts), 'errors_open' => count(array_filter($issues, fn ($it) => $it['category'] === 'errors' && in_array($it['status'], ['open', 'ack'], true))), 'by_status' => $by];
+}
+
+function demoSixScanTools(array $s): array
+{
+    $installed = $s['six']['scanTools'] ?? ['nuclei' => true, 'testssl' => true, 'trivy' => true];
+    $rows = [];
+    foreach ([['nuclei', 'nuclei', null, 'standard', null], ['testssl', 'testssl.sh', 'testssl.sh', 'standard', null], ['trivy', 'trivy', null, 'standard', null], ['nikto', 'nikto', 'nikto', 'deep', null],
+        ['semgrep', 'semgrep', null, 'deep', null], ['wpscan', 'wpscan', null, 'standard', 'wordpress'], ['zap', 'zap.sh', null, 'pentest', null]] as [$id, $cmd, $pkg, $least, $only]) {
+        $rows[] = ['id' => $id, 'command' => $cmd, 'package' => $pkg, 'profile' => $least, 'only' => $only, 'installed' => ! empty($installed[$id]), 'path' => ! empty($installed[$id]) ? '/usr/local/bin/'.$cmd : null];
+    }
+
+    return ['engines' => $rows, 'nuclei_templates' => ! empty($installed['nuclei']), 'wpscan_token' => ! empty($s['six']['wpscanToken']), 'profiles' => ['quick', 'standard', 'deep', 'pentest']];
+}
+
+function demoSixScanReport(array $s, string $app, string $id): ?array
+{
+    $scan = $s['six']['scan'][$app] ?? demoSixScanSeed($app);
+    $row = null;
+    foreach (demoSixScanReports($app, $scan) as $r) {
+        if ($r['id'] === $id || $id === 'latest') {
+            $row = $r;
+            break;
+        }
+    }
+    if ($row === null) {
+        return null;
+    }
+    $checks = [];
+    foreach (demoSixScanIssues($app, $scan) as $it) {
+        if ($it['category'] !== 'errors') {
+            $checks[] = ['id' => $it['check'], 'key' => $it['key'], 'category' => $it['category'], 'title' => $it['title'], 'severity' => $it['severity'], 'status' => $it['status'] === 'fixed' ? 'pass' : 'fail',
+                'evidence' => $it['evidence'], 'remedy' => $it['remedy'], 'ref' => $it['ref'], 'source' => $it['source'], 'issue' => $it['code'], 'issue_status' => $it['status'], 'new' => false];
+        }
+    }
+    foreach ([['tls', 'The certificate is valid and matches the domain'], ['headers', 'Strict-Transport-Security is set'], ['exposure', '/.env does not answer'], ['exposure', '/.git/ does not answer'],
+        ['laravel', 'APP_KEY is set'], ['files', 'No file of the release is writable by the web'], ['protection', 'HTTP redirects to HTTPS']] as $i => [$cat, $title]) {
+        $checks[] = ['id' => $cat.'.ok'.$i, 'key' => md5($title), 'category' => $cat, 'title' => $title, 'severity' => 'low', 'status' => 'pass', 'evidence' => '', 'remedy' => '', 'ref' => '', 'source' => 'builtin', 'issue' => null, 'issue_status' => null, 'new' => false];
+    }
+    $checks[] = ['id' => 'wp.debug', 'key' => md5('wp'), 'category' => 'wordpress', 'title' => 'WordPress checks', 'severity' => 'low', 'status' => 'skip', 'evidence' => 'Not a WordPress app', 'remedy' => '', 'ref' => '', 'source' => 'builtin', 'issue' => null, 'issue_status' => null, 'new' => false];
+
+    return ['schema' => 1, 'app' => $app, 'kind' => 'laravel', 'kind_label' => 'Laravel', 'domain' => $s['apps'][$app]['info']['domain'] ?? ''] + $row + [
+        'engines' => [['id' => 'builtin', 'label' => "Cipi's own checks — Laravel", 'package' => null, 'ran' => true, 'findings' => 5, 'seconds' => 14.2, 'note' => '612 requests to 127.0.0.1'],
+            ['id' => 'nuclei', 'label' => 'Nuclei', 'package' => null, 'ran' => true, 'findings' => 1, 'seconds' => 96.0, 'note' => '4,812 templates'],
+            ['id' => 'testssl', 'label' => 'testssl.sh', 'package' => 'testssl.sh', 'ran' => true, 'findings' => 1, 'seconds' => 71.4, 'note' => ''],
+            ['id' => 'trivy', 'label' => 'Trivy', 'package' => null, 'ran' => true, 'findings' => 1, 'seconds' => 8.9, 'note' => 'composer.lock, package-lock.json']],
+        'checks' => $checks, 'new' => [], 'reopened' => [], 'fixed' => [], 'notes' => ['The scanner asks the app through 127.0.0.1: what a visitor’s network adds — a CDN, a proxy — is not in this report.'],
+        'disclaimer' => 'An automated scan finds what its checks look for. It is not a penetration test by a person, and a clean report is not a proof of security.'];
+}
+
 /** @return array{0: int, 1: array}|null */
 function demoSixRoute(string $method, string $route, array $body, array $query, array &$s, array &$state, string $profile): ?array
 {
@@ -254,6 +392,108 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         return $job('waf.failure', ['mode' => $body['mode']]);
     }
 
+    // ── The Security Scanner ──
+    if ($is('GET', '/secscan')) {
+        return [200, ['data' => ['apps' => array_map(fn ($name) => demoSixScanStatus($s, $name), array_keys($s['apps'])), 'tools' => demoSixScanTools($s)]]];
+    }
+    if ($is('GET', '/secscan/tools')) {
+        return [200, ['data' => demoSixScanTools($s)]];
+    }
+    if ($is('POST', '/secscan/tools/(install|update)')) {
+        return $job('secscan.tools.'.$m[1], ['engines' => $body['engines'] ?? 'standard']);
+    }
+    if ($is('PUT', '/secscan/wpscan-token')) {
+        if (preg_match('/^[A-Za-z0-9_-]{16,128}$/', (string) ($body['token'] ?? '')) !== 1) {
+            return [422, ['error' => 'token is a token']];
+        }
+        $s['six']['wpscanToken'] = true;
+
+        return [200, ['data' => ['output' => '✓ The WPScan token is saved — its vulnerability database is read at the next scan']]];
+    }
+    if ($is('DELETE', '/secscan/wpscan-token')) {
+        $s['six']['wpscanToken'] = false;
+
+        return [200, ['data' => ['output' => '✓ The WPScan token is removed']]];
+    }
+    if ($app !== null && preg_match('#^/apps/[a-z0-9]+/secscan(/.*)?$#', $route, $mm) === 1) {
+        $sub = $mm[1] ?? '';
+        $scan = $s['six']['scan'][$app] ?? demoSixScanSeed($app);
+        if ($method === 'GET' && $sub === '') {
+            return [200, ['data' => demoSixScanStatus($s, $app)]];
+        }
+        if ($method === 'POST' && $sub === '') {
+            return $job('secscan.on', ['app' => $app, 'settings' => array_intersect_key($body, array_flip(['profile', 'schedule', 'at', 'day', 'notify', 'min_severity', 'errors']))]);
+        }
+        if ($method === 'PUT' && $sub === '') {
+            $settings = is_array($body['settings'] ?? null) ? $body['settings'] : [];
+            if (isset($settings['profile']) && ! in_array($settings['profile'], ['quick', 'standard', 'deep'], true)) {
+                return [422, ['error' => 'A scan that runs by itself is quick, standard or deep: pentest is started by hand']];
+            }
+            $s['six']['scan'][$app] = array_intersect_key($settings, array_flip(['profile', 'schedule', 'at', 'day', 'notify', 'min_severity', 'errors'])) + $scan;
+
+            return [200, ['data' => ['output' => "✓ Scanner settings of '{$app}' saved"]]];
+        }
+        if ($method === 'DELETE' && $sub === '') {
+            return $job('secscan.off', ['app' => $app, 'purge' => ! empty($query['purge'])]);
+        }
+        if ($method === 'POST' && $sub === '/scan') {
+            if (($body['profile'] ?? '') === 'pentest' && empty($body['pentest_confirmed'])) {
+                return [422, ['error' => 'The pentest profile submits forms and changes data: it needs pentest_confirmed']];
+            }
+
+            return $job('secscan.scan', ['app' => $app, 'profile' => $body['profile'] ?? $scan['profile']]);
+        }
+        if ($method === 'GET' && $sub === '/issues') {
+            $issues = demoSixScanIssues($app, $scan);
+            $status = (string) ($query['status'] ?? 'active');
+            $rows = array_values(array_filter($issues, fn ($it) => ($status === 'all' || ($status === 'active' ? in_array($it['status'], ['open', 'ack'], true) : $it['status'] === $status))
+                && (empty($query['severity']) || $it['severity'] === $query['severity']) && (empty($query['category']) || $it['category'] === $query['category'])));
+            $by = ['open' => 0, 'ack' => 0, 'fixed' => 0, 'false_positive' => 0];
+            foreach ($issues as $it) {
+                $by[$it['status']]++;
+            }
+            $st = demoSixScanStatus($s, $app);
+
+            return [200, ['data' => ['last' => $st['last'], 'counts' => $st['counts'], 'errors_open' => $st['errors_open'], 'by_status' => $by, 'issues' => $rows]]];
+        }
+        if ($method === 'PUT' && preg_match('#^/issues/([A-Z][A-Z0-9]{1,31}-[0-9]{1,6})$#', $sub, $im) === 1) {
+            $to = ['ack' => 'ack', 'fixed' => 'fixed', 'false-positive' => 'false_positive', 'reopen' => 'open'][$body['status'] ?? ''] ?? null;
+            if ($to === null) {
+                return [422, ['error' => 'status is ack, fixed, false-positive or reopen']];
+            }
+            $scan['marks'][$im[1]] = ['status' => $to, 'note' => (string) ($body['note'] ?? '')];
+            $s['six']['scan'][$app] = $scan;
+
+            return [200, ['data' => ['output' => "✓ {$im[1]}: {$to}"]]];
+        }
+        if ($method === 'GET' && $sub === '/reports') {
+            return [200, ['data' => demoSixScanReports($app, $scan)]];
+        }
+        if ($method === 'GET' && ($sub === '/report' || preg_match('#^/reports/([0-9A-Za-z._-]+)$#', $sub, $rm) === 1)) {
+            $report = demoSixScanReport($s, $app, $sub === '/report' ? 'latest' : $rm[1]);
+
+            return $report === null ? [404, ['error' => 'No such report']] : [200, ['data' => $report]];
+        }
+        if ($method === 'GET' && preg_match('#^/reports/([0-9A-Za-z._-]+)/page$#', $sub, $rm) === 1) {
+            $report = demoSixScanReport($s, $app, $rm[1]);
+            if ($report === null) {
+                return [404, ['error' => 'No such report']];
+            }
+            $rows = '';
+            foreach ($report['checks'] as $c) {
+                $rows .= '<tr><td>'.htmlspecialchars($c['status']).'</td><td>'.htmlspecialchars($c['severity']).'</td><td><strong>'.htmlspecialchars($c['title']).'</strong><br><small>'.htmlspecialchars($c['evidence']).'</small></td><td>'.htmlspecialchars($c['remedy']).'</td></tr>';
+            }
+            $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Security report — '.htmlspecialchars($app).' — '.htmlspecialchars($report['id']).'</title><style>body{font:14px/1.5 system-ui,sans-serif;margin:2rem;color:#14201a}h1{font-size:1.4rem}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5dad6;padding:.4rem .6rem;text-align:left;vertical-align:top}small{color:#5b675f}</style></head><body>'
+                .'<h1>Security report — '.htmlspecialchars($report['domain']).'</h1><p>'.htmlspecialchars($report['finished_at']).' · profile '.htmlspecialchars($report['profile']).' · score '.$report['score'].' ('.$report['grade'].')</p>'
+                .'<table><thead><tr><th>Result</th><th>Severity</th><th>Check</th><th>What to do</th></tr></thead><tbody>'.$rows.'</tbody></table><p><small>'.htmlspecialchars($report['disclaimer']).'</small></p></body></html>';
+
+            return [200, ['data' => ['output' => ($query['format'] ?? 'text') === 'html' ? $html : strip_tags(str_replace(['</tr>', '</p>', '</h1>'], "\n", $html))]]];
+        }
+        if ($method === 'GET' && $sub === '/errors') {
+            return [200, ['data' => ['app' => $app, 'errors' => array_values(array_filter(demoSixScanIssues($app, $scan), fn ($it) => $it['category'] === 'errors'))]]];
+        }
+    }
+
     return [404, ['error' => "No demo route for {$method} /api{$route}"]];
 }
 
@@ -313,6 +553,22 @@ function demoSixJob(array &$s, string $op, array $p): array
             $s['six']['waf'] = ['failure' => $p['mode']] + ($s['six']['waf'] ?? demoSixWafSeed($profile));
 
             return [true, $p['mode'] === 'closed' ? "✓ If the engine stops, nginx refuses the requests it would have checked (503)" : "✓ If the engine stops, requests pass unchecked", ['failure' => $p['mode']]];
+        case 'secscan.on':
+            $s['six']['scan'][$app] = ['enabled' => true, 'since' => gmdate('c')] + (array) ($p['settings'] ?? []) + ($s['six']['scan'][$app] ?? demoSixScanSeed($app));
+
+            return [true, "→ The Security Scanner for '{$app}'\n  ✓ engines: nuclei, testssl.sh, trivy\n  ✓ scheduled\n✓ On — the first scan: cipi secscan {$app} scan", ['app' => $app, 'enabled' => true]];
+        case 'secscan.off':
+            $s['six']['scan'][$app] = ['enabled' => false, 'marks' => []] + ($s['six']['scan'][$app] ?? demoSixScanSeed($app));
+
+            return [true, "✓ The Security Scanner is off for '{$app}'".(! empty($p['purge']) ? ' — its reports and its register are deleted' : ' — its reports are kept'), ['app' => $app, 'enabled' => false]];
+        case 'secscan.scan':
+            return [true, "→ Scanning '{$app}' ({$p['profile']})\n  ✓ Cipi's own checks: 48 checks, 5 failed\n  ✓ nuclei: 1 finding\n  ✓ testssl.sh: 1 finding\n  ✓ trivy: 1 finding\n✓ Score 61 (D) — 0 new, 0 reopened, 0 fixed", ['app' => $app, 'score' => 61, 'grade' => 'D']];
+        case 'secscan.tools.install':
+            $s['six']['scanTools'] = ['nuclei' => true, 'testssl' => true, 'trivy' => true, 'wpscan' => true] + (($p['engines'] ?? '') === 'all' ? ['nikto' => true, 'semgrep' => true, 'zap' => true] : []) + ($s['six']['scanTools'] ?? []);
+
+            return [true, "→ Installing the engines (".($p['engines'] ?? 'standard').")\n  ✓ nuclei\n  ✓ testssl.sh\n  ✓ trivy\n  ✓ wpscan\n✓ Installed", null];
+        case 'secscan.tools.update':
+            return [true, "→ Nuclei's templates\n  ✓ up to date\n→ WPScan's database\n  ✓ up to date", null];
     }
 
     return [true, '✓ Done', null];

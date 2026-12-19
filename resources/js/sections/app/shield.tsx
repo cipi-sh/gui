@@ -1,4 +1,4 @@
-import { Ban, Bot, FlaskConical, Gauge, Plus, ShieldCheck, ShieldOff, Sparkles, X } from 'lucide-react';
+import { Ban, Bot, FlaskConical, Gauge, Plus, ShieldCheck, ShieldOff, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
 import { Check, NativeSelect } from '@/components/details';
@@ -7,7 +7,7 @@ import { MetricsChart } from '@/components/metrics-chart';
 import { Notice } from '@/components/notice';
 import { Cards, Section, TableActions } from '@/components/page';
 import { Segmented } from '@/components/segmented';
-import { SaveBar, SixGate, SlotError, useDraft } from '@/components/six';
+import { AddLine, Chips, SaveBar, SixGate, SlotError, Tile, Title, splitList as split, useDraft } from '@/components/six';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,12 +27,6 @@ type Rules = { rate: Rate[]; ip: IpRule[]; block: string[]; bots: { lists: strin
 type Draft = { draft: Rules; set: (next: Rules | ((now: Rules) => Rules)) => void };
 type Event = { time: string; action: string; ip: string; method: string; uri: string; score?: number; rules: { id: number; msg: string; data?: string }[] };
 
-const Title = ({ Icon, children }: { Icon: typeof ShieldCheck; children: React.ReactNode }) => (
-    <span className="flex items-center gap-2">
-        <Icon className="size-4 shrink-0 text-muted-foreground" />
-        {children}
-    </span>
-);
 const ACTION: Record<string, ['high' | 'medium' | 'muted', string]> = { blocked: ['high', 'blocked'], 'would-block': ['medium', 'would block'], flagged: ['muted', 'flagged'] };
 const BOTS: Record<string, [string, string]> = {
     ai: ['AI crawlers', 'GPTBot, ClaudeBot, CCBot and the others that read sites to train models'],
@@ -40,11 +34,6 @@ const BOTS: Record<string, [string, string]> = {
     scanners: ['Scanners', 'sqlmap, nikto, nuclei, wpscan: tools that look for holes'],
     empty: ['No user agent', 'Requests that say nothing about who sends them'],
 };
-const split = (text: string) =>
-    text
-        .split(/[\s,]+/)
-        .map((part) => part.trim())
-        .filter(Boolean);
 /** Pick the settings of a WAF out of what the server says of it (its state is the server's, not ours to send back). */
 const wafOf = (waf: any): Waf => ({
     mode: waf.mode ?? 'off',
@@ -57,78 +46,6 @@ const wafOf = (waf: any): Waf => ({
     exclusions: waf.exclusions ?? [],
     skip: waf.skip ?? [],
 });
-
-/** One figure of the last day, with what it counts. */
-function Tile({ label, value, tone, children }: { label: string; value: React.ReactNode; tone?: 'danger' | 'warning'; children: React.ReactNode }) {
-    return (
-        <div className="border bg-card p-4">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
-            <p className={cn('mt-1 text-2xl font-bold tracking-tight num', tone === 'danger' && 'text-danger', tone === 'warning' && 'text-warning')}>{value}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{children}</p>
-        </div>
-    );
-}
-
-/** A list of short values with a way to take each away: paths, addresses, user agents. */
-function Chips({ items, onRemove, mono = true, empty }: { items: string[]; onRemove?: (item: string) => void; mono?: boolean; empty: string }) {
-    if (items.length === 0) {
-        return <p className="text-sm text-muted-foreground">{empty}</p>;
-    }
-
-    return (
-        <ul className="flex flex-wrap gap-1.5">
-            {items.map((item) => (
-                <li key={item}>
-                    <Badge variant="muted" className={cn('max-w-full gap-1 py-1', mono && 'font-mono')}>
-                        <span className="truncate">{item}</span>
-                        {onRemove && (
-                            <button type="button" className="-mr-1 hover:text-danger" aria-label={t('Remove :name', { name: item })} onClick={() => onRemove(item)}>
-                                <X className="size-3" />
-                            </button>
-                        )}
-                    </Badge>
-                </li>
-            ))}
-        </ul>
-    );
-}
-
-/** A field and its Add button on one line: what is typed joins the list above when it is one or several values. */
-function AddLine({ id, placeholder, label, onAdd, disabled }: { id: string; placeholder: string; label: string; onAdd: (values: string[]) => void; disabled?: boolean }) {
-    const [text, setText] = useState('');
-    const add = () => {
-        const values = split(text);
-        if (values.length > 0) {
-            onAdd(values);
-            setText('');
-        }
-    };
-
-    return (
-        <div className="flex gap-2">
-            <Input
-                id={id}
-                className="font-mono"
-                autoComplete="off"
-                spellCheck={false}
-                aria-label={label}
-                placeholder={placeholder}
-                value={text}
-                disabled={disabled}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                        e.preventDefault();
-                        add();
-                    }
-                }}
-            />
-            <Button type="button" variant="outline" className="shrink-0" onClick={add} disabled={disabled || text.trim() === ''}>
-                <Plus /> {t('Add')}
-            </Button>
-        </div>
-    );
-}
 
 function WafCard({ s, draft, set, can }: SectionProps & Draft & { can: boolean }) {
     const live = s.state.six.shield.waf;

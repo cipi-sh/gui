@@ -1,15 +1,18 @@
-import { RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
 import { Notice } from '@/components/notice';
 import { Secret, SecretList } from '@/components/secret';
 import { Terminal } from '@/components/terminal';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Screen } from '@/hooks/use-screen';
 import { t, tn, tServer } from '@/lib/i18n';
 import { tx } from '@/lib/tx';
+import { cn } from '@/lib/utils';
 
 type S = Screen<Record<string, any>, Record<string, any>>;
 
@@ -163,6 +166,95 @@ export function SaveBar({ count, onDiscard, onSave, busy, label, children }: { c
                     {label ?? t('Apply')}
                 </Button>
             </span>
+        </div>
+    );
+}
+
+/** A card's title with the sign of what it is about before it. */
+export function Title({ Icon, children }: { Icon: LucideIcon; children: ReactNode }) {
+    return (
+        <span className="flex items-center gap-2">
+            <Icon className="size-4 shrink-0 text-muted-foreground" />
+            {children}
+        </span>
+    );
+}
+
+/** What was typed as a list: values apart by commas or spaces. */
+export const splitList = (text: string) =>
+    text
+        .split(/[\s,]+/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+
+/** One figure, with what it counts under it: the tiles at the top of a section. */
+export function Tile({ label, value, tone, children }: { label: string; value: ReactNode; tone?: 'danger' | 'warning' | 'success'; children?: ReactNode }) {
+    return (
+        <div className="border bg-card p-4">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
+            <p className={cn('mt-1 text-2xl font-bold tracking-tight num', tone === 'danger' && 'text-danger', tone === 'warning' && 'text-warning', tone === 'success' && 'text-signal')}>{value}</p>
+            {children && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{children}</p>}
+        </div>
+    );
+}
+
+/** A list of short values with a way to take each away: paths, addresses, user agents. */
+export function Chips({ items, onRemove, mono = true, empty }: { items: string[]; onRemove?: (item: string) => void; mono?: boolean; empty: string }) {
+    if (items.length === 0) {
+        return <p className="text-sm text-muted-foreground">{empty}</p>;
+    }
+
+    return (
+        <ul className="flex flex-wrap gap-1.5">
+            {items.map((item) => (
+                <li key={item} className="max-w-full">
+                    <Badge variant="muted" className={cn('max-w-full gap-1 py-1', mono && 'font-mono')}>
+                        <span className="truncate">{item}</span>
+                        {onRemove && (
+                            <button type="button" className="-mr-1 hover:text-danger" aria-label={t('Remove :name', { name: item })} onClick={() => onRemove(item)}>
+                                <X className="size-3" />
+                            </button>
+                        )}
+                    </Badge>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/** A field and its Add button on one line: what is typed joins the list above, one value or several. */
+export function AddLine({ id, placeholder, label, onAdd, disabled }: { id: string; placeholder: string; label: string; onAdd: (values: string[]) => void; disabled?: boolean }) {
+    const [text, setText] = useState('');
+    const add = () => {
+        const values = splitList(text);
+        if (values.length > 0) {
+            onAdd(values);
+            setText('');
+        }
+    };
+
+    return (
+        <div className="flex gap-2">
+            <Input
+                id={id}
+                className="font-mono"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label={label}
+                placeholder={placeholder}
+                value={text}
+                disabled={disabled}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        add();
+                    }
+                }}
+            />
+            <Button type="button" variant="outline" className="shrink-0" onClick={add} disabled={disabled || text.trim() === ''}>
+                <Plus /> {t('Add')}
+            </Button>
         </div>
     );
 }

@@ -13,6 +13,7 @@ import { Overview } from './overview';
 import { Previews } from './previews';
 import { Routing } from './routing';
 import { Sbom } from './sbom';
+import { Scanner } from './scanner';
 import { Serverless } from './serverless';
 import { Shield } from './shield';
 import { Artisan, AuthJson, Commands } from './tools';
@@ -42,4 +43,5 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     metrics: AppMetrics,
     logs: AppLogs,
     shield: Shield,
+    scanner: Scanner,
 };
