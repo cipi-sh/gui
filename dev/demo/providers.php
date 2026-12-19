@@ -1,0 +1,192 @@
+<?php
+
+/**
+ * The providers of the panel's integrations, for the demo: Cloudflare, DigitalOcean, AWS, Sentry, Oh Dear,
+ * Aikido and Mailgun answer here with invented data in the shapes of their APIs, so the Infrastructure pages
+ * show what they show for real (and the screenshots of cipi.sh can be taken from them).
+ *
+ * Loaded by the demo host when CIPI_DEMO_PROVIDERS=1 (dev/demo.sh --providers): Http::fake() for those hosts
+ * only — every other request, the demo servers' API included, goes out as it would. The accounts they
+ * answer for are made by `php dev/demo/seed.php --providers`. Nothing here ever reaches a provider.
+ *
+ * The addresses are the demo servers' (production 203.0.113.24, clients 198.51.100.42, staging
+ * 203.0.113.77): DNS records and machines that point at them are shown by the names of the panel's servers.
+ */
+
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+
+return function (): void {
+    $now = time();
+    $iso = fn (int $ago) => gmdate('Y-m-d\TH:i:s\Z', $now - $ago);
+    $json = fn (array $body, int $status = 200) => Http::response($body, $status);
+
+    // ── Cloudflare ──
+    $zones = [
+        ['id' => 'z1', 'name' => 'example.com', 'status' => 'active', 'paused' => false, 'plan' => ['name' => 'Pro Website'], 'name_servers' => ['ada.ns.cloudflare.com', 'tom.ns.cloudflare.com'], 'account' => ['id' => 'a1', 'name' => 'Example Agency']],
+        ['id' => 'z2', 'name' => 'example.org', 'status' => 'active', 'paused' => false, 'plan' => ['name' => 'Free Website'], 'name_servers' => ['ada.ns.cloudflare.com', 'tom.ns.cloudflare.com'], 'account' => ['id' => 'a1', 'name' => 'Example Agency']],
+        ['id' => 'z3', 'name' => 'example.net', 'status' => 'pending', 'paused' => false, 'plan' => ['name' => 'Free Website'], 'name_servers' => ['ada.ns.cloudflare.com', 'tom.ns.cloudflare.com'], 'account' => ['id' => 'a1', 'name' => 'Example Agency']],
+    ];
+    $records = [
+        ['id' => 'r1', 'type' => 'A', 'name' => 'example.com', 'content' => '203.0.113.24', 'proxied' => true, 'ttl' => 1, 'comment' => 'shop'],
+        ['id' => 'r2', 'type' => 'CNAME', 'name' => 'www.example.com', 'content' => 'example.com', 'proxied' => true, 'ttl' => 1, 'comment' => null],
+        ['id' => 'r3', 'type' => 'A', 'name' => 'api.example.com', 'content' => '203.0.113.24', 'proxied' => true, 'ttl' => 1, 'comment' => null],
+        ['id' => 'r4', 'type' => 'A', 'name' => 'blog.example.com', 'content' => '203.0.113.24', 'proxied' => false, 'ttl' => 1, 'comment' => 'WordPress'],
+        ['id' => 'r5', 'type' => 'A', 'name' => '*.clients.example.com', 'content' => '198.51.100.42', 'proxied' => false, 'ttl' => 300, 'comment' => 'client sites'],
+        ['id' => 'r6', 'type' => 'A', 'name' => 'staging.example.com', 'content' => '203.0.113.77', 'proxied' => false, 'ttl' => 1, 'comment' => null],
+        ['id' => 'r7', 'type' => 'AAAA', 'name' => 'example.com', 'content' => '2001:db8:24::1', 'proxied' => true, 'ttl' => 1, 'comment' => null],
+        ['id' => 'r8', 'type' => 'MX', 'name' => 'example.com', 'content' => 'mx1.mail.example.net', 'proxied' => false, 'ttl' => 3600, 'priority' => 10, 'comment' => null],
+        ['id' => 'r9', 'type' => 'TXT', 'name' => 'example.com', 'content' => '"v=spf1 include:mailgun.org ip4:203.0.113.24 ~all"', 'proxied' => false, 'ttl' => 1, 'comment' => null],
+        ['id' => 'r10', 'type' => 'TXT', 'name' => '_dmarc.example.com', 'content' => '"v=DMARC1; p=quarantine; rua=mailto:dmarc@example.com"', 'proxied' => false, 'ttl' => 1, 'comment' => null],
+    ];
+    $cf = fn (array $result) => ['success' => true, 'errors' => [], 'result' => $result, 'result_info' => ['page' => 1, 'total_pages' => 1, 'count' => count($result)]];
+
+    // ── DigitalOcean ──
+    $droplet = fn (int $id, string $name, string $status, string $ip, string $size, string $region, string $image, int $days) => [
+        'id' => $id, 'name' => $name, 'status' => $status, 'size_slug' => $size, 'region' => ['slug' => $region, 'name' => strtoupper($region)],
+        'image' => ['distribution' => 'Ubuntu', 'name' => $image], 'created_at' => $iso($days * 86400), 'memory' => 4096, 'vcpus' => 2, 'disk' => 80,
+        'networks' => ['v4' => [['type' => 'public', 'ip_address' => $ip], ['type' => 'private', 'ip_address' => '10.110.0.'.($id % 200)]]],
+    ];
+    $droplets = [
+        $droplet(412300011, 'clients', 'active', '198.51.100.42', 's-2vcpu-4gb', 'nyc1', '24.04 (LTS) x64', 214),
+        $droplet(412300012, 'agency-tools', 'active', '198.51.100.57', 's-1vcpu-2gb', 'nyc1', '24.04 (LTS) x64', 98),
+        $droplet(412300013, 'clients-db-replica', 'active', '198.51.100.61', 's-2vcpu-4gb', 'nyc3', '24.04 (LTS) x64', 41),
+        $droplet(412300014, 'old-wordpress', 'off', '198.51.100.88', 's-1vcpu-1gb', 'ams3', '22.04 (LTS) x64', 612),
+    ];
+
+    // ── AWS (EC2 in Frankfurt; the Query API answers XML) ──
+    $instance = fn (string $id, string $name, string $state, ?string $public, string $private, string $type, string $zone) => '<item><instanceId>'.$id.'</instanceId><imageId>ami-0a5b9c1d2e3f40516</imageId>'
+        .'<instanceState><code>'.($state === 'running' ? 16 : 80).'</code><name>'.$state.'</name></instanceState><privateIpAddress>'.$private.'</privateIpAddress>'
+        .($public !== null ? '<ipAddress>'.$public.'</ipAddress>' : '').'<instanceType>'.$type.'</instanceType><launchTime>'.$iso(86400 * 30).'</launchTime>'
+        .'<placement><availabilityZone>'.$zone.'</availabilityZone></placement><architecture>x86_64</architecture>'
+        .'<tagSet><item><key>Name</key><value>'.$name.'</value></item></tagSet></item>';
+    $ec2 = '<?xml version="1.0" encoding="UTF-8"?><DescribeInstancesResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/"><requestId>8f1e2d3c-demo</requestId><reservationSet>'
+        .'<item><reservationId>r-0a1b2c3d4e5f60718</reservationId><instancesSet>'
+        .$instance('i-0f3a2b1c4d5e60718', 'staging', 'running', '203.0.113.77', '172.31.20.14', 't3.medium', 'eu-central-1a')
+        .$instance('i-0a9b8c7d6e5f40312', 'reports-worker', 'running', '203.0.113.91', '172.31.24.52', 'c7i.large', 'eu-central-1b')
+        .$instance('i-0c1d2e3f4a5b60927', 'bastion', 'stopped', null, '172.31.3.9', 't3.micro', 'eu-central-1a')
+        .'</instancesSet></item></reservationSet></DescribeInstancesResponse>';
+    $sts = '<GetCallerIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><GetCallerIdentityResult><Arn>arn:aws:iam::123456789012:user/cipi-panel</Arn><UserId>AIDADEMO</UserId><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>';
+
+    // ── Sentry ──
+    $issue = fn (int $id, string $short, string $title, string $culprit, string $level, int $count, int $users, int $ago, string $project) => [
+        'id' => (string) $id, 'shortId' => $short, 'title' => $title, 'culprit' => $culprit, 'level' => $level, 'count' => (string) $count, 'userCount' => $users,
+        'lastSeen' => $iso($ago), 'firstSeen' => $iso($ago + 86400 * 3), 'permalink' => 'https://example.sentry.io/issues/'.$id.'/', 'status' => 'unresolved',
+        'project' => ['slug' => $project, 'name' => $project],
+    ];
+    $issues = [
+        $issue(4821, 'SHOP-3K', 'Illuminate\Database\QueryException: SQLSTATE[40001]: Serialization failure: 1213 Deadlock found', 'App\Jobs\SyncStock::handle', 'error', 184, 0, 420, 'shop'),
+        $issue(4819, 'SHOP-3J', 'Stripe\Exception\CardException: Your card was declined.', 'App\Http\Controllers\CheckoutController@pay', 'warning', 61, 52, 1800, 'shop'),
+        $issue(4790, 'API-1Q', 'ErrorException: Undefined array key "currency"', 'App\Http\Resources\OrderResource::toArray', 'error', 23, 9, 7200, 'api'),
+        $issue(4775, 'BILLING-8', 'Symfony\Component\HttpKernel\Exception\NotFoundHttpException: No route found for "GET /invoice/download"', 'App\Controller\InvoiceController', 'info', 12, 7, 86400, 'billing'),
+        $issue(4702, 'API-1M', 'GuzzleHttp\Exception\ConnectException: cURL error 28: Operation timed out after 10001 milliseconds', 'App\Services\Shipping::rates', 'error', 9, 4, 3 * 86400, 'api'),
+    ];
+
+    // ── Oh Dear ──
+    $check = fn (string $type, string $result) => ['type' => $type, 'enabled' => true, 'latest_run_result' => $result, 'label' => ucfirst(str_replace('_', ' ', $type))];
+    $monitor = fn (int $id, string $url, string $overall, string $uptime, string $cert, string $links, int $ago) => [
+        'id' => $id, 'url' => $url, 'label' => '', 'type' => 'http', 'summarized_check_result' => $overall, 'latest_run_date' => gmdate('Y-m-d H:i:s', $now - $ago),
+        'checks' => [$check('uptime', $uptime), $check('certificate_health', $cert), $check('broken_links', $links), $check('performance', 'succeeded')],
+    ];
+    $monitors = [
+        $monitor(101, 'https://shop.example.com', 'succeeded', 'succeeded', 'succeeded', 'succeeded', 60),
+        $monitor(102, 'https://api.example.com', 'succeeded', 'succeeded', 'succeeded', 'succeeded', 60),
+        $monitor(103, 'https://blog.example.com', 'warning', 'succeeded', 'succeeded', 'warning', 120),
+        $monitor(104, 'https://bakery.example.org', 'failed', 'failed', 'succeeded', 'succeeded', 60),
+        $monitor(105, 'https://billing.example.org', 'succeeded', 'succeeded', 'warning', 'succeeded', 180),
+    ];
+
+    // ── Aikido ──
+    $group = fn (int $id, string $severity, string $title, string $type, array $where, int $minutes, int $ago) => [
+        'id' => $id, 'severity' => $severity, 'severity_score' => ['critical' => 95, 'high' => 75, 'medium' => 50, 'low' => 20][$severity], 'title' => $title, 'type' => $type,
+        'locations' => array_map(fn ($n) => ['type' => 'code_repository', 'name' => $n], $where), 'time_to_fix_minutes' => $minutes, 'first_detected_at' => $now - $ago, 'status' => 'open',
+    ];
+    $groups = [
+        $group(9001, 'critical', 'Remote code execution in a dependency of the PDF renderer', 'open_source', ['example-agency/shop'], 15, 3 * 86400),
+        $group(9002, 'high', 'An AWS access key committed to the repository', 'leaked_secret', ['example-agency/billing'], 30, 86400),
+        $group(9003, 'high', 'SQL built from a request parameter', 'sast', ['example-agency/api'], 45, 6 * 86400),
+        $group(9004, 'medium', 'Laravel 12.x: a framework patch release is out', 'open_source', ['example-agency/shop', 'example-agency/api'], 10, 9 * 86400),
+        $group(9005, 'low', 'Missing Content-Security-Policy header', 'surface_monitoring', ['shop.example.com'], 20, 14 * 86400),
+    ];
+
+    // ── Mailgun (EU) ──
+    $mgDomains = [
+        ['name' => 'mg.example.com', 'state' => 'active', 'type' => 'custom', 'created_at' => gmdate('D, d M Y H:i:s', $now - 400 * 86400).' GMT'],
+        ['name' => 'mg.example.org', 'state' => 'unverified', 'type' => 'custom', 'created_at' => gmdate('D, d M Y H:i:s', $now - 2 * 86400).' GMT'],
+    ];
+    $mgRecords = fn (string $d) => [
+        'domain' => ['name' => $d, 'state' => $d === 'mg.example.com' ? 'active' : 'unverified'],
+        'sending_dns_records' => [
+            ['record_type' => 'TXT', 'name' => $d, 'value' => 'v=spf1 include:mailgun.org ~all', 'valid' => $d === 'mg.example.com' ? 'valid' : 'unknown'],
+            ['record_type' => 'TXT', 'name' => 'pic._domainkey.'.$d, 'value' => 'k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx3pIYtm3Zf8l0demoKey', 'valid' => $d === 'mg.example.com' ? 'valid' : 'unknown'],
+            ['record_type' => 'CNAME', 'name' => 'email.'.$d, 'value' => 'eu.mailgun.org', 'valid' => 'valid'],
+        ],
+        'receiving_dns_records' => [
+            ['record_type' => 'MX', 'value' => 'mxa.eu.mailgun.org', 'priority' => '10', 'valid' => 'unknown'],
+            ['record_type' => 'MX', 'value' => 'mxb.eu.mailgun.org', 'priority' => '10', 'valid' => 'unknown'],
+        ],
+    ];
+
+    Http::fake([
+        // Cloudflare: zones, their DNS records (a new one is taken), accounts.
+        'api.cloudflare.com/client/v4/accounts*' => $json($cf([['id' => 'a1', 'name' => 'Example Agency']])),
+        'api.cloudflare.com/client/v4/zones/*/dns_records*' => function (Request $r) use ($json, $cf, $records) {
+            if ($r->method() !== 'GET') {
+                return $json(['success' => true, 'errors' => [], 'result' => ['id' => 'r'.random_int(100, 999)] + (array) $r->data()]);
+            }
+            parse_str((string) parse_url($r->url(), PHP_URL_QUERY), $q);
+            $rows = array_values(array_filter($records, fn ($rec) => (! isset($q['name']) || $rec['name'] === $q['name']) && (! isset($q['type']) || $rec['type'] === $q['type'])));
+
+            return $json($cf(str_contains($r->url(), '/zones/z1/') ? $rows : []));
+        },
+        'api.cloudflare.com/client/v4/zones*' => function (Request $r) use ($json, $cf, $zones) {
+            parse_str((string) parse_url($r->url(), PHP_URL_QUERY), $q);
+
+            return $json($cf(array_values(array_filter($zones, fn ($z) => ! isset($q['name']) || $z['name'] === $q['name']))));
+        },
+        'api.cloudflare.com/client/v4/user/tokens/verify' => $json($cf(['id' => 't1', 'status' => 'active'])),
+
+        // DigitalOcean
+        'api.digitalocean.com/v2/account' => $json(['account' => ['email' => 'ops@example.com', 'status' => 'active', 'droplet_limit' => 25, 'team' => ['name' => 'Example Agency']]]),
+        'api.digitalocean.com/v2/customers/my/balance' => $json(['month_to_date_balance' => '0.00', 'account_balance' => '0.00', 'month_to_date_usage' => '58.40']),
+        'api.digitalocean.com/v2/droplets*' => $json(['droplets' => $droplets, 'links' => [], 'meta' => ['total' => count($droplets)]]),
+
+        // AWS: STS for who, EC2 for the machines.
+        '*.amazonaws.com/*' => function (Request $r) use ($ec2, $sts) {
+            $action = '';
+            parse_str($r->body(), $form);
+            $action = (string) ($form['Action'] ?? '');
+
+            return Http::response(match ($action) {
+                'GetCallerIdentity' => $sts,
+                'DescribeInstances' => $ec2,
+                default => '<'.$action.'Response><requestId>demo</requestId></'.$action.'Response>',
+            }, 200, ['Content-Type' => 'text/xml']);
+        },
+
+        // Sentry
+        'sentry.io/api/0/organizations/example/issues/*' => $json($issues),
+        'sentry.io/api/0/organizations/example/projects/*' => $json([['slug' => 'shop', 'name' => 'shop', 'platform' => 'php-laravel'], ['slug' => 'api', 'name' => 'api', 'platform' => 'php-laravel'], ['slug' => 'billing', 'name' => 'billing', 'platform' => 'php-symfony']]),
+        'sentry.io/api/0/organizations/example/releases/*' => $json([]),
+        'sentry.io/api/0/organizations/example/*' => $json(['slug' => 'example', 'name' => 'Example Agency']),
+
+        // Oh Dear
+        'ohdear.app/api/me' => $json(['name' => 'Ops', 'email' => 'ops@example.com', 'teams' => [['id' => 1, 'name' => 'Example Agency']]]),
+        'ohdear.app/api/monitors*' => $json(['data' => $monitors, 'links' => ['next' => null]]),
+        'ohdear.app/api/status-pages*' => $json(['data' => [], 'links' => ['next' => null]]),
+
+        // Aikido: the token, then the workspace and the issue groups.
+        'app.aikido.dev/api/oauth/token' => $json(['access_token' => 'demo-token', 'token_type' => 'bearer', 'expires_in' => 3600]),
+        'app.aikido.dev/api/public/v1/workspace' => $json(['id' => 1, 'name' => 'Example Agency']),
+        'app.aikido.dev/api/public/v1/issues/counts' => $json(['issue_groups' => ['critical' => 1, 'high' => 2, 'medium' => 1, 'low' => 1, 'all' => 5]]),
+        'app.aikido.dev/api/public/v1/open-issue-groups*' => function (Request $r) use ($json, $groups) {
+            parse_str((string) parse_url($r->url(), PHP_URL_QUERY), $q);
+
+            return $json(($q['filter_status'] ?? 'open') === 'open' && (int) ($q['page'] ?? 0) === 0 ? $groups : []);
+        },
+
+        // Mailgun
+        'api.eu.mailgun.net/v4/domains/*' => fn (Request $r) => $json($mgRecords(rawurldecode(explode('/', (string) parse_url($r->url(), PHP_URL_PATH))[3] ?? ''))),
+        'api.eu.mailgun.net/v4/domains*' => $json(['total_count' => count($mgDomains), 'items' => $mgDomains]),
+    ]);
+};

@@ -52,14 +52,23 @@ Registers the three demo servers (ids 1–3) and resets the admin user.
 
 ## Screenshots
 
-The images in `docs/screenshots` (and the copies on cipi.sh) come from the demo, taken by `dev/screenshots.mjs` with the Google Chrome installed on the machine, headless, over the DevTools protocol — no npm dependencies. With the demo running (`./dev/demo.sh --reset`, ideally with the Herd hostnames so the server hosts read `fra1.cipi-demo.test`):
+The images in `docs/screenshots` (and the copies on cipi.sh, `website/img/gui`) come from the demo, taken by `dev/screenshots.py` — Python 3 with Playwright (`pip install playwright pillow`) and the Chrome installed on the machine. Each shot is one part of a page — a card, a dialog, a page's head and its cards — at its own size and twice the pixels, in light and dark (`<name>-light.webp`, `<name>.webp`), so that on the site it is shown at its own size and never stretched. What each shot opens, does and frames is in `dev/screenshots_list.py`; the states the captions on cipi.sh describe (the server's domain, an SFTP destination, HTTP/3 on…) are set first, through the demo API.
+
+The demo is the one of the screenshots: the integrations (`--providers`), the admin's passkeys and two-factor sign-in, a team and a pending invite (`--shots`), and the demo API on port 80 of real-looking hostnames, so the panel shows `fra1.example.com` and not a port:
 
 ```bash
-node dev/screenshots.mjs              # every screenshot, into docs/screenshots
-node dev/screenshots.mjs apps apps-light app-deploy   # only these
+echo '127.0.0.1 fra1.example.com nyc1.example.com staging.example.com panel.example.com' | sudo tee -a /etc/hosts
+sudo env CIPI_DEMO_STATE="$PWD/dev/demo/storage/state.json" php -S 0.0.0.0:80 dev/demo/api/index.php &
+CIPI_DEMO_URL='http://{profile}.example.com' ./dev/demo.sh --reset --providers --shots
+
+export CIPI_SHOTS_URL=http://panel.example.com:8000 CIPI_SHOTS_DEMO=http://127.0.0.1
+python3 dev/screenshots.py                     # every shot, into docs/screenshots
+python3 dev/screenshots.py apps app-deploy     # only these
+python3 dev/screenshots.py --list              # the names, with what each frames
+python3 dev/screenshots.py --clips             # the whole pages the clips of cipi.sh play (dev/clips_list.py)
 ```
 
-It signs in as the demo admin, makes `production` the current server, and renders each page at 1440×900 (2×), full height, dark and light, plus three phone shots at 390×844 (3×); a few shots are one card only (`mesh-join`, `mesh-joined`, `app-object-cache`, `app-page-cache-memory`, `app-valkey`). The last shots join a mesh network, create an app and deploy one, so the demo state changes: `./dev/demo.sh --reset` afterwards. `CIPI_SHOTS_CHROME` points at another Chrome binary (the one macOS or Linux has is found by itself), `CIPI_SHOTS_CHROME_FLAGS` adds flags to it, `CIPI_SHOTS_URL` points at a panel other than `http://127.0.0.1:8000`. Copy the files you want on the website to `website/img/gui` by hand.
+The sign-in's second step takes a code of the demo's authenticator secret, computed by the script. Some shots change the demo (an app made, a deploy, a channel edited): run them on a fresh one, and `./dev/demo.sh --reset` afterwards. `CIPI_SHOTS_CHROME` points at another Chrome, `CIPI_SHOTS_OUT` at another folder. On cipi.sh, the images go to `img/gui`; with `--clips`, `clips.json` goes to `_source/clips.json` and `python3 scripts/clips.py` writes the clips from it.
 
 Without a Chrome at hand, GitHub does it: the **screenshots** workflow (Actions → screenshots → Run workflow, on any branch; an empty list is every shot) sets the demo up on a runner, takes the shots and commits the changed files to `docs/screenshots` on that branch. A push whose commit message has `[screenshots]` — or `[screenshots mesh-join mesh-joined]` for some of them — runs it too.
 

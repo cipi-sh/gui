@@ -616,7 +616,7 @@ function handle(string $method, string $route, array $body, array $query, string
 
     // Backups: the status, the setup on the server, destinations — S3 buckets
     // and SFTP servers on a par — the encryption key and the retention (Cipi 5.19)
-    if ($r('/backups(/runs|/destinations|/destinations/test|/destinations/[a-z0-9_-]+(?:/key)?|/config|/key|/key/rotate|/prune|/profiles|/profiles/[a-z0-9-]+(?:/enable|/disable)?)?')) {
+    if ($r('/backups(/_demo|/runs|/destinations|/destinations/test|/destinations/[a-z0-9_-]+(?:/key)?|/config|/key|/key/rotate|/prune|/profiles|/profiles/[a-z0-9-]+(?:/enable|/disable)?)?')) {
         return backupsRoute($method, $p(1), $body, $s, $state, $profile);
     }
     // How the server updates Cipi (Cipi 5.18): signature check and delay
@@ -731,10 +731,12 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
 
             return $job('preview-create', ['branch' => $branch, 'keep' => (bool) ($body['keep'] ?? false), 'db' => (string) ($body['db'] ?? 'empty')]);
         case $sub === '/run-commands' && $method === 'GET':
-            $type = $isNode ? 'node' : ($isCustom ? 'custom' : 'laravel');
+            $type = $isNode ? 'node' : (in_array($info['framework'] ?? null, ['symfony', 'wordpress'], true) ? $info['framework'] : ($isCustom ? 'custom' : 'laravel'));
 
             return [200, ['data' => ['app' => $name, 'type' => $type, 'commands' => ['composer', 'npm', 'php', 'node', 'wp', 'git', 'ls', 'du'], 'suggested' => match ($type) {
                 'node' => ['npm ci', 'npm run build', 'npm ls --depth=0', 'node --version', 'du -sh .'],
+                'symfony' => ['php bin/console about', 'php bin/console cache:clear', 'php bin/console doctrine:migrations:status', 'php bin/console messenger:stats', 'php bin/console debug:router', 'composer install --no-dev --no-interaction'],
+                'wordpress' => ['wp core version', 'wp plugin list', 'wp theme list', 'wp cache flush', 'wp cron event list', 'wp option get siteurl'],
                 'custom' => ['ls -al', 'du -sh .', 'git status', 'composer install --no-dev --no-interaction', 'php -v'],
                 default => ['composer install --no-dev --no-interaction', 'composer dump-autoload --optimize', 'npm ci', 'npm run build', 'ls -al', 'du -sh .'],
             }]]];
@@ -1800,6 +1802,12 @@ function backupsRoute(string $method, string $sub, array $body, array &$s, array
         'encryption_key' => 'q8Vd2kLx0Rf7Tn3Yb6Wm1Pz9Hs4Gc5Ja8Ue2Io7Kl0Mn3Bv6Cx9Zq1Wd4Ef7Rt2Yu',
         'profile_to' => ['local', 's3'], 'configured_at' => null,
     ];
+    // The demo's own reset (dev/screenshots.py): backups as the server starts, not set up on staging.
+    if ($sub === '/_demo' && $method === 'DELETE') {
+        unset($s['backup_demo']);
+
+        return [200, ['data' => ['reset' => true]]];
+    }
     $b = &$s['backup_demo'];
     $apps = array_keys($s['apps']);
     $dbs = array_map(fn ($a) => ['engine' => 'mariadb', 'name' => $a], array_values(array_filter($apps, fn ($a) => empty($s['apps'][$a]['info']['node']))));
@@ -3264,7 +3272,7 @@ function deployKeyView(array &$s, string $name): array
 
 function publicApp(array $info, bool $show): array
 {
-    $keys = ['app', 'domain', 'php', 'branch', 'env', 'repository', 'aliases', 'engine', 'octane', 'octane_port', 'node', 'node_mode', 'node_version', 'www_redirect', 'redirect', 'redirects', 'proxies', 'force_https', 'suspended', 'basic_auth', 'created_at'];
+    $keys = ['app', 'domain', 'php', 'branch', 'env', 'repository', 'aliases', 'engine', 'octane', 'octane_port', 'node', 'node_mode', 'node_version', 'framework', 'www_redirect', 'redirect', 'redirects', 'proxies', 'force_https', 'suspended', 'basic_auth', 'created_at'];
     if ($show) {
         $keys = array_merge($keys, ['custom', 'docroot', 'horizon']);
     }

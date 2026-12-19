@@ -4,6 +4,10 @@
 #
 #   ./dev/demo.sh            # demo API on :8787, panel on :8000
 #   ./dev/demo.sh --reset    # also forget every change made in the demo
+#   ./dev/demo.sh --providers   # also the integrations: Cloudflare, DigitalOcean, AWS, Sentry,
+#                               # Oh Dear, Aikido, Mailgun answered by dev/demo/providers.php
+#   ./dev/demo.sh --shots       # also what the screenshots show: the admin's passkeys and
+#                               # two-factor sign-in, a team and a pending invite (dev/screenshots.py)
 #
 # With Laravel Herd you can serve the demo API on real-looking hostnames:
 #   (cd dev/demo/api && herd link cipi-demo && herd secure cipi-demo)
@@ -20,14 +24,24 @@ if [[ ! -f "${HOST}/artisan" ]]; then
     "${ROOT}/dev/setup.sh"
 fi
 
-if [[ "${1:-}" == "--reset" ]]; then
+PROVIDERS=false
+SHOTS=false
+for arg in "$@"; do
+    [[ "$arg" == "--providers" ]] && PROVIDERS=true
+    [[ "$arg" == "--shots" ]] && SHOTS=true
+done
+ENV_FILE="${HOST}/.env"
+sed -i.bak '/^CIPI_DEMO_PROVIDERS=/d' "${ENV_FILE}" && rm -f "${ENV_FILE}.bak"
+[[ "${PROVIDERS}" == true ]] && echo 'CIPI_DEMO_PROVIDERS=1' >> "${ENV_FILE}"
+
+if [[ " $* " == *" --reset "* ]]; then
     rm -f "${ROOT}/dev/demo/storage/state.json"
     echo "==> Demo state reset"
 fi
 mkdir -p "${ROOT}/dev/demo/storage"
 
 echo "==> Registering demo servers (${URL_PATTERN})"
-php "${ROOT}/dev/demo/seed.php" "${URL_PATTERN}"
+php "${ROOT}/dev/demo/seed.php" "${URL_PATTERN}" $([[ "${PROVIDERS}" == true ]] && echo --providers) $([[ "${SHOTS}" == true ]] && echo --shots)
 
 pids=()
 cleanup() { for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done; }
