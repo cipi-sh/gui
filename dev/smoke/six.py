@@ -299,6 +299,29 @@ async def server_security(page):
     check('server shield: an older server says so', True)
 
 
+async def server_web(page):
+    demo('DELETE', '/nyc1/api/six/_demo')
+    await page.goto(BASE + '/server/1?tab=traffic', wait_until='networkidle')
+    await expect(page.get_by_text('How long requests take')).to_be_visible(timeout=12000)
+    check('server traffic: every app side by side', await page.get_by_role('link', name='shopapi').count() == 1)
+    await page.get_by_role('tab', name='7 days').click()
+    await expect(page.get_by_role('tab', name='7 days')).to_have_attribute('aria-selected', 'true', timeout=12000)
+    await page.goto(BASE + '/server/2?tab=analytics', wait_until='networkidle')
+    await page.get_by_role('button', name='Download the list').click()
+    await job_done(page)
+    await expect(page.get_by_role('button', name='Update the list')).to_be_visible(timeout=12000)
+    check('server analytics: the country list is downloaded', True)
+    await page.goto(BASE + '/server/2?tab=optimizer', wait_until='networkidle')
+    await page.get_by_role('button', name='Install it').click()
+    await job_done(page)
+    await expect(page.get_by_text('The engine is not installed')).to_have_count(0, timeout=12000)
+    check('server optimizer: the engine is installed', True)
+    await page.goto(BASE + '/server/1?tab=wordpress', wait_until='networkidle')
+    await expect(page.get_by_role('link', name='blog')).to_be_visible(timeout=12000)
+    check('server wordpress: the WordPress sites and what waits', await page.get_by_text('Cipi, with a snapshot').count() == 1)
+    demo('DELETE', '/nyc1/api/six/_demo')
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
@@ -309,6 +332,7 @@ async def main():
         await wordpress(page)
         await cache(page)
         await server_security(page)
+        await server_web(page)
         done(page)
 
 asyncio.run(main())

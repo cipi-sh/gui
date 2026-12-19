@@ -17,6 +17,7 @@ import { Services } from './services';
 import { Packages, Search } from './stack';
 import { Sync } from './sync';
 import { Updates } from './updates';
+import { ServerAnalytics, ServerOptimizer, ServerTraffic, ServerWordpress } from './web';
 import { ZeroTrust } from './zero-trust';
 import { Health, Monitor } from './status';
 import type { SectionProps } from './types';
@@ -50,4 +51,8 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     shield: ServerShield,
     scanner: ServerScanner,
     encryption: ServerEncryption,
+    traffic: ServerTraffic,
+    analytics: ServerAnalytics,
+    optimizer: ServerOptimizer,
+    wordpress: ServerWordpress,
 };

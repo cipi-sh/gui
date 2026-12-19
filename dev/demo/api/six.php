@@ -567,7 +567,7 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
     $is = function (string $verb, string $pattern) use ($method, $route, &$m): bool {
         return $method === $verb && preg_match('#^'.$pattern.'$#', $route, $m) === 1;
     };
-    $six = '(shield|waf|secscan|balancers|optimizer|traffic|analytics|swap|wordpress|docker|mailer|storage|encryption|logs/forward)';
+    $six = '(six|shield|waf|secscan|balancers|optimizer|traffic|analytics|swap|wordpress|docker|mailer|storage|encryption|logs/forward)';
     if (preg_match('#^/'.$six.'(/|$)#', $route) !== 1 && preg_match('#^/apps/[a-z0-9]+/(shield|waf|secscan|optimizer|traffic|analytics|wordpress)(/|$)#', $route) !== 1
         && preg_match('#^/(dbs/pitr|dbs/slowlog|dbs/[a-z0-9_]+/pitr|ssh/port|firewall/real-ip/)#', $route) !== 1 && preg_match('#^/apps/[a-z0-9]+/cache/(params|warm)$#', $route) !== 1) {
         return null;
@@ -714,6 +714,12 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
     }
     if ($is('POST', '/secscan/tools/(install|update)')) {
         return $job('secscan.tools.'.$m[1], ['engines' => $body['engines'] ?? 'standard']);
+    }
+    if ($is('DELETE', '/six/_demo')) {
+        // Only in the demo: every Cipi 6 state of this server as seeded, so a smoke test starts alike.
+        $s['six'] = ['profile' => $profile];
+
+        return [200, ['data' => ['reset' => true]]];
     }
     if ($is('DELETE', '/secscan/tools/_demo')) {
         unset($s['six']['scanTools']);   // only in the demo: as seeded
