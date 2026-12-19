@@ -45,9 +45,9 @@ export function PhpIni({ s, view, ask }: { s: Screen<any, any>; view: PhpIniView
                 <TableHeader>
                     <TableRow>
                         <TableHead>{t('Setting')}</TableHead>
-                        <TableHead className="w-48 min-w-32">{t('Value')}</TableHead>
-                        <TableHead className="hidden md:table-cell">{t('Set by')}</TableHead>
-                        {!forServer && <TableHead className="hidden lg:table-cell">{t('Server')}</TableHead>}
+                        <TableHead className="w-48 min-w-28">{t('Value')}</TableHead>
+                        <TableHead className="hidden @2xl:table-cell">{t('Set by')}</TableHead>
+                        {!forServer && <TableHead className="hidden @3xl:table-cell">{t('Server')}</TableHead>}
                         {write && <TableHead />}
                     </TableRow>
                 </TableHeader>
@@ -62,7 +62,7 @@ export function PhpIni({ s, view, ask }: { s: Screen<any, any>; view: PhpIniView
                                     <label htmlFor={`ini-${setting.field}`} className="font-mono text-sm [overflow-wrap:anywhere]">
                                         {setting.key}
                                     </label>
-                                    <p className="text-xs text-muted-foreground">{tServer(setting.description)}</p>
+                                    <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{tServer(setting.description)}</p>
                                 </TableCell>
                                 <TableCell>
                                     {!write ? (
@@ -87,10 +87,10 @@ export function PhpIni({ s, view, ask }: { s: Screen<any, any>; view: PhpIniView
                                         />
                                     )}
                                 </TableCell>
-                                <TableCell className="hidden md:table-cell">
+                                <TableCell className="hidden @2xl:table-cell">
                                     <Badge variant={tone}>{label}</Badge>
                                 </TableCell>
-                                {!forServer && <TableCell className="hidden font-mono text-sm lg:table-cell">{setting.server_value !== '' ? setting.server_value : '—'}</TableCell>}
+                                {!forServer && <TableCell className="hidden font-mono text-sm @3xl:table-cell">{setting.server_value !== '' ? setting.server_value : '—'}</TableCell>}
                                 {write && (
                                     <TableCell className="text-right">
                                         {setting.set && (

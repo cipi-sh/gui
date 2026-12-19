@@ -1,16 +1,15 @@
-import { Link } from '@inertiajs/react';
-import { MoreHorizontal, Pencil, Plus, Power, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Power, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { Field } from '@/components/field';
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
-import { Copyable, Empty, PageHeader, Section, Spinner, TableActions } from '@/components/page';
+import { Copyable, Empty, PageHeader, Section, Spinner } from '@/components/page';
+import { RowActions } from '@/components/row-actions';
 import { SectionLayout, type SectionNavData } from '@/components/section-nav';
 import { Terminal } from '@/components/terminal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -92,18 +91,18 @@ export default function Servers({ screen }: { screen: ScreenPayload<State, Data>
                         </Empty>
                     </div>
                 ) : (
-                    <div className="border bg-card">
+                    <div className="@container border bg-card">
                         <Table>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{t('Server')}</TableHead>
-                                    <TableHead className="hidden md:table-cell" title={t("The machine's own name (hostname): what a notification calls the server")}>
+                                    <TableHead className="hidden @2xl:table-cell" title={t("The machine's own name (hostname): what a notification calls the server")}>
                                         {t('Hostname')}
                                     </TableHead>
-                                    <TableHead className="hidden lg:table-cell">{t('IP')}</TableHead>
+                                    <TableHead className="hidden @3xl:table-cell">{t('IP')}</TableHead>
                                     <TableHead>{t('Status')}</TableHead>
-                                    <TableHead className="hidden lg:table-cell">{t('Last contact')}</TableHead>
-                                    <TableHead className="hidden xl:table-cell">{t('Token')}</TableHead>
+                                    <TableHead className="hidden @3xl:table-cell">{t('Last contact')}</TableHead>
+                                    <TableHead className="hidden @[54rem]:table-cell">{t('Token')}</TableHead>
                                     <TableHead className="text-right">{t('Actions')}</TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -117,12 +116,12 @@ export default function Servers({ screen }: { screen: ScreenPayload<State, Data>
                                         <TableRow key={server.id} className={cn(!server.is_active && 'opacity-60')}>
                                             <TableCell>
                                                 <p className="font-semibold">{server.name}</p>
-                                                <p className="text-xs break-words text-muted-foreground">{server.url}</p>
+                                                <p className="text-xs whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">{server.url}</p>
                                                 {(server.hostname || server.ip) && (
-                                                    <p className="mt-0.5 font-mono text-xs text-muted-foreground md:hidden">{[server.hostname, server.ip].filter(Boolean).join(' · ')}</p>
+                                                    <p className="mt-0.5 font-mono text-xs whitespace-normal text-muted-foreground [overflow-wrap:anywhere] @2xl:hidden">{[server.hostname, server.ip].filter(Boolean).join(' · ')}</p>
                                                 )}
                                             </TableCell>
-                                            <TableCell className="hidden md:table-cell">
+                                            <TableCell className="hidden @2xl:table-cell">
                                                 {server.hostname ? (
                                                     <Badge variant="brand" className="font-mono" title={t("The machine's own name: what a notification calls this server")}>
                                                         {server.hostname}
@@ -133,7 +132,7 @@ export default function Servers({ screen }: { screen: ScreenPayload<State, Data>
                                                     </span>
                                                 )}
                                             </TableCell>
-                                            <TableCell className="hidden font-mono text-xs text-muted-foreground lg:table-cell">
+                                            <TableCell className="hidden font-mono text-xs text-muted-foreground @3xl:table-cell">
                                                 {server.ip ? <Copyable value={server.ip} label={t('Copy IP')} /> : '—'}
                                             </TableCell>
                                             <TableCell>
@@ -156,45 +155,26 @@ export default function Servers({ screen }: { screen: ScreenPayload<State, Data>
                                                     <Badge variant="success">{t('Active')}</Badge>
                                                 )}
                                                 {problem && (
-                                                    <p className="mt-1 max-w-xs truncate text-xs text-danger" title={problem}>
+                                                    <p className="mt-1 max-w-xs truncate text-xs text-danger @max-xl:max-w-40" title={problem}>
                                                         {problem}
                                                     </p>
                                                 )}
                                             </TableCell>
-                                            <TableCell className="hidden text-xs whitespace-nowrap text-muted-foreground lg:table-cell">
+                                            <TableCell className="hidden text-xs whitespace-nowrap text-muted-foreground @3xl:table-cell">
                                                 {server.last_connected_at ? ago(server.last_connected_at) : t('Never')}
                                             </TableCell>
-                                            <TableCell className="hidden font-mono text-xs text-muted-foreground xl:table-cell">{server.token_hint ?? t('unreadable')}</TableCell>
+                                            <TableCell className="hidden font-mono text-xs text-muted-foreground @[54rem]:table-cell">{server.token_hint ?? t('unreadable')}</TableCell>
                                             <TableCell>
-                                                <TableActions>
-                                                    <Button variant="ghost" size="sm" onClick={() => test(server.id)} disabled={testing === server.id}>
-                                                        {testing === server.id ? <Spinner className="size-3" /> : t('Test')}
-                                                    </Button>
-                                                    {server.is_active && (
-                                                        <Button asChild variant="ghost" size="sm">
-                                                            <Link href={server.manage}>{t('Manage')}</Link>
-                                                        </Button>
-                                                    )}
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <Button variant="ghost" size="icon-sm" aria-label={t('More actions')}>
-                                                                <MoreHorizontal />
-                                                            </Button>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end">
-                                                            <DropdownMenuItem onSelect={() => s.call('openEdit', server.id)}>
-                                                                <Pencil /> {t('Edit or rotate token')}
-                                                            </DropdownMenuItem>
-                                                            <DropdownMenuItem onSelect={() => s.call('toggleActive', server.id)}>
-                                                                <Power /> {server.is_active ? t('Disable') : t('Enable')}
-                                                            </DropdownMenuItem>
-                                                            <DropdownMenuSeparator />
-                                                            <DropdownMenuItem variant="destructive" onSelect={() => s.call('confirmDelete', server.id)}>
-                                                                <Trash2 /> {t('Remove connection')}
-                                                            </DropdownMenuItem>
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                </TableActions>
+                                                <RowActions
+                                                    name={server.name}
+                                                    actions={[
+                                                        { key: 'test', label: t('Test'), busy: testing === server.id, run: () => test(server.id) },
+                                                        ...(server.is_active ? [{ key: 'manage', label: t('Manage'), href: server.manage }] : []),
+                                                        { key: 'edit', label: t('Edit or rotate token'), icon: Pencil, more: true, run: () => void s.call('openEdit', server.id) },
+                                                        { key: 'toggle', label: server.is_active ? t('Disable') : t('Enable'), icon: Power, more: true, run: () => void s.call('toggleActive', server.id) },
+                                                        { key: 'remove', label: t('Remove connection'), icon: Trash2, danger: true, more: true, run: () => void s.call('confirmDelete', server.id) },
+                                                    ]}
+                                                />
                                             </TableCell>
                                         </TableRow>
                                     );

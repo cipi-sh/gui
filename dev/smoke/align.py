@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Measure a page as the browser lays it out and say what does not line up.
-   dev/smoke/align.py [--width=1440,834,390] [--shots] <path> ...      (GUI=http://127.0.0.1:8000)
+   dev/smoke/align.py [--width=1440,834,390] [--shots] [--sweep] <path> ...      (GUI=http://127.0.0.1:8000)
+
+   --sweep: eleven widths from 1440 to 360 of each page from one load, the window resized between them —
+   the widths in between are where a card beside the menus is at its narrowest.
 
    Checked: the page never scrolls sideways; controls that share a line (inputs, selects, buttons) share its
    centre and, when they are of one kind, its height; fields of a row have their labels on one line and their
-   controls on the next; cards of a row begin and end together and their headings are one height; text that
-   is cut ("…") is listed, to decide whether it should be. Exit code 1 when something is out of line."""
+   controls on the next; cards of a row begin and end together and their headings are one height; a table's
+   columns stand under their headings, begin and end where its card's heading does, hold their text and stay
+   in sight; a class that answers to a container has one above it; text that is cut ("…") is listed, to decide
+   whether it should be. Exit code 1 when something is out of line."""
 import asyncio, os, re, sys
 from playwright.async_api import async_playwright
 
@@ -17,6 +22,9 @@ for a in args:
     if a.startswith('--width='):
         widths = [int(x) for x in a.split('=', 1)[1].split(',')]
 shots = '--shots' in args
+sweep = '--sweep' in args
+if sweep and not any(a.startswith('--width=') for a in args):
+    widths = [1440, 1280, 1152, 1024, 900, 834, 768, 640, 480, 390, 360]
 paths = [a for a in args if not a.startswith('--')]
 
 AUDIT = r"""
@@ -40,6 +48,18 @@ AUDIT = r"""
     }
     out.push(`page scrolls sideways (${de.scrollWidth}px in ${de.clientWidth}px): ` + wide.slice(0, 4).join(' | '));
   }
+
+  // A class that answers to its container (`@xl:table-cell`) with no container above it never applies: the column would never show.
+  const orphan = new Set();
+  for (const el of root.querySelectorAll('[class*="@"]')) {
+    const cls = String(el.className && el.className.baseVal === undefined ? el.className : '');
+    const hit = cls.split(/\s+/).filter(c => /^@(max-)?(\[[^\]]+\]|[0-9a-z]+):/.test(c) || /:@(max-)?(\[[^\]]+\]|[0-9a-z]+):/.test(c));
+    if (!hit.length) continue;
+    let held = false;
+    for (let p = el.parentElement; p; p = p.parentElement) { const ct = getComputedStyle(p).containerType; if (ct && ct !== 'normal') { held = true; break; } }
+    if (!held) orphan.add(hit[0]);
+  }
+  if (orphan.size) out.push(`classes that answer to a container, with no container above them: ${[...orphan].slice(0, 5).join(' ')}`);
 
   // Anything wider than the page's column.
   const col = root.getBoundingClientRect();
@@ -209,35 +229,56 @@ AUDIT = r"""
 """
 
 
+def report(width, path, result):
+    """One line per page and width; under it one line per kind of fault — a list of forty rows says it once, with how many times."""
+    print(f"{'ok  ' if not result['issues'] else 'FIX '}{width:>5}  {path}", flush=True)
+    kinds = {}
+    for issue in result['issues']:
+        kinds.setdefault(re.sub(r'“[^”]*”', '“…”', issue), []).append(issue)
+    for same in kinds.values():
+        print('          · ' + same[0] + (f'   (×{len(same)})' if len(same) > 1 else ''))
+    if result['cut'] and not sweep:
+        print('          cut: ' + '; '.join(result['cut']))
+    return len(result['issues'])
+
+
+async def signed_in(browser, width):
+    ctx = await browser.new_context(viewport={'width': width, 'height': 900}, device_scale_factor=2 if shots else 1)
+    page = await ctx.new_page()
+    await page.goto(BASE + '/login', wait_until='networkidle')
+    await page.fill('input[type=email]', 'admin@cipi.local')
+    await page.fill('input[type=password]', 'admin')
+    await page.keyboard.press('Enter')
+    await page.wait_for_url(lambda url: '/login' not in url, timeout=8000)
+    return ctx, page
+
+
 async def main():
     bad = 0
     async with async_playwright() as p:
         browser = await p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
+        if sweep:
+            # Every width of one page from one load: the window is resized, and the page answers as it would to a hand on its edge.
+            ctx, page = await signed_in(browser, widths[0])
+            for spec in paths:
+                path = spec.partition('@@')[0]
+                await page.set_viewport_size({'width': widths[0], 'height': 900})
+                await page.goto(BASE + path, wait_until='networkidle')
+                await page.wait_for_timeout(1800)
+                for width in widths:
+                    await page.set_viewport_size({'width': width, 'height': 900})
+                    await page.wait_for_timeout(350)
+                    bad += report(width, path, await page.evaluate(AUDIT))
+            await ctx.close()
+            await browser.close()
+            sys.exit(1 if bad else 0)
         for width in widths:
-            ctx = await browser.new_context(viewport={'width': width, 'height': 900}, device_scale_factor=2 if shots else 1)
-            page = await ctx.new_page()
-            await page.goto(BASE + '/login', wait_until='networkidle')
-            await page.fill('input[type=email]', 'admin@cipi.local')
-            await page.fill('input[type=password]', 'admin')
-            await page.keyboard.press('Enter')
-            await page.wait_for_url(lambda url: '/login' not in url, timeout=8000)
+            ctx, page = await signed_in(browser, width)
             for spec in paths:
                 path, _, shot = spec.partition('@@')
                 await page.goto(BASE + path, wait_until='networkidle')
                 await page.wait_for_timeout(1800)
-                result = await page.evaluate(AUDIT)
-                state = 'ok  ' if not result['issues'] else 'FIX '
-                print(f"{state}{width:>5}  {path}")
-                # One line per kind of fault: a list of forty rows says it once, with how many times.
-                kinds = {}
-                for issue in result['issues']:
-                    bad += 1
-                    key = re.sub(r'“[^”]*”', '“…”', issue)
-                    kinds.setdefault(key, []).append(issue)
-                for same in kinds.values():
-                    print('          · ' + same[0] + (f'   (×{len(same)})' if len(same) > 1 else ''))
-                if result['cut']:
-                    print('          cut: ' + '; '.join(result['cut']))
+                bad += report(width, path, await page.evaluate(AUDIT))
                 if shots:
                     os.makedirs('/tmp/gshots', exist_ok=True)
                     await page.screenshot(path=f"/tmp/gshots/{shot or path.strip('/').replace('/', '_').replace('?', '_').replace('&', '_').replace('=', '-') or 'home'}-{width}.png", full_page=True)

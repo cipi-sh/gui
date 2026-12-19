@@ -104,6 +104,15 @@ export function Routing({ s, ask }: SectionProps) {
         return <Skeleton className="h-48 w-full" />;
     }
 
+    const options = (proxy: any) => (
+        <span className="flex flex-wrap gap-1.5">
+            <Badge variant="muted">{proxy.timeout ?? 60}s</Badge>
+            {proxy.strip_prefix && <Badge variant="muted">{t('strip prefix')}</Badge>}
+            {proxy.preserve_host && <Badge variant="muted">{t('preserve host')}</Badge>}
+            <Badge variant="muted">{!('buffering' in proxy) || proxy.buffering ? t('buffered') : t('streaming')}</Badge>
+        </span>
+    );
+
     return (
         <div className="grid gap-4">
             <Cards cols={2}>
@@ -231,24 +240,22 @@ export function Routing({ s, ask }: SectionProps) {
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{t('Prefix')}</TableHead>
-                                    <TableHead>{t('Upstream')}</TableHead>
-                                    <TableHead>{t('Options')}</TableHead>
+                                    <TableHead className="hidden @md:table-cell">{t('Upstream')}</TableHead>
+                                    <TableHead className="hidden @lg:table-cell">{t('Options')}</TableHead>
                                     <TableHead />
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {st.proxies.map((proxy: any) => (
                                     <TableRow key={proxy.prefix}>
-                                        <TableCell className="font-mono">{proxy.prefix ?? ''}</TableCell>
-                                        <TableCell className="font-mono">{proxy.upstream ?? ''}</TableCell>
                                         <TableCell>
-                                            <div className="flex flex-wrap gap-1.5">
-                                                <Badge variant="muted">{proxy.timeout ?? 60}s</Badge>
-                                                {proxy.strip_prefix && <Badge variant="muted">{t('strip prefix')}</Badge>}
-                                                {proxy.preserve_host && <Badge variant="muted">{t('preserve host')}</Badge>}
-                                                <Badge variant="muted">{!('buffering' in proxy) || proxy.buffering ? t('buffered') : t('streaming')}</Badge>
-                                            </div>
+                                            <span className="font-mono">{proxy.prefix ?? ''}</span>
+                                            {/* Where it goes and how, under the prefix when the card has no columns for them. */}
+                                            <span className="mt-0.5 block font-mono text-xs whitespace-normal text-muted-foreground [overflow-wrap:anywhere] @md:hidden">→ {proxy.upstream ?? ''}</span>
+                                            <span className="mt-1 block @lg:hidden">{options(proxy)}</span>
                                         </TableCell>
+                                        <TableCell className="hidden font-mono @md:table-cell">{proxy.upstream ?? ''}</TableCell>
+                                        <TableCell className="hidden @lg:table-cell">{options(proxy)}</TableCell>
                                         <TableCell className="text-right">
                                             {canEdit && (
                                                 <Button

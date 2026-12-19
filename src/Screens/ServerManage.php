@@ -1158,6 +1158,37 @@ class ServerManage extends Screen
         return ['checks' => $checks, 'reminder' => $this->monitor['reminder_minutes'] ?? null];
     }
 
+    /**
+     * The firewall, the metrics and the notifications are screens of their
+     * own, mounted in the page: opened with this server, chosen here and signed.
+     *
+     * @return array<string, mixed>
+     */
+    protected function tabViewFirewall(): array
+    {
+        $this->child('firewall', ['serverId' => $this->serverId]);
+
+        return [];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewMetrics(): array
+    {
+        $this->child('metrics', ['serverId' => $this->serverId]);
+
+        return [];
+    }
+
+    /** @return array<string, mixed> */
+    protected function tabViewSmtp(): array
+    {
+        if (! $this->notificationsLegacy) {
+            $this->child('notifications', ['serverId' => $this->serverId]);
+        }
+
+        return [];
+    }
+
     /** @return array<string, mixed> */
     protected function tabViewNode(): array
     {

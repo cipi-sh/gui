@@ -3,15 +3,18 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 
-/** Facts about one thing, a label beside each: what a <dl> is for. */
+/**
+ * Facts about one thing, a label beside each: what a <dl> is for. The labels take the room of the longest —
+ * never more than half the card: past that a label wraps, and the values keep their half.
+ */
 export function Details({ children, className }: { children: ReactNode; className?: string }) {
-    return <dl className={cn('grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] items-baseline gap-x-5 gap-y-2 text-sm leading-6 [&_code]:whitespace-nowrap', className)}>{children}</dl>;
+    return <dl className={cn('grid grid-cols-[fit-content(50%)_minmax(0,1fr)] items-baseline gap-x-5 gap-y-2 text-sm leading-6 [&_code]:whitespace-nowrap', className)}>{children}</dl>;
 }
 
 export function Detail({ label, children, mono, className }: { label: ReactNode; children: ReactNode; mono?: boolean; className?: string }) {
     return (
         <>
-            <dt className="text-muted-foreground">{label}</dt>
+            <dt className="min-w-24 text-muted-foreground">{label}</dt>
             <dd className={cn('min-w-0 break-words', mono && 'font-mono text-[0.8125rem]', className)}>{children}</dd>
         </>
     );

@@ -66,6 +66,20 @@ trait ManagesServerServerless
         $this->startJob('Set up Lambda', fn (CipiApiClient $api) => $api->serverlessSetup($nat));
     }
 
+    /**
+     * What the Lambda tab draws besides the server's answer: when it was set
+     * up, and where AWS itself is set up.
+     *
+     * @return array<string, mixed>
+     */
+    protected function tabViewServerless(): array
+    {
+        return ['sls' => [
+            'setupAgo' => \CipiGui\Support\Clock::local(($this->slsServer ?? [])['setup_at'] ?? null)?->diffForHumans(),
+            'awsUrl' => route('cipi-gui.server-manage', ['serverId' => $this->serverId, 'tab' => 'aws']),
+        ]];
+    }
+
     protected function slsReason(CipiApiException $e): string
     {
         return match (true) {

@@ -68,10 +68,10 @@ export function Disk({ s }: SectionProps) {
                     <TableHeader>
                         <TableRow>
                             <TableHead>{t('App')}</TableHead>
-                            <TableHead className="hidden text-right sm:table-cell">{t('Files')}</TableHead>
-                            <TableHead className="hidden text-right sm:table-cell">{t('Database')}</TableHead>
+                            <TableHead className="hidden text-right @xl:table-cell">{t('Files')}</TableHead>
+                            <TableHead className="hidden text-right @xl:table-cell">{t('Database')}</TableHead>
                             <TableHead className="text-right">{t('Total')}</TableHead>
-                            <TableHead className="hidden w-48 md:table-cell">{t('Disk')}</TableHead>
+                            <TableHead className="hidden w-48 @2xl:table-cell">{t('Disk')}</TableHead>
                             <TableHead className="text-right">{t('Limit')}</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -90,10 +90,10 @@ export function Disk({ s }: SectionProps) {
                                             {row.app}
                                         </Link>
                                     </TableCell>
-                                    <TableCell className="hidden text-right num sm:table-cell">{row.files}</TableCell>
-                                    <TableCell className="hidden text-right num sm:table-cell">{row.database}</TableCell>
+                                    <TableCell className="hidden text-right num @xl:table-cell">{row.files}</TableCell>
+                                    <TableCell className="hidden text-right num @xl:table-cell">{row.database}</TableCell>
                                     <TableCell className="text-right font-medium num">{row.total}</TableCell>
-                                    <TableCell className="hidden md:table-cell">
+                                    <TableCell className="hidden @2xl:table-cell">
                                         <div className="flex items-center gap-3">
                                             <Meter percent={row.share} className="flex-1" />
                                             <span className="w-12 text-right text-xs text-muted-foreground num">{row.share.toFixed(1)}%</span>

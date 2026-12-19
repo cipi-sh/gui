@@ -401,14 +401,14 @@ function RowActions({ s, db, ask }: { s: S; db: Row; ask: ReturnType<typeof useC
     return (
         <>
             {/* The action only some rows have comes first: the three every row has stay in their columns down the list. */}
-            <TableActions className="hidden sm:flex">
+            <TableActions className="hidden @xl:flex">
                 {[...actions.filter((action) => action.key === 'link'), ...actions.filter((action) => action.key !== 'link')].map((action) => (
                     <Button key={action.key} variant="ghost" size="sm" title={action.title} aria-label={action.aria} onClick={action.run}>
-                        <action.icon /> <span className="hidden 2xl:inline">{action.label}</span>
+                        <action.icon /> <span className="hidden @[72rem]:inline">{action.label}</span>
                     </Button>
                 ))}
             </TableActions>
-            <TableActions className="sm:hidden">
+            <TableActions className="@xl:hidden">
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon-sm" aria-label={t('Actions for :name', { name: db.name })}>
@@ -615,21 +615,21 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
                     ) : (
                         <div>
                             {/* User and the labels of the actions leave first, then the app and the last backup, then engine and server, which go under the name. */}
-                            <div className="border bg-card">
+                            <div className="@container border bg-card">
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>{t('Database')}</TableHead>
-                                            {d.everyServer && <TableHead className="hidden lg:table-cell">{t('Server')}</TableHead>}
+                                            {d.everyServer && <TableHead className="hidden @3xl:table-cell">{t('Server')}</TableHead>}
                                             {d.showAppColumn && (
-                                                <TableHead className="hidden xl:table-cell" title={t('The app a database belongs to: created with it, named after it, or linked here')}>
+                                                <TableHead className="hidden @[54rem]:table-cell" title={t('The app a database belongs to: created with it, named after it, or linked here')}>
                                                     {t('App')}
                                                 </TableHead>
                                             )}
-                                            <TableHead className="hidden lg:table-cell">{t('Engine')}</TableHead>
-                                            <TableHead className="hidden 2xl:table-cell">{t('User')}</TableHead>
+                                            <TableHead className="hidden @3xl:table-cell">{t('Engine')}</TableHead>
+                                            <TableHead className="hidden @[72rem]:table-cell">{t('User')}</TableHead>
                                             <TableHead className="text-right">{t('Size')}</TableHead>
-                                            <TableHead className="hidden xl:table-cell">{t('Last backup')}</TableHead>
+                                            <TableHead className="hidden @[54rem]:table-cell">{t('Last backup')}</TableHead>
                                             <TableHead className="text-right">{t('Actions')}</TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -638,7 +638,7 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
                                             <TableRow key={`${db.server_id}-${db.engine}-${db.name}`}>
                                                 <TableCell>
                                                     <span className="font-mono text-[0.8125rem] font-medium">{db.name}</span>
-                                                    <div className="mt-0.5 flex items-center gap-x-3 text-xs whitespace-nowrap text-muted-foreground lg:hidden">
+                                                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs whitespace-nowrap text-muted-foreground @3xl:hidden">
                                                         <span>{db.engine_label}</span>
                                                         {d.everyServer && (
                                                             <span className="inline-flex items-center gap-1">
@@ -653,7 +653,7 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
                                                     </div>
                                                 </TableCell>
                                                 {d.everyServer && (
-                                                    <TableCell className="hidden lg:table-cell">
+                                                    <TableCell className="hidden @3xl:table-cell">
                                                         <button
                                                             type="button"
                                                             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
@@ -665,7 +665,7 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
                                                     </TableCell>
                                                 )}
                                                 {d.showAppColumn && (
-                                                    <TableCell className="hidden xl:table-cell">
+                                                    <TableCell className="hidden @[54rem]:table-cell">
                                                         {db.app && db.app_url ? (
                                                             <span className="inline-flex items-center gap-2">
                                                                 <Link href={db.app_url} className="hover:underline" title={t(db.app_title)}>
@@ -682,12 +682,12 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
                                                         )}
                                                     </TableCell>
                                                 )}
-                                                <TableCell className="hidden lg:table-cell">
+                                                <TableCell className="hidden @3xl:table-cell">
                                                     <Badge variant="muted">{db.engine_label}</Badge>
                                                 </TableCell>
-                                                <TableCell className="hidden font-mono text-[0.8125rem] 2xl:table-cell">{db.user ?? '—'}</TableCell>
+                                                <TableCell className="hidden font-mono text-[0.8125rem] @[72rem]:table-cell">{db.user ?? '—'}</TableCell>
                                                 <TableCell className="text-right num">{db.size ?? '—'}</TableCell>
-                                                <TableCell className="hidden max-w-64 truncate font-mono text-xs text-muted-foreground xl:table-cell" title={db.last_path ?? undefined}>
+                                                <TableCell className="hidden max-w-64 truncate font-mono text-xs text-muted-foreground @[54rem]:table-cell" title={db.last_path ?? undefined}>
                                                     {db.last ?? '—'}
                                                 </TableCell>
                                                 <TableCell>

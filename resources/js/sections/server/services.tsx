@@ -83,9 +83,9 @@ function Valkey({ s, ask }: SectionProps) {
                             <TableRow>
                                 <TableHead>{t('App')}</TableHead>
                                 <TableHead>{t('Uses')}</TableHead>
-                                <TableHead className="hidden md:table-cell">{t('Instance')}</TableHead>
-                                <TableHead className="hidden text-right lg:table-cell">{t('Memory')}</TableHead>
-                                <TableHead className="hidden text-right lg:table-cell">{t('Keys')}</TableHead>
+                                <TableHead className="hidden @2xl:table-cell">{t('Instance')}</TableHead>
+                                <TableHead className="hidden text-right @3xl:table-cell">{t('Memory')}</TableHead>
+                                <TableHead className="hidden text-right @3xl:table-cell">{t('Keys')}</TableHead>
                                 {can && <TableHead className="text-right">{t('Actions')}</TableHead>}
                             </TableRow>
                         </TableHeader>
@@ -104,7 +104,7 @@ function Valkey({ s, ask }: SectionProps) {
                                         <TableCell>
                                             <Badge variant={uses === 'own' ? 'success' : uses === 'shared' ? 'medium' : 'muted'}>{t(USES[uses] ?? uses)}</Badge>
                                         </TableCell>
-                                        <TableCell className="hidden md:table-cell">
+                                        <TableCell className="hidden @2xl:table-cell">
                                             {uses === 'own' && row.port ? (
                                                 <span className="flex items-center gap-2 font-mono text-[0.8125rem]">
                                                     127.0.0.1:{Number(row.port)}
@@ -120,8 +120,8 @@ function Valkey({ s, ask }: SectionProps) {
                                                 <span className="text-muted-foreground">—</span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="hidden text-right num lg:table-cell">{row.memory ?? '—'}</TableCell>
-                                        <TableCell className="hidden text-right num lg:table-cell">{row.keys != null ? Number(row.keys).toLocaleString('en') : '—'}</TableCell>
+                                        <TableCell className="hidden text-right num @3xl:table-cell">{row.memory ?? '—'}</TableCell>
+                                        <TableCell className="hidden text-right num @3xl:table-cell">{row.keys != null ? Number(row.keys).toLocaleString('en') : '—'}</TableCell>
                                         {can && (
                                             <TableCell>
                                                 <TableActions>
@@ -203,7 +203,7 @@ export function Services({ s, ask }: SectionProps) {
                         <TableRow>
                             <TableHead>{t('Service')}</TableHead>
                             <TableHead>{t('State')}</TableHead>
-                            <TableHead className="hidden sm:table-cell">{t('Since')}</TableHead>
+                            <TableHead className="hidden @xl:table-cell">{t('Since')}</TableHead>
                             {can && <TableHead className="text-right">{t('Actions')}</TableHead>}
                         </TableRow>
                     </TableHeader>
@@ -224,7 +224,7 @@ export function Services({ s, ask }: SectionProps) {
                                         <TableCell>
                                             <Badge variant={stateTone(state)}>{state.replace(/_/g, ' ')}</Badge>
                                         </TableCell>
-                                        <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">{service.since ?? '—'}</TableCell>
+                                        <TableCell className="hidden text-sm text-muted-foreground @xl:table-cell">{service.since ?? '—'}</TableCell>
                                         {can && (
                                             <TableCell>
                                                 <TableActions>

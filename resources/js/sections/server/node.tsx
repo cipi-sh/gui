@@ -112,7 +112,7 @@ function Rust({ s, ask }: SectionProps) {
                             <TableRow>
                                 <TableHead>{t('App')}</TableHead>
                                 <TableHead>{t('Toolchain')}</TableHead>
-                                <TableHead className="hidden md:table-cell">{t('Beside the app')}</TableHead>
+                                <TableHead className="hidden @2xl:table-cell">{t('Beside the app')}</TableHead>
                                 {can && <TableHead className="text-right">{t('Actions')}</TableHead>}
                             </TableRow>
                         </TableHeader>
@@ -125,7 +125,7 @@ function Rust({ s, ask }: SectionProps) {
                                         </Link>
                                     </TableCell>
                                     <TableCell className="font-mono text-[0.8125rem]">{app.toolchain ?? 'stable'}</TableCell>
-                                    <TableCell className="hidden md:table-cell">
+                                    <TableCell className="hidden @2xl:table-cell">
                                         <Beside app={app} />
                                     </TableCell>
                                     {can && (
@@ -203,7 +203,7 @@ function Go({ s, ask }: SectionProps) {
                             <TableRow>
                                 <TableHead>{t('App')}</TableHead>
                                 <TableHead>{t('Runs on')}</TableHead>
-                                <TableHead className="hidden md:table-cell">{t('Beside the app')}</TableHead>
+                                <TableHead className="hidden @2xl:table-cell">{t('Beside the app')}</TableHead>
                                 {can && <TableHead className="text-right">{t('Actions')}</TableHead>}
                             </TableRow>
                         </TableHeader>
@@ -232,7 +232,7 @@ function Go({ s, ask }: SectionProps) {
                                                 <span className="text-muted-foreground">{t('not deployed yet')}</span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="hidden md:table-cell">
+                                        <TableCell className="hidden @2xl:table-cell">
                                             <Beside app={app} />
                                         </TableCell>
                                         {can && (
@@ -300,8 +300,8 @@ export function Node({ s, ask }: SectionProps) {
                         <TableRow>
                             <TableHead>{t('Major')}</TableHead>
                             <TableHead>{t('Version')}</TableHead>
-                            <TableHead className="hidden md:table-cell">{t('Apps')}</TableHead>
-                            <TableHead className="hidden sm:table-cell">
+                            <TableHead className="hidden @2xl:table-cell">{t('Apps')}</TableHead>
+                            <TableHead className="hidden @xl:table-cell">
                                 <span className="sr-only">{t('Default')}</span>
                             </TableHead>
                             {can && <TableHead className="text-right">{t('Actions')}</TableHead>}
@@ -328,16 +328,16 @@ export function Node({ s, ask }: SectionProps) {
                                             <span className="font-medium">{system ? t('System Node') : `Node ${major}`}</span>
                                             {system && <span className="block text-xs text-muted-foreground">{t('the NodeSource package')}</span>}
                                             {isDefault && (
-                                                <span className="mt-1 block sm:hidden">
+                                                <span className="mt-1 block @xl:hidden">
                                                     <Badge variant="brand">{t('Server default')}</Badge>
                                                 </span>
                                             )}
                                         </TableCell>
                                         <TableCell className="font-mono text-[0.8125rem]">{runtime.version ?? '—'}</TableCell>
-                                        <TableCell className="hidden md:table-cell">
+                                        <TableCell className="hidden @2xl:table-cell">
                                             <Apps s={s} apps={apps} />
                                         </TableCell>
-                                        <TableCell className="hidden sm:table-cell">{isDefault && <Badge variant="brand">{t('Server default')}</Badge>}</TableCell>
+                                        <TableCell className="hidden @xl:table-cell">{isDefault && <Badge variant="brand">{t('Server default')}</Badge>}</TableCell>
                                         {can && (
                                             <TableCell>
                                                 <RowActions

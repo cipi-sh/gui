@@ -22,8 +22,8 @@ export function Health({ s }: SectionProps) {
                 <TableHeader>
                     <TableRow>
                         <TableHead>{t('App')}</TableHead>
-                        <TableHead className="hidden sm:table-cell">URL</TableHead>
-                        <TableHead className="hidden text-right md:table-cell">{t('Expect')}</TableHead>
+                        <TableHead className="hidden @xl:table-cell">URL</TableHead>
+                        <TableHead className="hidden text-right @2xl:table-cell">{t('Expect')}</TableHead>
                         <TableHead className="text-right">{t('State')}</TableHead>
                     </TableRow>
                 </TableHeader>
@@ -41,14 +41,14 @@ export function Health({ s }: SectionProps) {
                                     <Link href={appUrl(s, check.app)} className="font-mono text-[0.8125rem] font-medium hover:underline">
                                         {check.app}
                                     </Link>
-                                    <span className="block max-w-44 truncate font-mono text-xs text-muted-foreground sm:hidden">{check.url ?? ''}</span>
-                                    {Number(check.failcount ?? 0) > 0 && <span className="block text-xs text-danger sm:hidden">{tn(Number(check.failcount), ':count fail', ':count fails')}</span>}
+                                    <span className="block max-w-44 truncate font-mono text-xs text-muted-foreground @xl:hidden">{check.url ?? ''}</span>
+                                    {Number(check.failcount ?? 0) > 0 && <span className="block text-xs text-danger @xl:hidden">{tn(Number(check.failcount), ':count fail', ':count fails')}</span>}
                                 </TableCell>
-                                <TableCell className="hidden max-w-md truncate font-mono text-[0.8125rem] sm:table-cell">{check.url ?? ''}</TableCell>
-                                <TableCell className="hidden text-right num md:table-cell">{check.expect ?? 200}</TableCell>
+                                <TableCell className="hidden max-w-md truncate font-mono text-[0.8125rem] @xl:table-cell">{check.url ?? ''}</TableCell>
+                                <TableCell className="hidden text-right num @2xl:table-cell">{check.expect ?? 200}</TableCell>
                                 <TableCell>
                                     <span className="flex items-center justify-end gap-2">
-                                        {Number(check.failcount ?? 0) > 0 && <span className="hidden text-xs text-danger sm:inline">{tn(Number(check.failcount), ':count fail', ':count fails')}</span>}
+                                        {Number(check.failcount ?? 0) > 0 && <span className="hidden text-xs text-danger @xl:inline">{tn(Number(check.failcount), ':count fail', ':count fails')}</span>}
                                         <Badge variant={check.state ? stateTone(check.state) : 'muted'}>{check.state ? String(check.state).toUpperCase() : t('Pending')}</Badge>
                                     </span>
                                 </TableCell>
@@ -83,8 +83,8 @@ export function Monitor({ s }: SectionProps) {
                     <TableRow>
                         <TableHead>{t('Check')}</TableHead>
                         <TableHead>{t('State')}</TableHead>
-                        <TableHead className="hidden md:table-cell">{t('Thresholds')}</TableHead>
-                        <TableHead className="hidden text-right sm:table-cell">{t('Last alert')}</TableHead>
+                        <TableHead className="hidden @2xl:table-cell">{t('Thresholds')}</TableHead>
+                        <TableHead className="hidden text-right @xl:table-cell">{t('Last alert')}</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -104,8 +104,8 @@ export function Monitor({ s }: SectionProps) {
                                         {!check.enabled && <Badge variant="muted">{t('disabled')}</Badge>}
                                     </span>
                                 </TableCell>
-                                <TableCell className="hidden font-mono text-xs whitespace-normal text-muted-foreground md:table-cell">{check.thresholds || '—'}</TableCell>
-                                <TableCell className="hidden text-right text-sm text-muted-foreground sm:table-cell">{check.last_alert ?? '—'}</TableCell>
+                                <TableCell className="hidden font-mono text-xs whitespace-normal text-muted-foreground @2xl:table-cell">{check.thresholds || '—'}</TableCell>
+                                <TableCell className="hidden text-right text-sm text-muted-foreground @xl:table-cell">{check.last_alert ?? '—'}</TableCell>
                             </TableRow>
                         ))
                     )}

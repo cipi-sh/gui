@@ -105,19 +105,19 @@ export function Sbom({ s }: SectionProps) {
                                         <TableRow>
                                             <TableHead>{t('Component')}</TableHead>
                                             <TableHead>{t('Version')}</TableHead>
-                                            <TableHead className="hidden sm:table-cell">{t('License')}</TableHead>
+                                            <TableHead className="hidden @xl:table-cell">{t('License')}</TableHead>
                                             <TableHead />
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {group.rows.map((row: any, i: number) => (
                                             <TableRow key={`${row.purl}-${i}`}>
-                                                <TableCell className="font-mono text-[0.8125rem] whitespace-normal" title={row.purl}>
+                                                <TableCell className="font-mono text-[0.8125rem] whitespace-normal [overflow-wrap:anywhere]" title={row.purl}>
                                                     {row.name}
                                                     {row.kind && <span className="font-sans text-xs text-muted-foreground"> ({row.kind})</span>}
                                                 </TableCell>
                                                 <TableCell className="font-mono text-[0.8125rem]">{row.version !== '' ? row.version : '—'}</TableCell>
-                                                <TableCell className="hidden text-sm sm:table-cell">{row.license !== '' ? row.license : '—'}</TableCell>
+                                                <TableCell className="hidden text-sm @xl:table-cell">{row.license !== '' ? row.license : '—'}</TableCell>
                                                 <TableCell className="text-right">{row.dev && <Badge variant="muted">dev</Badge>}</TableCell>
                                             </TableRow>
                                         ))}

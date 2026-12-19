@@ -323,9 +323,9 @@ export default function Team({ screen }: { screen: ScreenPayload<State, Data> })
                         <TableHeader>
                             <TableRow>
                                 <TableHead>{t('Account')}</TableHead>
-                                <TableHead className="hidden sm:table-cell">{t('Role')}</TableHead>
-                                <TableHead className="hidden md:table-cell">{t('2FA')}</TableHead>
-                                <TableHead className="hidden lg:table-cell">{t('Access')}</TableHead>
+                                <TableHead className="hidden @xl:table-cell">{t('Role')}</TableHead>
+                                <TableHead className="hidden @2xl:table-cell">{t('2FA')}</TableHead>
+                                <TableHead className="hidden @3xl:table-cell">{t('Access')}</TableHead>
                                 <TableHead className="text-right">{t('Actions')}</TableHead>
                             </TableRow>
                         </TableHeader>
@@ -344,22 +344,22 @@ export default function Team({ screen }: { screen: ScreenPayload<State, Data> })
                                         </p>
                                         <p className="truncate text-xs text-muted-foreground">{user.email}</p>
                                         {/* What the columns that left this width said, on one line under the name. */}
-                                        <p className="mt-1 text-xs text-muted-foreground lg:hidden">
-                                            <span className="sm:hidden">{user.role === 'admin' ? t('Admin') : t('User')} · </span>
-                                            <span className="md:hidden">{user.two_factor ? t('2FA on') : t('2FA off')} · </span>
+                                        <p className="mt-1 text-xs text-muted-foreground @3xl:hidden">
+                                            <span className="@xl:hidden">{user.role === 'admin' ? t('Admin') : t('User')} · </span>
+                                            <span className="@2xl:hidden">{user.two_factor ? t('2FA on') : t('2FA off')} · </span>
                                             {access(user.access)}
                                         </p>
                                     </TableCell>
-                                    <TableCell className="hidden sm:table-cell">
+                                    <TableCell className="hidden @xl:table-cell">
                                         <Badge variant={user.role === 'admin' ? 'brand' : 'muted'}>{user.role === 'admin' ? t('Admin') : t('User')}</Badge>
                                     </TableCell>
-                                    <TableCell className="hidden md:table-cell">
+                                    <TableCell className="hidden @2xl:table-cell">
                                         <TwoFactorCell user={user} required={d.twoFactorRequired} />
                                     </TableCell>
-                                    <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">{access(user.access)}</TableCell>
+                                    <TableCell className="hidden text-sm text-muted-foreground @3xl:table-cell">{access(user.access)}</TableCell>
                                     <TableCell>
                                         <TableActions>
-                                            <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => void s.call('openEdit', user.id)}>
+                                            <Button variant="ghost" size="sm" className="hidden @xl:inline-flex" onClick={() => void s.call('openEdit', user.id)}>
                                                 {user.self ? t('Your access') : t('Edit access')}
                                             </Button>
                                             <DropdownMenu>
@@ -369,7 +369,7 @@ export default function Team({ screen }: { screen: ScreenPayload<State, Data> })
                                                     </Button>
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">
-                                                    <DropdownMenuItem className="sm:hidden" onSelect={() => void s.call('openEdit', user.id)}>
+                                                    <DropdownMenuItem className="@xl:hidden" onSelect={() => void s.call('openEdit', user.id)}>
                                                         {user.self ? t('Your access') : t('Edit access')}
                                                     </DropdownMenuItem>
                                                     {user.self ? (
@@ -411,9 +411,9 @@ export default function Team({ screen }: { screen: ScreenPayload<State, Data> })
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{t('Invite')}</TableHead>
-                                    <TableHead className="hidden sm:table-cell">{t('Role')}</TableHead>
-                                    <TableHead className="hidden lg:table-cell">{t('Access')}</TableHead>
-                                    <TableHead className="hidden md:table-cell">{t('Expires')}</TableHead>
+                                    <TableHead className="hidden @xl:table-cell">{t('Role')}</TableHead>
+                                    <TableHead className="hidden @3xl:table-cell">{t('Access')}</TableHead>
+                                    <TableHead className="hidden @2xl:table-cell">{t('Expires')}</TableHead>
                                     <TableHead className="text-right">{t('Actions')}</TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -424,14 +424,14 @@ export default function Team({ screen }: { screen: ScreenPayload<State, Data> })
                                             <p className="truncate text-sm font-medium">{invite.label}</p>
                                             <p className="text-xs text-muted-foreground">
                                                 {t('created :when', { when: invite.created })}
-                                                <span className="md:hidden"> · {t('expires :when', { when: invite.expires })}</span>
+                                                <span className="@2xl:hidden"> · {t('expires :when', { when: invite.expires })}</span>
                                             </p>
                                         </TableCell>
-                                        <TableCell className="hidden sm:table-cell">
+                                        <TableCell className="hidden @xl:table-cell">
                                             <Badge variant={invite.role === 'admin' ? 'brand' : 'muted'}>{invite.role === 'admin' ? t('Admin') : t('User')}</Badge>
                                         </TableCell>
-                                        <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">{access(invite.access)}</TableCell>
-                                        <TableCell className="hidden text-sm text-muted-foreground md:table-cell">{invite.expires}</TableCell>
+                                        <TableCell className="hidden text-sm text-muted-foreground @3xl:table-cell">{access(invite.access)}</TableCell>
+                                        <TableCell className="hidden text-sm text-muted-foreground @2xl:table-cell">{invite.expires}</TableCell>
                                         <TableCell>
                                             <TableActions>
                                                 <Button variant="ghost" size="sm" onClick={() => void s.call('showInviteLink', invite.id)}>

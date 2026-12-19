@@ -405,13 +405,13 @@ export function Metrics({ s }: { s: Screen<any, any> }) {
                                 <TableRow>
                                     <TableHead>{t('App')}</TableHead>
                                     <TableHead>{t('Health')}</TableHead>
-                                    <TableHead className="hidden text-right md:table-cell">CPU</TableHead>
-                                    <TableHead className="hidden text-right md:table-cell">{t('Memory')}</TableHead>
+                                    <TableHead className="hidden text-right @2xl:table-cell">CPU</TableHead>
+                                    <TableHead className="hidden text-right @2xl:table-cell">{t('Memory')}</TableHead>
                                     <TableHead className="text-right">{t('Req/min')}</TableHead>
-                                    <TableHead className="text-right">5xx</TableHead>
-                                    <TableHead className="hidden text-right lg:table-cell">{t('Uptime 24h')}</TableHead>
-                                    <TableHead className="hidden text-right xl:table-cell">30d</TableHead>
-                                    <TableHead className="hidden w-28 xl:table-cell">{t('Last hour')}</TableHead>
+                                    <TableHead className="text-right @max-3xl:pr-5">5xx</TableHead>
+                                    <TableHead className="hidden text-right @max-[54rem]:pr-5 @3xl:table-cell">{t('Uptime 24h')}</TableHead>
+                                    <TableHead className="hidden text-right @[54rem]:table-cell">30d</TableHead>
+                                    <TableHead className="hidden w-28 @[54rem]:table-cell">{t('Last hour')}</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -443,13 +443,13 @@ export function Metrics({ s }: { s: Screen<any, any> }) {
                                                 </span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="hidden text-right num md:table-cell">{row.cpu}</TableCell>
-                                        <TableCell className="hidden text-right num md:table-cell">{row.mem}</TableCell>
+                                        <TableCell className="hidden text-right num @2xl:table-cell">{row.cpu}</TableCell>
+                                        <TableCell className="hidden text-right num @2xl:table-cell">{row.mem}</TableCell>
                                         <TableCell className="text-right num">{row.req}</TableCell>
-                                        <TableCell className={cn('text-right num', row.has_errors && 'font-medium text-danger')}>{row.errors}</TableCell>
-                                        <TableCell className={cn('hidden text-right num lg:table-cell', TONE_TEXT[row.uptime24.tone])}>{row.uptime24.text}</TableCell>
-                                        <TableCell className={cn('hidden text-right num xl:table-cell', TONE_TEXT[row.uptime30.tone])}>{row.uptime30.text}</TableCell>
-                                        <TableCell className="hidden xl:table-cell">
+                                        <TableCell className={cn('text-right num @max-3xl:pr-5', row.has_errors && 'font-medium text-danger')}>{row.errors}</TableCell>
+                                        <TableCell className={cn('hidden text-right num @max-[54rem]:pr-5 @3xl:table-cell', TONE_TEXT[row.uptime24.tone])}>{row.uptime24.text}</TableCell>
+                                        <TableCell className={cn('hidden text-right num @[54rem]:table-cell', TONE_TEXT[row.uptime30.tone])}>{row.uptime30.text}</TableCell>
+                                        <TableCell className="hidden @[54rem]:table-cell">
                                             <Spark spark={row.spark} className="h-6 w-24" />
                                         </TableCell>
                                     </TableRow>

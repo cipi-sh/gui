@@ -107,8 +107,8 @@ function ConnectorDialog({ s, definition }: { s: C; definition: Definition }) {
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>{t('Account')}</TableHead>
-                                        <TableHead className="hidden sm:table-cell">{t('Status')}</TableHead>
-                                        <TableHead className="hidden sm:table-cell">{t('Checked')}</TableHead>
+                                        <TableHead className="hidden @xl:table-cell">{t('Status')}</TableHead>
+                                        <TableHead className="hidden @xl:table-cell">{t('Checked')}</TableHead>
                                         <TableHead className="text-right">{t('Actions')}</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -117,13 +117,13 @@ function ConnectorDialog({ s, definition }: { s: C; definition: Definition }) {
                                         <TableRow key={account.uuid}>
                                             <TableCell>
                                                 <p className="text-sm font-medium">{account.name}</p>
-                                                <p className="text-xs text-muted-foreground sm:hidden">
+                                                <p className="text-xs text-muted-foreground @xl:hidden">
                                                     {account.status || '—'}
                                                     {account.checked ? ` · ${account.checked}` : ''}
                                                 </p>
                                             </TableCell>
-                                            <TableCell className="hidden max-w-56 text-sm text-muted-foreground sm:table-cell">{account.status || '—'}</TableCell>
-                                            <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground sm:table-cell">{account.checked ?? '—'}</TableCell>
+                                            <TableCell className="hidden max-w-56 text-sm text-muted-foreground @xl:table-cell">{account.status || '—'}</TableCell>
+                                            <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground @xl:table-cell">{account.checked ?? '—'}</TableCell>
                                             <TableCell>
                                                 <TableActions>
                                                     <Button variant="ghost" size="icon-sm" asChild title={t('Open :name', { name: account.name })}>

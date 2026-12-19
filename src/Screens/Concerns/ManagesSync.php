@@ -70,7 +70,55 @@ trait ManagesSync
     #[Locked]
     public ?string $syncUnsupported = null;
 
+    #[Locked]
     public ?string $syncNote = null;
+
+    /**
+     * The Transfer tab as its page draws it: what can travel, where to, what
+     * the last check found, and whether the transfer can start.
+     *
+     * @return array<string, mixed>
+     */
+    protected function tabViewSync(): array
+    {
+        $server = $this->currentServer();
+        $peers = $this->syncPeers();
+        $peer = $peers->firstWhere('id', $this->syncPeerId);
+        [$state, $verdict] = \CipiGui\Support\Sync::verdict($this->syncCheck, $peer !== null);
+        $all = $this->syncScope !== 'chosen';
+        // cipi sync does not recreate Node apps yet: listed, not sent.
+        $movable = \CipiGui\Support\Sync::movable($this->syncSourceApps);
+        $chosen = $all ? $movable : array_values(array_intersect($this->syncApps, $movable));
+        $target = $peer?->name ?? (trim($this->syncHost) !== '' ? trim($this->syncHost) : 'the target');
+        $checked = $state === 'ok' && ($this->syncCheck['host'] ?? null) === trim($this->syncHost) && (int) ($this->syncCheck['port'] ?? 0) === (int) $this->syncPort;
+        $trusted = $this->syncTrustedPeerId !== 0 ? $peers->firstWhere('id', $this->syncTrustedPeerId) : null;
+
+        return ['sync' => [
+            'serverName' => (string) $server?->name,
+            'serverIp' => $server?->ip ? (string) $server->ip : null,
+            'peers' => $peers->map(fn ($p) => ['id' => (int) $p->id, 'name' => (string) $p->name])->values()->all(),
+            'peer' => $peer ? (string) $peer->name : null,
+            'apps' => array_values(array_map(fn ($item) => [
+                'app' => (string) ($item['app'] ?? ''),
+                'domain' => (string) ($item['domain'] ?? ''),
+                'kind' => (string) ($item['kind'] ?? ''),
+            ], array_filter($this->syncSourceApps, 'is_array'))),
+            'movable' => count($movable),
+            'nodeApps' => count($this->syncSourceApps) - count($movable),
+            'chosen' => count($chosen),
+            'state' => $state,
+            'verdict' => (string) $verdict,
+            'checked' => $checked,
+            'ready' => $checked && $chosen !== [],
+            'summary' => \CipiGui\Support\Sync::summary($all, $chosen, count($movable), $this->syncWithDb, $this->syncWithStorage, $target),
+            'trusted' => $trusted ? (string) $trusted->name : null,
+            'from' => $peers->map(fn ($p) => [
+                'name' => (string) $p->name,
+                'url' => route('cipi-gui.server-manage', ['serverId' => $p->id, 'tab' => 'sync', 'to' => $server?->id]),
+            ])->values()->all(),
+            'urls' => ['servers' => route('cipi-gui.servers')],
+        ]];
+    }
 
     public function loadSync(): void
     {
@@ -107,7 +155,7 @@ trait ManagesSync
     }
 
     /** The other servers of the panel this user manages. */
-    public function syncPeers(): \Illuminate\Support\Collection
+    protected function syncPeers(): \Illuminate\Support\Collection
     {
         return $this->manageableServers()->where('id', '!=', (int) $this->serverId)->values();
     }

@@ -163,8 +163,10 @@ export function Section({
         </div>
     );
     // A table that runs to the card's edges still begins and ends where the heading does: its outer cells take the card's padding.
+    // The body is a container: which columns a table shows goes by the card's width (`@xl:table-cell`), never the window's —
+    // beside the menus, or in the narrow column of two, a wide window still leaves a narrow card.
     const body = (
-        <div className={cn('min-w-0', flush ? '[&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5' : 'p-5')}>{children}</div>
+        <div className={cn('@container min-w-0', flush ? '[&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5' : 'p-5')}>{children}</div>
     );
 
     if (lined) {

@@ -11,7 +11,8 @@ type Part = ReactNode | ((text: string) => ReactNode);
  *
  *     tx('Type :name to confirm', { name: <code>{name}</code> })      a node in a placeholder
  *     tx('A `.sql.gz` created by `sudo cipi db backup`.')              code between backticks
- *     tx('It replaces **everything** in :name.', { name })             strong between asterisks
+ *     tx('It replaces **everything** in :name.', { name })             strong between two asterisks
+ *     tx("Choose it in a profile's *Where*.")                          the name of something on the page, between one
  *     tx('Read [the guide](docs) first.', { docs: (text) => <a href={url}>{text}</a> })   a link around its words
  *
  * Nothing here is HTML: what a translation holds is text, and the nodes are
@@ -22,7 +23,10 @@ export function tx(text: string, parts: Record<string, Part> = {}): ReactNode {
     const names = Object.keys(parts)
         .sort((a, b) => b.length - a.length)
         .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const pattern = new RegExp(['`([^`]+)`', '\\*\\*([^*]+)\\*\\*', '\\[([^\\]]+)\\]\\(([A-Za-z0-9_]+)\\)', names.length ? `:(${names.join('|')})(?![A-Za-z0-9_])` : null].filter(Boolean).join('|'), 'g');
+    const pattern = new RegExp(
+        ['`([^`]+)`', '\\*\\*([^*]+)\\*\\*', '\\*(?=\\S)([^*]+?)(?<=\\S)\\*', '\\[([^\\]]+)\\]\\(([A-Za-z0-9_]+)\\)', names.length ? `:(${names.join('|')})(?![A-Za-z0-9_])` : null].filter(Boolean).join('|'),
+        'g',
+    );
     const out: ReactNode[] = [];
     let last = 0;
     let key = 0;
@@ -35,10 +39,12 @@ export function tx(text: string, parts: Record<string, Part> = {}): ReactNode {
         } else if (m[2] !== undefined) {
             out.push(<strong key={key++}>{m[2]}</strong>);
         } else if (m[3] !== undefined) {
-            const wrap = parts[m[4]];
-            out.push(<Fragment key={key++}>{typeof wrap === 'function' ? wrap(m[3]) : m[3]}</Fragment>);
+            out.push(<em key={key++}>{m[3]}</em>);
+        } else if (m[4] !== undefined) {
+            const wrap = parts[m[5]];
+            out.push(<Fragment key={key++}>{typeof wrap === 'function' ? wrap(m[4]) : m[4]}</Fragment>);
         } else {
-            const part = parts[m[5]];
+            const part = parts[m[6]];
             out.push(<Fragment key={key++}>{typeof part === 'function' ? part('') : part}</Fragment>);
         }
         last = m.index + m[0].length;

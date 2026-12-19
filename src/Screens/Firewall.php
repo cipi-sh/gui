@@ -491,11 +491,121 @@ class Firewall extends Screen
 
     public function render(): ScreenView
     {
+        $firewall = $this->firewall;
+        $ufw = (array) ($firewall['ufw'] ?? []);
+        $f2b = (array) ($firewall['fail2ban'] ?? []);
+        $cs = (array) ($firewall['crowdsec'] ?? []);
+        $rip = is_array($firewall['real_ip'] ?? null) ? $firewall['real_ip'] : null;
+        $sections = F::sections($firewall);
+        $can = $this->canManage();
+
+        // The rules as the page lists them: what each is, in words, and what may be done to it.
+        $rules = [];
+        foreach (array_values((array) ($ufw['rules'] ?? [])) as $i => $rule) {
+            if (($rule['kind'] ?? '') === 'block') {
+                continue;
+            }
+            $managed = F::managedLabel($rule['managed_by'] ?? null);
+            $rules[] = [
+                'index' => $i,
+                'port' => F::portLabel($rule),
+                'profile' => (string) ($rule['app'] ?? ''),
+                'action' => ucfirst((string) ($rule['action'] ?? '?')),
+                'allows' => ($rule['action'] ?? '') === 'allow',
+                'out' => ($rule['direction'] ?? 'in') === 'out',
+                'from' => F::fromLabel($rule),
+                'interface' => (string) ($rule['interface'] ?? ''),
+                'family' => F::familyLabel($rule['family'] ?? null),
+                'comment' => (string) ($rule['comment'] ?? ''),
+                'kept' => match (true) {
+                    ($rule['managed_by'] ?? '') === 'http3' => 'http3',
+                    ! empty($rule['protected']) => 'protected',
+                    $managed !== null => 'managed',
+                    $can && ! empty($rule['removable']) => 'removable',
+                    ($rule['kind'] ?? '') === 'other' => 'other',
+                    default => '',
+                },
+                'managed' => $managed,
+            ];
+        }
+        $blocks = [];
+        foreach ($sections['blocks'] as $rule) {
+            $blocks[] = ['from' => (string) $rule['from'], 'family' => F::familyLabel($rule['family'] ?? null), 'removable' => ! empty($rule['removable'])];
+        }
+        $held = [];
+        foreach ($this->wildcards !== null ? (array) ($this->wildcards['names'] ?? []) : [] as $name) {
+            if (! is_array($name) || empty($name['name'])) {
+                continue;
+            }
+            $families = array_values(array_map('strval', (array) ($name['sockets'] ?? [])));
+            $held[] = [
+                'name' => (string) $name['name'],
+                'app' => (string) ($name['app'] ?? ''),
+                'wildcard' => (string) ($name['wildcard'] ?? '—'),
+                'wildcard_app' => (string) ($name['wildcard_app'] ?? ''),
+                'on' => array_values(array_filter([! empty($name['https']) ? 'HTTPS' : null, ! empty($name['http3']) ? 'HTTP/3' : null])),
+                'families' => $families,
+                'oneFamily' => (in_array('tcp4', $families, true) xor in_array('tcp6', $families, true)) || (in_array('quic4', $families, true) xor in_array('quic6', $families, true)),
+                'url' => ! empty($name['https']) && ! empty($name['app']) ? route('cipi-gui.apps.show', ['name' => $name['app'], 'server' => $this->serverId]) : null,
+            ];
+        }
+
         return $this->view('firewall', [
-            'canManage' => $this->canManage(),
-            'sections' => F::sections($this->firewall),
-            'bans' => F::bans($this->firewall),
-            'protocols' => F::protocols($this->firewall),
+            'canManage' => $can,
+            'empty' => $firewall === [],
+            'ufw' => [
+                'installed' => ! empty($ufw['installed']),
+                'active' => ! empty($ufw['active']),
+                'default' => (string) ($ufw['default_incoming'] ?? ''),
+                'count' => count((array) ($ufw['rules'] ?? [])),
+            ],
+            'protected' => array_values(array_map('strval', (array) ($firewall['protected_ports'] ?? []))),
+            'f2b' => [
+                'installed' => ! empty($f2b['installed']),
+                'running' => ! empty($f2b['running']),
+                'attempts' => $f2b['attempts'] ?? null,
+                'bantime' => F::duration($f2b['bantime'] ?? null),
+                'findtime' => F::duration($f2b['findtime'] ?? null),
+                'default' => $f2b['attempts_default'] ?? 3,
+                'custom' => $f2b['attempts_custom'] ?? null,
+                'pending' => ! empty($f2b['attempts_pending']),
+            ],
+            'cs' => [
+                'installed' => ! empty($cs['installed']),
+                'running' => ! empty($cs['running']),
+                'bouncer' => (string) ($cs['bouncer'] ?? ''),
+                'mode' => (string) ($cs['mode'] ?? ''),
+                'decisions' => count((array) ($cs['decisions'] ?? [])),
+                'rescue_off' => ! empty($cs['rescue_off']),
+                'rescue' => (string) ($cs['rescue'] ?? ''),
+                'rescue_port' => $cs['rescue_port'] ?? null,
+                'console' => ! empty($cs['rescue_console_access']),
+                'blockers' => array_values(array_map('strval', (array) ($cs['enable_blockers'] ?? []))),
+                'ram_required' => $cs['ram_required_mb'] ?? 512,
+                'ram_available' => $cs['ram_available_mb'] ?? '?',
+                'allowlist' => array_values(array_map('strval', (array) ($cs['allowlist'] ?? []))),
+                // The rescue listener may be left off (Cipi 5.32.0+), and these are the ways back after a ban the server finds.
+                'knowsRescue' => F::knowsRescueChoice($firewall ?: null),
+                'recovery' => array_values(array_map(fn ($way) => (string) ($way['detail'] ?? ''), F::recovery($firewall ?: null))),
+            ],
+            'ztLocks' => F::zeroTrustLocks((array) ($firewall['zero_trust'] ?? [])),
+            'rules' => $rules,
+            'noRules' => $sections['rules'] === [],
+            'blocks' => $blocks,
+            'bans' => F::bans($firewall),
+            'rip' => $rip === null ? null : [
+                'enabled' => ! empty($rip['enabled']),
+                'header' => (string) ($rip['header'] ?? 'CF-Connecting-IP'),
+                'ranges' => (int) ($rip['ranges'] ?? 0),
+                'refreshed' => ! empty($rip['refreshed_at']) ? \CipiGui\Support\Clock::format($rip['refreshed_at']) : null,
+                'nightly' => ! empty($rip['nightly_refresh']),
+                'kept_by' => $rip['kept_by'] ?? null,
+                'can_disable' => ! empty($rip['can_disable']),
+                'bans_active' => ! empty($rip['bans_active']),
+            ],
+            'protocols' => F::protocols($firewall),
+            'wildcards' => $this->wildcards === null ? null : $held,
+            'urls' => ['servers' => route('cipi-gui.servers'), 'zt' => route('cipi-gui.server-manage', ['serverId' => $this->serverId, 'tab' => 'zt'])],
         ]);
     }
 }

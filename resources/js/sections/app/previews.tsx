@@ -68,7 +68,7 @@ export function Previews({ s, ask }: SectionProps) {
                             <TableRow>
                                 <TableHead>{t('Branch')}</TableHead>
                                 <TableHead>{t('Address')}</TableHead>
-                                <TableHead className="hidden md:table-cell">{t('Database')}</TableHead>
+                                <TableHead className="hidden @2xl:table-cell">{t('Database')}</TableHead>
                                 <TableHead>{t('Deploys')}</TableHead>
                                 <TableHead className="text-right">{t('Actions')}</TableHead>
                             </TableRow>
@@ -91,7 +91,7 @@ export function Previews({ s, ask }: SectionProps) {
                                             <span>{preview.domain}</span>
                                         )}
                                     </TableCell>
-                                    <TableCell className="hidden font-mono text-xs md:table-cell">{preview.database ?? '—'}</TableCell>
+                                    <TableCell className="hidden font-mono text-xs @2xl:table-cell">{preview.database ?? '—'}</TableCell>
                                     <TableCell>
                                         <div className="flex flex-wrap gap-1.5">
                                             {!preview.webhook ? (

@@ -402,16 +402,16 @@ function Audit({ s }: SectionProps) {
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead className="hidden lg:table-cell">#</TableHead>
+                            <TableHead className="hidden @3xl:table-cell">#</TableHead>
                             {/* The first column below this width, once "#" is gone: it takes the card's padding in its place. */}
-                            <TableHead className="max-lg:pl-5">{t('When')}</TableHead>
+                            <TableHead className="@max-3xl:pl-5">{t('When')}</TableHead>
                             <TableHead>{t('Event')}</TableHead>
-                            <TableHead>{t('Release')}</TableHead>
-                            <TableHead className="hidden text-right md:table-cell" title={t('From the deploy log')}>
+                            <TableHead className="hidden @xl:table-cell">{t('Release')}</TableHead>
+                            <TableHead className="hidden text-right @2xl:table-cell" title={t('From the deploy log')}>
                                 {t('Took')}
                             </TableHead>
-                            <TableHead className="hidden lg:table-cell">{t('Origin')}</TableHead>
-                            <TableHead className="hidden lg:table-cell" title={t("Who started it: the login user root established, or the actor the app's own code reported (webhook pusher, MCP client)")}>
+                            <TableHead className="hidden @3xl:table-cell">{t('Origin')}</TableHead>
+                            <TableHead className="hidden @3xl:table-cell" title={t("Who started it: the login user root established, or the actor the app's own code reported (webhook pusher, MCP client)")}>
                                 {t('By')}
                             </TableHead>
                             {canLogs && (
@@ -425,23 +425,23 @@ function Audit({ s }: SectionProps) {
                         {live && (
                             // The run in flight (or left interrupted): the ledger gets its record when it ends.
                             <TableRow className="bg-signal-soft/50">
-                                <TableCell className="hidden lg:table-cell">—</TableCell>
-                                <TableCell className="max-lg:pl-5">
+                                <TableCell className="hidden @3xl:table-cell">—</TableCell>
+                                <TableCell className="@max-3xl:pl-5">
                                     <span className="block whitespace-nowrap">{live.ts ? ago(live.ts) : t('now')}</span>
-                                    <span className="block text-xs text-muted-foreground">
+                                    <span className="block text-xs whitespace-normal text-muted-foreground">
                                         {live.date}
-                                        {live.took && <span className="md:hidden"> · {t(':time so far', { time: live.took })}</span>}
+                                        {live.took && <span className="@2xl:hidden"> · {t(':time so far', { time: live.took })}</span>}
                                     </span>
                                 </TableCell>
                                 <TableCell>
                                     <Badge variant={live.state === 'interrupted' ? 'medium' : 'brand'}>{live.state === 'queued' ? t('queued') : live.state === 'interrupted' ? t('interrupted') : t('in progress')}</Badge>
                                 </TableCell>
-                                <TableCell className="font-mono text-xs">{live.from_release !== '' ? `${live.from_release} → …` : '…'}</TableCell>
-                                <TableCell className="hidden text-right num md:table-cell">{live.took ?? '—'}</TableCell>
-                                <TableCell className="hidden lg:table-cell">
+                                <TableCell className="hidden font-mono text-xs @xl:table-cell">{live.from_release !== '' ? `${live.from_release} → …` : '…'}</TableCell>
+                                <TableCell className="hidden text-right num @2xl:table-cell">{live.took ?? '—'}</TableCell>
+                                <TableCell className="hidden @3xl:table-cell">
                                     <Badge variant="muted">{live.trigger ?? '—'}</Badge>
                                 </TableCell>
-                                <TableCell className="hidden lg:table-cell">—</TableCell>
+                                <TableCell className="hidden @3xl:table-cell">—</TableCell>
                                 {canLogs && <TableCell />}
                             </TableRow>
                         )}
@@ -450,26 +450,31 @@ function Audit({ s }: SectionProps) {
 
                             return (
                                 <TableRow key={`${row.seq}-${row.index}`}>
-                                    <TableCell className="hidden text-muted-foreground num lg:table-cell">{row.seq}</TableCell>
-                                    <TableCell className="max-lg:pl-5">
+                                    <TableCell className="hidden text-muted-foreground num @3xl:table-cell">{row.seq}</TableCell>
+                                    <TableCell className="@max-3xl:pl-5">
                                         <span className="block whitespace-nowrap" title={row.raw_ts}>
                                             {row.ts ? ago(row.ts) : '—'}
                                         </span>
                                         {/* How long it took, when the Took column has no room. */}
-                                        <span className="block text-xs text-muted-foreground">
+                                        <span className="block text-xs whitespace-normal text-muted-foreground">
                                             {row.date}
-                                            {row.took && <span className="md:hidden"> · {t('took :time', { time: row.took })}</span>}
+                                            {row.took && <span className="@2xl:hidden"> · {t('took :time', { time: row.took })}</span>}
                                         </span>
                                     </TableCell>
                                     <TableCell>
                                         <Badge variant={eventTone(row.event)}>{row.event || '—'}</Badge>
                                         {/* Where it came from and who started it, when their columns have no room. */}
-                                        <div className="mt-1 text-xs text-muted-foreground lg:hidden">
+                                        <div className="mt-1 text-xs whitespace-normal text-muted-foreground @3xl:hidden">
                                             {row.origin}
                                             {by !== '' ? ` · ${by}` : ''}
                                         </div>
+                                        {/* The release, when a phone has no column for it: whole, on the lines it takes. */}
+                                        <div className="mt-0.5 font-mono text-xs whitespace-normal text-muted-foreground [overflow-wrap:anywhere] @xl:hidden">
+                                            {row.release}
+                                            {row.commit ? ` · ${row.commit}` : ''}
+                                        </div>
                                     </TableCell>
-                                    <TableCell>
+                                    <TableCell className="hidden @xl:table-cell">
                                         <span className="font-mono text-xs">
                                             {row.release}
                                             {row.commit && <span className="text-muted-foreground"> · {row.commit}</span>}
@@ -481,12 +486,12 @@ function Audit({ s }: SectionProps) {
                                             </span>
                                         )}
                                     </TableCell>
-                                    <TableCell className="hidden text-right num md:table-cell">{row.took ?? '—'}</TableCell>
-                                    <TableCell className="hidden lg:table-cell">
+                                    <TableCell className="hidden text-right num @2xl:table-cell">{row.took ?? '—'}</TableCell>
+                                    <TableCell className="hidden @3xl:table-cell">
                                         <Badge variant="muted">{row.origin}</Badge>
                                         {row.trigger && <span className="text-xs text-muted-foreground"> {row.trigger}</span>}
                                     </TableCell>
-                                    <TableCell className="hidden text-sm lg:table-cell">
+                                    <TableCell className="hidden text-sm @3xl:table-cell">
                                         <By row={row} />
                                     </TableCell>
                                     {canLogs && (

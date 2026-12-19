@@ -513,6 +513,36 @@ function handle(string $method, string $route, array $body, array $query, string
         return [202, dispatchJob($state, $profile, 'frankenphp-upgrade', ['app' => $body['app'] ?? null])];
     }
 
+    // The audit trail: the API's own and the server's ledger
+    require_once __DIR__.'/audit.php';
+    if (($answer = demoAuditRoute($method, $route, $query, $s, $profile)) !== null) {
+        if ($answer[0] >= 400) {
+            throw new DemoHttpError($answer[0], (string) ($answer[1]['error'] ?? 'Error'));
+        }
+
+        return $answer;
+    }
+
+    // AWS and Lambda for the apps of a server
+    require_once __DIR__.'/aws.php';
+    if (($answer = demoAwsRoute($method, $route, $body, $s, $state, $profile)) !== null) {
+        if ($answer[0] >= 400) {
+            throw new DemoHttpError($answer[0], (string) ($answer[1]['error'] ?? 'Error'));
+        }
+
+        return $answer;
+    }
+
+    // Notifications: channels, triggers, how they are written (not on the staging profile)
+    require_once __DIR__.'/notifications.php';
+    if (($answer = demoNotificationsRoute($method, $route, $body, $s, $profile)) !== null) {
+        if ($answer[0] >= 400) {
+            throw new DemoHttpError($answer[0], (string) ($answer[1]['error'] ?? 'Error'));
+        }
+
+        return $answer;
+    }
+
     // SMTP
     if ($r('/smtp(/enable|/disable|/test)?')) {
         return smtpRoute($method, $p(1), $body, $s);
@@ -2779,6 +2809,16 @@ function runJob(array &$s, string $type, array $p): array
             unset($svc);
 
             return [true, "→ Restarting {$p['service']}...\n  ✓ {$p['service']} active (running)", ['service' => $p['service'], 'restarted' => true]];
+
+        case 'aws-install':
+            $s['aws'] = ['installed' => true, 'guard' => true, 'installed_at' => time()] + ($s['aws'] ?? []);
+
+            return [true, "→ Role of the instance: cipi-server\n  ✓ may create users under /cipi/ with the boundary cipi-app-boundary\n→ Instance metadata: reachable by root only\n  ✓ firewall rule written\n✓ AWS is set up on this server", ['installed' => true]];
+
+        case 'serverless-setup':
+            $s['aws'] = ['sls' => true, 'sls_at' => time(), 'nat' => $p['nat']] + ($s['aws'] ?? []);
+
+            return [true, "→ Subnet of the functions: 172.31.201.0/26\n  ✓ in place\n→ Security groups\n  ✓ the functions reach this server, and nothing else does\n→ Way out: ".($p['nat'] === 'gateway' ? 'a NAT gateway' : 'through this server')."\n→ Proxy for offloaded routes\n  ✓ running\n✓ Lambda is set up on this server", ['setup' => true, 'nat' => $p['nat']]];
 
         case 'server-domain-set':
             $s['server_domain'] = $p['domain'];

@@ -24,21 +24,27 @@ use CipiGui\Screens\Attributes\Locked;
 trait ManagesBackups
 {
     /** @var array<string, mixed> `cipi backup status --json`, as the API returns it */
+    #[Locked]
     public array $backup = [];
 
     /** @var array<string, list<array{run: string, destinations: list<string>}>>|null stored runs per profile; null until asked (it lists the buckets) */
+    #[Locked]
     public ?array $backupRuns = null;
 
     /** @var list<string> buckets that could not be listed */
+    #[Locked]
     public array $backupRunErrors = [];
 
     /** @var array{ok: bool, output: string}|null result of the last destination test */
+    #[Locked]
     public ?array $backupTest = null;
 
     // Profile form
+    #[Locked]
     public bool $showBackupForm = false;
 
     /** Profile being edited; null for a new one. */
+    #[Locked]
     public ?string $backupEditing = null;
 
     public string $bpName = '';
@@ -57,6 +63,7 @@ trait ManagesBackups
     public string $bpExcludePaths = '';
 
     /** The profile being edited had exclude_paths: an emptied field clears them. */
+    #[Locked]
     public bool $bpHadExcludePaths = false;
 
     /** every | cron */
@@ -79,6 +86,7 @@ trait ManagesBackups
 
     // ── SFTP destinations: a server over SSH, a key Cipi makes ──
 
+    #[Locked]
     public bool $showSftpForm = false;
 
     #[Locked]
@@ -271,6 +279,7 @@ trait ManagesBackups
 
     // ── S3 buckets (API 1.49+ / Cipi 5.19.0), on a par with SFTP servers ──
 
+    #[Locked]
     public bool $showS3Form = false;
 
     /** null: a new bucket; a name: that bucket ("s3" included). */
@@ -823,6 +832,153 @@ trait ManagesBackups
      *
      * @param  array<string, mixed>  $profile
      */
+    /**
+     * The Backups tab as its page draws it: destinations, the profiles as
+     * columns, what each takes, the stored runs, the key. Plain data — a
+     * destination by where it is, never by what opens it.
+     *
+     * @return array<string, mixed>
+     */
+    protected function tabViewBackups(): array
+    {
+        $backup = $this->backup;
+        $configFile = is_string($backup['config_file'] ?? null) && $backup['config_file'] !== '' ? $backup['config_file'] : '/etc/cipi/backup.json';
+        if (! ($backup['configured'] ?? false)) {
+            return ['backups' => ['configured' => false, 'host' => is_string($backup['host'] ?? null) ? $backup['host'] : null, 'configFile' => $configFile]];
+        }
+
+        $profiles = array_values(array_filter((array) ($backup['profiles'] ?? []), fn ($p) => is_array($p) && isset($p['name'])));
+        $dbKey = fn ($d) => ($d['engine'] ?? '').'/'.($d['name'] ?? '');
+        $uncoveredApps = array_values(array_filter((array) ($backup['uncovered']['apps'] ?? []), 'is_string'));
+        $uncoveredDbs = array_map($dbKey, array_values(array_filter((array) ($backup['uncovered']['databases'] ?? []), 'is_array')));
+        $scopes = ['all' => 'files + databases', 'files' => 'files', 'db' => 'databases'];
+
+        $columns = [];
+        $covers = [];
+        foreach ($profiles as $p) {
+            $name = (string) $p['name'];
+            $covers[$name] = [
+                'apps' => array_flip(array_filter((array) ($p['covers']['apps'] ?? []), 'is_string')),
+                'dbs' => array_flip(array_map($dbKey, array_filter((array) ($p['covers']['databases'] ?? []), 'is_array'))),
+            ];
+            $scope = (string) ($p['scope'] ?? 'all');
+            $leftOut = $scope !== 'db' ? array_values(array_filter((array) ($p['exclude_paths'] ?? []), 'is_string')) : [];
+            $epoch = (int) ($p['last']['epoch'] ?? 0);
+            $columns[] = [
+                'name' => $name,
+                'state' => $this->backupProfileState($p),
+                'enabled' => ! empty($p['enabled']),
+                'running' => ! empty($p['running']),
+                'takes' => $scopes[$scope] ?? $scope,
+                'leftOut' => $leftOut,
+                'when' => $this->backupScheduleLabel($p),
+                'cron' => (string) ($p['cron'] ?? ''),
+                'where' => array_values(array_filter((array) ($p['destinations'] ?? []), 'is_string')),
+                'encrypted' => ! empty($p['encrypt']),
+                'keeps' => $this->backupRetentionLabel($p),
+                'last' => $epoch > 0 ? (string) \CipiGui\Support\Clock::local($epoch)?->diffForHumans(['short' => true, 'parts' => 1]) : null,
+                'failed' => ($p['last']['status'] ?? '') === 'error',
+                'detail' => (string) ($p['last']['detail'] ?? ''),
+            ];
+        }
+
+        $destinations = [];
+        foreach (array_filter((array) ($backup['destinations'] ?? []), 'is_array') as $dest) {
+            $type = (string) ($dest['type'] ?? '');
+            $where = match ($type) {
+                'local' => (string) ($dest['path'] ?? ''),
+                'sftp' => 'sftp://'.($dest['user'] ?? '').'@'.($dest['host'] ?? '').':'.($dest['port'] ?? 22).'/'.($dest['path'] ?? ''),
+                default => 's3://'.($dest['bucket'] ?? ''),
+            };
+            $destinations[] = [
+                'name' => (string) ($dest['name'] ?? ''),
+                'type' => $type,
+                'where' => $where,
+                'title' => $where.($type === 's3' && ! empty($dest['endpoint']) ? ' · '.$dest['endpoint'] : ''),
+                'short' => match ($type) { 'local' => 'On this server', 'sftp' => 'sftp://'.($dest['host'] ?? ''), default => 's3://'.($dest['bucket'] ?? '') },
+                'used' => count((array) ($dest['profiles'] ?? [])),
+            ];
+        }
+
+        $apps = [];
+        foreach (array_filter((array) ($backup['apps'] ?? []), 'is_string') as $app) {
+            $apps[] = [
+                'name' => $app,
+                'url' => route('cipi-gui.apps.show', ['name' => $app, 'server' => $this->serverId]),
+                'bare' => in_array($app, $uncoveredApps, true),
+                'by' => array_map(fn ($c) => isset($covers[$c['name']]['apps'][$app]), $columns),
+            ];
+        }
+        $databases = [];
+        foreach (array_filter((array) ($backup['databases'] ?? []), 'is_array') as $db) {
+            $key = $dbKey($db);
+            $databases[] = [
+                'key' => $key,
+                'name' => (string) ($db['name'] ?? ''),
+                'engine' => $this->engineLabel($db['engine'] ?? null),
+                'bare' => in_array($key, $uncoveredDbs, true),
+                'by' => array_map(fn ($c) => isset($covers[$c['name']]['dbs'][$key]), $columns),
+            ];
+        }
+
+        $runs = null;
+        if ($this->backupRuns !== null) {
+            $runs = [];
+            foreach ($columns as $c) {
+                $list = array_values(array_filter((array) ($this->backupRuns[$c['name']] ?? []), 'is_array'));
+                $runs[] = [
+                    'profile' => $c['name'],
+                    'count' => count($list),
+                    'runs' => array_map(fn ($run) => [
+                        'run' => str_replace('_', ' ', (string) ($run['run'] ?? '')),
+                        'destinations' => implode(', ', array_filter((array) ($run['destinations'] ?? []), 'is_string')),
+                    ], array_slice($list, 0, 12)),
+                ];
+            }
+        }
+
+        $added = null;
+        if ($this->sftpAdded !== null && ! empty($this->sftpAdded['public_key'])) {
+            $box = \CipiGui\Support\BackupSftp::isStorageBox($this->sftpAdded);
+            // The public half of the key Cipi made for the remote: meant to be read and installed there.
+            $added = [
+                'name' => (string) ($this->sftpAdded['name'] ?? ''),
+                'user' => (string) ($this->sftpAdded['user'] ?? ''),
+                'publicKey' => (string) $this->sftpAdded['public_key'],
+                'storageBox' => $box,
+                'command' => $box ? \CipiGui\Support\BackupSftp::storageBoxCommand($this->sftpAdded) : \CipiGui\Support\BackupSftp::authorizedKeysCommand((string) $this->sftpAdded['public_key']),
+            ];
+        }
+        $providers = [];
+        foreach (\CipiGui\Support\BackupS3::PROVIDERS as $value => $provider) {
+            $providers[] = ['value' => $value, 'label' => $provider['label'], 'hint' => $provider['hint']];
+        }
+        $test = null;
+        if ($this->backupTest) {
+            $out = (string) ($this->backupTest['output'] ?? '');
+            $test = ['ok' => ! empty($this->backupTest['ok']), 'lines' => explode("\n", $out !== '' ? $out : (! empty($this->backupTest['ok']) ? 'reachable' : 'no output'))];
+        }
+
+        return ['backups' => [
+            'configured' => true,
+            'running' => $this->backupRunning(),
+            'uncovered' => ['apps' => $uncoveredApps, 'databases' => array_map(fn ($key) => explode('/', $key, 2)[1] ?? $key, $uncoveredDbs)],
+            'destinations' => $destinations,
+            'onlyLocal' => collect($destinations)->every(fn ($d) => $d['type'] === 'local'),
+            'profiles' => $columns,
+            'apps' => $apps,
+            'databases' => $databases,
+            'runs' => $runs,
+            'runErrors' => array_values(array_filter($this->backupRunErrors, 'is_string')),
+            'keyOnServer' => ! empty($backup['encryption_key']),
+            'every' => array_map(fn ($value, $label) => ['value' => $value, 'label' => $label], array_keys(self::BACKUP_EVERY), array_values(self::BACKUP_EVERY)),
+            'providers' => $providers,
+            'sftpAdded' => $added,
+            'test' => $test,
+            'useProfiles' => array_map(fn ($c) => ['name' => $c['name'], 'now' => implode(', ', $c['where']) ?: '—'], $columns),
+        ]];
+    }
+
     public function backupScheduleLabel(array $profile): string
     {
         $seconds = is_numeric($profile['interval_seconds'] ?? null) ? (int) $profile['interval_seconds'] : 0;

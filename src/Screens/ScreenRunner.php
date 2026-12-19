@@ -302,10 +302,37 @@ final class ScreenRunner
             if ($sent === []) {
                 break; // the rest are the method's defaults — or, when it has none, PHP says what is missing
             }
-            $out[] = array_shift($sent);
+            $out[] = self::argument($parameter, array_shift($sent));
         }
 
         return $out;
+    }
+
+    /**
+     * An argument as the method declares it. An empty text reaches PHP as
+     * null (the framework trims and empties what a request carries): for a
+     * parameter that is not nullable, that is its default, or the empty value
+     * of its type — `openBackupForm('')` is a call with an empty name, not
+     * one with nothing.
+     */
+    private static function argument(\ReflectionParameter $parameter, mixed $value): mixed
+    {
+        $type = $parameter->getType();
+        if ($value !== null || ! $type instanceof \ReflectionNamedType || $type->allowsNull()) {
+            return $value;
+        }
+        if ($parameter->isDefaultValueAvailable()) {
+            return $parameter->getDefaultValue();
+        }
+
+        return match ($type->getName()) {
+            'string' => '',
+            'int' => 0,
+            'float' => 0.0,
+            'bool' => false,
+            'array' => [],
+            default => $value,
+        };
     }
 
     // ── state in, state out ──

@@ -202,10 +202,8 @@ export default function ServerManage({ screen }: { screen: ScreenPayload<Record<
                             </p>
                             <p>{tx('What the panel asks for is `sudo cipi backup status --json`, run by the API on the server. To read the same there: `sudo -u www-data sudo -n /usr/local/bin/cipi backup status --json`')}</p>
                         </Notice>
-                    ) : Section ? (
-                        <Section s={s} ask={ask} />
                     ) : (
-                        <Notice type="info">{t('This section is being moved to the new panel.')}</Notice>
+                        Section && <Section s={s} ask={ask} />
                     )}
                 </div>
             </SectionLayout>

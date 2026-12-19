@@ -2,6 +2,7 @@
 
 namespace CipiGui\Screens;
 
+use CipiGui\Screens\Attributes\Locked;
 use CipiGui\Screens\Concerns\InteractsWithCipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
@@ -25,22 +26,29 @@ class Notifications extends Screen
 {
     use InteractsWithCipiServer;
 
+    #[Locked]
     public bool $loaded = false;
 
+    #[Locked]
     public bool $unsupported = false;
 
+    #[Locked]
     public string $unsupportedReason = '';
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $channels = [];
 
     /** @var array{enabled?: int, total?: int} */
+    #[Locked]
     public array $summary = [];
 
     /** @var list<array{id: string, category: string, label: string, enabled: bool}> */
+    #[Locked]
     public array $triggers = [];
 
     /** trigger id => on, as the server has it */
+    #[Locked]
     public array $triggersSaved = [];
 
     /** trigger id => on, as the form has it */
@@ -49,14 +57,18 @@ class Notifications extends Screen
     public string $triggerSearch = '';
 
     /** channel id => {ok, message} of the last test from this page */
+    #[Locked]
     public array $tests = [];
 
     // ── the channel form ──
+    #[Locked]
     public bool $formOpen = false;
 
     /** null: a new channel */
+    #[Locked]
     public ?string $editing = null;
 
+    #[Locked]
     public string $formType = 'slack';
 
     public string $formId = '';
@@ -73,6 +85,7 @@ class Notifications extends Screen
     public bool $formClearSecret = false;
 
     /** The server's categories of triggers, [{id, label, triggers}]; empty: it does not keep events per channel. */
+    #[Locked]
     public array $categories = [];
 
     /** all: the channel takes everything; some: only $formEvents (and $formEventsExtra). */
@@ -82,12 +95,14 @@ class Notifications extends Screen
     public array $formEvents = [];
 
     /** Single triggers the channel takes (set at the server): kept as they are. */
+    #[Locked]
     public array $formEventsExtra = [];
 
     /**
      * How notifications read (Cipi 5.17.0): {timezone, server_timezone,
      * server_name, hostname, now}; null on a server that does not say.
      */
+    #[Locked]
     public ?array $settings = null;
 
     /** The form: an IANA name, or '' for the server's own time zone. */
@@ -654,11 +669,73 @@ class Notifications extends Screen
 
     public function render(): ScreenView
     {
+        $labels = array_column($this->categories, 'label', 'id');
+        $channels = [];
+        foreach ($this->channels as $ch) {
+            $id = (string) $ch['id'];
+            $events = N::events($ch);
+            $test = $this->tests[$id] ?? null;
+            // A channel as the list shows it: where it sends, never what it sends with.
+            $channels[] = [
+                'id' => $id,
+                'enabled' => ! empty($ch['enabled']),
+                'type' => N::label((string) $ch['type']),
+                'icon' => N::icon((string) $ch['type']),
+                'target' => N::target($ch),
+                'test' => $test === null ? null : ['ok' => ! empty($test['ok']), 'message' => (string) ($test['message'] ?? 'Test failed')],
+                'events' => $events === null ? null : array_values(array_map(fn ($e) => $e === N::URGENT ? 'Urgent' : (string) ($labels[$e] ?? $e), $events)),
+            ];
+        }
+        $groups = [];
+        foreach ($this->triggerGroups() as $category => $list) {
+            $groups[] = [
+                'category' => (string) $category,
+                'triggers' => array_values(array_map(fn ($t) => ['id' => (string) $t['id'], 'label' => (string) ($t['label'] ?? $t['id'])], $list)),
+            ];
+        }
+
+        $form = null;
+        if ($this->formOpen) {
+            $editingChannel = $this->editing !== null ? $this->channel($this->editing) : null;
+            $fields = [];
+            foreach (N::FIELDS[$this->formType] ?? [] as $field => [$label, $input, $placeholder, $required, $hint]) {
+                $secret = N::isSecret($field);
+                $fields[] = [
+                    'field' => $field,
+                    'label' => $label,
+                    'input' => $input,
+                    'placeholder' => (string) $placeholder,
+                    'required' => (bool) $required,
+                    'hint' => $hint,
+                    'stored' => $this->editing !== null && $secret && $editingChannel !== null && N::secretStored($editingChannel, $field),
+                    'wide' => in_array($field, ['url', 'to', 'from', 'host', 'api_key', 'secret_key', 'token'], true) && $this->formType !== 'smtp',
+                ];
+            }
+            $types = [];
+            foreach (N::TYPES as $type => [$label, $hint, $icon]) {
+                $types[] = ['type' => $type, 'label' => $label, 'hint' => $hint, 'icon' => $icon, 'taken' => $type === 'smtp' && $this->hasSmtp()];
+            }
+            $form = [
+                'types' => $types,
+                'typeLabel' => N::label($this->formType),
+                'fields' => $fields,
+                'priorities' => N::PRIORITIES,
+                'signed' => $this->formType === 'webhook' && $editingChannel !== null && ! empty($editingChannel['secret_set']),
+            ];
+        }
+
         return $this->view('notifications', [
             'canManage' => $this->canManage(),
-            'groups' => $this->triggerGroups(),
-            'changed' => $this->changedTriggers(),
+            'channels' => $channels,
+            'active' => count(array_filter($this->channels, fn ($c) => ! empty($c['enabled']))),
+            'supportsEvents' => $this->supportsEvents(),
+            'urgent' => N::URGENT,
+            'groups' => $groups,
+            'changed' => array_keys($this->changedTriggers()),
             'panelName' => $this->panelServerName(),
+            'timezones' => $this->settings !== null ? $this->timezoneChoices() : [],
+            'form' => $form,
+            'empty' => $this->channels === [] && $this->triggers === [],
         ]);
     }
 }

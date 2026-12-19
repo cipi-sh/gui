@@ -2,6 +2,7 @@
 
 namespace CipiGui\Screens\Concerns;
 
+use CipiGui\Screens\Attributes\Locked;
 use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
@@ -46,7 +47,141 @@ trait ManagesMesh
     public bool $meshSsh = false;
 
     /** What the server said after the last change, shown in the card until the next one. */
+    #[Locked]
     public ?string $meshMessage = null;
+
+    /**
+     * The Zero Trust tab as its page draws it: the tunnel, the mesh network
+     * and what the panel may do with it, the hostnames. Plain data, in words.
+     *
+     * @return array<string, mixed>
+     */
+    protected function tabViewZt(): array
+    {
+        $zt = $this->zt;
+        $ztd = is_array($zt['details'] ?? null) ? $zt['details'] : null;
+        $list = fn ($v) => is_array($v) && $v !== [] ? implode(', ', array_map('strval', $v)) : null;
+        $on = fn ($v) => in_array($v, ['true', true, '1', 1], true);
+        if ($ztd === null) {
+            // An older server: the few lines `cipi zt status` prints.
+            return ['zt' => [
+                'legacy' => true,
+                'enabled' => ! empty($zt['enabled']),
+                'facts' => [
+                    ['cloudflared', (string) ($zt['cloudflared'] ?? '—')],
+                    ['Tunnel', (string) ($zt['tunnel'] ?? '—')],
+                    ['Real IP header', (string) ($zt['real_ip'] ?? '—')],
+                    ['HTTP lock', $on($zt['lock_http'] ?? null) ? 'On — only Cloudflare reaches 80/443' : 'Off'],
+                    ['SSH lock', $on($zt['lock_ssh'] ?? null) ? 'On' : 'Off'],
+                    ['SSH hostname', (string) ($zt['ssh_hostname'] ?? '—')],
+                ],
+                'raw' => ! empty($zt['raw']) ? explode("\n", (string) $zt['raw']) : null,
+            ]];
+        }
+
+        $access = function ($a) use ($list) {
+            if (! is_array($a) || empty($a['enabled'])) {
+                return null;
+            }
+            $who = ($a['allow'] ?? []) === ['none'] ? 'service tokens only' : ($list($a['allow'] ?? []) ?? 'anyone signed in');
+
+            return ($list($a['paths'] ?? []) ? 'on '.$list($a['paths']) : 'the whole site').' · '.$who;
+        };
+        $tun = is_array($ztd['tunnel'] ?? null) ? $ztd['tunnel'] : [];
+        $status = (string) ($tun['status'] ?? '');
+        $lock = is_array($ztd['lock'] ?? null) ? $ztd['lock'] : [];
+        $enabled = ! empty($ztd['enabled']);
+        $connectors = [];
+        foreach (array_filter((array) ($tun['connectors'] ?? []), 'is_array') as $cn) {
+            $connectors[] = ['ips' => $list($cn['origin_ips'] ?? []) ?? '?', 'conns' => (int) ($cn['conns'] ?? 0), 'here' => ! empty($cn['this_server'])];
+        }
+
+        $hostnames = [];
+        if ($enabled) {
+            foreach (array_filter((array) ($ztd['hostnames'] ?? []), 'is_array') as $h) {
+                $hostnames[] = [
+                    'name' => (string) ($h['app'] ?? ''),
+                    'note' => ! empty($h['preview']) ? 'preview of '.($h['preview']['parent'] ?? '') : '',
+                    'domains' => $list($h['domains'] ?? []) ?? '—',
+                    'access' => $access($h['access'] ?? null) ?? 'public',
+                    'more' => '',
+                    'tokens' => $list($h['service_tokens'] ?? []) ?? '—',
+                    'after' => ! empty($h['purge_on_deploy']) ? "purges Cloudflare's cache" : '—',
+                ];
+            }
+            foreach (['gui' => 'Panel', 'api' => 'API'] as $k => $label) {
+                if (is_array($ztd[$k] ?? null) && ! empty($ztd[$k]['on_tunnel'])) {
+                    $hostnames[] = ['name' => $label, 'note' => '', 'domains' => (string) ($ztd[$k]['domain'] ?? ''), 'access' => $access($ztd[$k]['access'] ?? null) ?? 'public', 'more' => '', 'tokens' => $list($ztd[$k]['service_tokens'] ?? []) ?? '—', 'after' => ''];
+                }
+            }
+            foreach (array_filter((array) ($ztd['tcp'] ?? []), 'is_array') as $t) {
+                $hostnames[] = ['name' => (string) ($t['service'] ?? 'tcp'), 'note' => '127.0.0.1:'.($t['port'] ?? ''), 'domains' => (string) ($t['hostname'] ?? ''), 'access' => $list($t['allow'] ?? []) ?? 'anyone signed in', 'more' => '', 'tokens' => '', 'after' => ''];
+            }
+            if (is_array($ztd['ssh'] ?? null)) {
+                $certs = ! empty($ztd['ssh']['certificates']['enabled'])
+                    ? 'short-lived certificates: '.collect((array) ($ztd['ssh']['certificates']['users'] ?? []))->map(fn ($p, $u) => $u.' ← '.implode(', ', (array) $p))->implode('; ')
+                    : '';
+                $hostnames[] = ['name' => 'SSH', 'note' => '', 'domains' => (string) ($ztd['ssh']['hostname'] ?? ''), 'access' => $access($ztd['ssh']['access'] ?? null) ?? '—', 'more' => $certs, 'tokens' => '', 'after' => ''];
+            }
+        }
+
+        $mesh = is_array($ztd['mesh'] ?? null) ? $ztd['mesh'] : null;
+        $view = \CipiGui\Support\Firewall::mesh($mesh);
+        $meshData = null;
+        if ($view !== null) {
+            $meshLock = is_array($mesh['lock'] ?? null) ? $mesh['lock'] : [];
+            $peers = is_array($mesh['peers'] ?? null) ? $mesh['peers'] : [];
+            $ssh = is_array($mesh['ssh'] ?? null) ? $mesh['ssh'] : [];
+            $meshData = [
+                'on' => (bool) $view['on'],
+                'label' => (string) $view['label'],
+                'badge' => (string) $view['badge'],
+                'tone' => (string) $view['tone'],
+                'key' => $view['key'],
+                'sshText' => (string) $view['ssh'],
+                'warnings' => array_values(array_filter((array) ($mesh['warnings'] ?? []), 'is_string')),
+                'provider' => is_string($mesh['provider'] ?? null) ? $mesh['provider'] : 'tailscale',
+                'network' => (string) ($mesh['network'] ?? ''),
+                'controlUrl' => (string) ($mesh['control_url'] ?? ''),
+                'ip' => (string) ($mesh['ip'] ?? ''),
+                'fqdn' => (string) ($mesh['fqdn'] ?? ''),
+                'state' => (string) ($mesh['state'] ?? '—'),
+                'online' => (int) ($peers['online'] ?? 0),
+                'total' => (int) ($peers['total'] ?? 0),
+                'command' => is_string($ssh['command'] ?? null) ? $ssh['command'] : null,
+                'seen' => \CipiGui\Support\Mesh::seen($mesh),
+                'providerSsh' => ! empty($ssh['provider_ssh']),
+                'lockSsh' => ! empty($meshLock['ssh']),
+                'lockHttp' => ! empty($meshLock['http']),
+                'route' => \CipiGui\Support\Mesh::route($mesh),
+                'blocked' => \CipiGui\Support\Mesh::blocked($mesh),
+            ];
+        }
+        $providers = [];
+        foreach (\CipiGui\Support\Mesh::PROVIDERS as $id => $name) {
+            $providers[] = ['id' => $id, 'name' => $name, 'keyName' => \CipiGui\Support\Mesh::keyName($id)];
+        }
+
+        return ['zt' => [
+            'legacy' => false,
+            'enabled' => $enabled,
+            'state' => ! $enabled ? 'Disabled' : (empty($tun['running']) ? 'cloudflared stopped' : ($status !== '' ? 'Tunnel '.$status : 'Running')),
+            'tone' => ! $enabled ? 'muted' : (empty($tun['running']) ? 'high' : ($status === '' || $status === 'healthy' ? 'success' : 'medium')),
+            'tunnel' => (string) ($tun['name'] ?? $tun['id'] ?? '—'),
+            'replica' => ! empty($tun['replica']) ? (string) ($tun['replica_from'] ?? 'another server') : null,
+            'connectors' => $connectors,
+            'token' => ! empty($ztd['token']),
+            'realIp' => ! empty($ztd['real_ip']),
+            'http' => ! empty($lock['http']) ? (($lock['http_mode'] ?? '') === 'dark' ? 'Closed — every site comes through the tunnel' : "Cloudflare's addresses only") : 'Open',
+            'ssh' => ! empty($lock['ssh']) ? 'Closed — SSH through the tunnel only' : 'Open',
+            'cfLockSsh' => ! empty($lock['ssh']),
+            'cfLockHttp' => ! empty($lock['http']),
+            'mesh' => $meshData,
+            'providers' => $providers,
+            'hostnames' => $hostnames,
+            'missing' => array_values(array_filter((array) ($ztd['missing'] ?? []), 'is_string')),
+        ]];
+    }
 
     public function joinMesh(): void
     {

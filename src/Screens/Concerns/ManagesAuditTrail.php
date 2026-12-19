@@ -45,6 +45,89 @@ trait ManagesAuditTrail
 
     public int $auditPage = 1;
 
+    /**
+     * The Audit trail tab as its page draws it: each record in the words of
+     * its row, the chains as verdicts, the pages.
+     *
+     * @return array<string, mixed>
+     */
+    protected function tabViewAudit(): array
+    {
+        $meta = is_array($this->auditTrail['meta'] ?? null) ? $this->auditTrail['meta'] : [];
+        $total = (int) ($meta['total'] ?? 0);
+        $perPage = max(1, (int) ($meta['per_page'] ?? 50));
+        $serverSide = is_array($meta['sources']['server'] ?? null) ? $meta['sources']['server'] : null;
+        $tones = ['badge-accent' => 'brand', 'badge-green' => 'success', 'badge-red' => 'high', 'badge-amber' => 'medium', 'badge-blue' => 'low', 'badge-neutral' => 'muted', 'badge-gray' => 'muted'];
+
+        $rows = [];
+        foreach (array_filter((array) ($this->auditTrail['data'] ?? []), 'is_array') as $i => $r) {
+            $server = ($r['source'] ?? 'api') === 'server';
+            [$label, $class] = $server ? $this->auditOriginBadge($r['origin'] ?? null) : $this->auditEventBadge($r['event'] ?? null);
+            $when = \CipiGui\Support\Clock::local($r['ts'] ?? null);
+            $status = (int) ($r['status'] ?? 0);
+            $actorIp = (string) ($r['actor_ip'] ?? '');
+            $seenIp = (string) ($r['ip'] ?? '');
+            $rows[] = [
+                'key' => ($server ? 's' : 'a').'-'.($r['seq'] ?? $i),
+                'server' => $server,
+                'seq' => ($server ? 'S' : '').($r['seq'] ?? ''),
+                'when' => $when ? $when->format('Y-m-d H:i:s') : (string) ($r['ts'] ?? ''),
+                'ts' => (string) ($r['ts'] ?? ''),
+                'who' => $server
+                    ? (($r['operator'] ?? '') !== '' ? (string) $r['operator'] : ((($r['sudo_user'] ?? '') !== '') ? (string) $r['sudo_user'] : 'root'))
+                    : (string) ($r['token']['name'] ?? '—'),
+                'whoNote' => $server
+                    ? (! empty($r['key']) ? 'key '.$r['key'] : (string) ($r['key_fp'] ?? ''))
+                    : (string) ($r['actor'] ?? ''),
+                'whoTitle' => $server ? (string) ($r['key_fp'] ?? '') : '',
+                'from' => $server ? ($seenIp !== '' ? $seenIp : '—') : ($actorIp !== '' && $actorIp !== $seenIp ? $actorIp : $seenIp),
+                'via' => ! $server && $actorIp !== '' && $actorIp !== $seenIp ? $seenIp : '',
+                'event' => (string) $label,
+                'tone' => $tones[(string) $class] ?? 'muted',
+                'what' => $server ? (string) ($r['action'] ?? '') : (! empty($r['tool']) ? (string) $r['tool'] : trim(($r['method'] ?? '').' '.($r['path'] ?? ''))),
+                'command' => $server ? (string) ($r['command'] ?? '') : '',
+                'app' => ! $server ? (string) ($r['app'] ?? '') : '',
+                'status' => $server ? null : $status,
+            ];
+        }
+
+        $chains = null;
+        if ($this->auditChain !== null) {
+            $chains = [['name' => 'The panel and the API', 'command' => 'sudo cipi compliance'] + $this->auditChainView($this->auditChain)];
+            if (is_array($this->auditChain['server'] ?? null)) {
+                $chains[] = ['name' => 'The server', 'command' => 'sudo cipi audit verify'] + $this->auditChainView($this->auditChain['server']);
+            }
+        }
+
+        return ['audit' => [
+            'rows' => $rows,
+            'days' => (int) ($meta['days'] ?? $this->auditDays),
+            'total' => $total,
+            'pages' => (int) ceil($total / $perPage),
+            'truncated' => ! empty($meta['truncated']) ? (string) $meta['truncated'] : null,
+            'chains' => $chains,
+            'serverMissing' => $serverSide !== null && ($serverSide['available'] ?? true) === false && ! empty($serverSide['reason'])
+                ? (string) $serverSide['reason']
+                : ($this->auditTrail !== [] && ! is_array($meta['sources'] ?? null) && $this->auditSource !== 'api' ? '' : null),
+        ]];
+    }
+
+    /**
+     * @param  array<string, mixed>  $chain
+     * @return array{chain: string, records: int, first: string, last: string, brokenAt: string, reason: string}
+     */
+    private function auditChainView(array $chain): array
+    {
+        return [
+            'chain' => (string) ($chain['chain'] ?? ''),
+            'records' => (int) ($chain['records'] ?? 0),
+            'first' => (string) ($chain['first_seq'] ?? '?'),
+            'last' => (string) ($chain['last_seq'] ?? '?'),
+            'brokenAt' => (string) ($chain['broken_at'] ?? '?'),
+            'reason' => (string) ($chain['reason'] ?? ''),
+        ];
+    }
+
     public function loadAuditTrail(): void
     {
         $this->validate([

@@ -28,7 +28,31 @@ trait ManagesUpdatePolicy
     /** The fingerprint the person compared with the one on cipi.sh. */
     public string $upFingerprint = '';
 
+    #[Locked]
     public ?string $upRefused = null;
+
+    /**
+     * What the Updates tab draws besides the policy itself: the delays to
+     * choose from, and when the waiting and the held release were seen.
+     *
+     * @return array<string, mixed>
+     */
+    protected function tabViewUpdates(): array
+    {
+        $up = $this->updatePolicy ?? [];
+        $when = fn ($t) => is_numeric($t) ? \Illuminate\Support\Carbon::createFromTimestamp((int) $t)->diffForHumans() : '';
+        $default = (int) ($up['delay_default_hours'] ?? 12);
+        $delays = [];
+        foreach (\CipiGui\Support\UpdatePolicy::DELAYS as $hours => $label) {
+            $delays[] = ['value' => (string) $hours, 'label' => $label, 'recommended' => (int) $hours === $default];
+        }
+
+        return ['updates' => [
+            'delays' => $delays,
+            'pendingSeen' => is_array($up['pending'] ?? null) ? $when($up['pending']['first_seen'] ?? null) : '',
+            'heldAt' => is_array($up['held'] ?? null) ? $when($up['held']['at'] ?? null) : '',
+        ]];
+    }
 
     public function loadUpdatePolicy(): void
     {

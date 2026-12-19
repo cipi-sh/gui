@@ -1039,18 +1039,18 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
                             </div>
 
                             {/* The columns leave as the table loses room, least needed first. */}
-                            <div className="hidden border border-border bg-card md:block">
+                            <div className="@container hidden border border-border bg-card md:block">
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>{t('App')}</TableHead>
-                                            {everyServer && <TableHead className="hidden lg:table-cell">{t('Server')}</TableHead>}
-                                            <TableHead className="hidden xl:table-cell">{t('Type')}</TableHead>
-                                            <TableHead className="hidden lg:table-cell">{t('Runtime')}</TableHead>
-                                            <TableHead className="hidden 2xl:table-cell">{t('Database')}</TableHead>
-                                            <TableHead className="hidden 2xl:table-cell">{t('Branch')}</TableHead>
+                                            {everyServer && <TableHead className="hidden @3xl:table-cell">{t('Server')}</TableHead>}
+                                            <TableHead className="hidden @[54rem]:table-cell">{t('Type')}</TableHead>
+                                            <TableHead className="hidden @3xl:table-cell">{t('Runtime')}</TableHead>
+                                            <TableHead className="hidden @[72rem]:table-cell">{t('Database')}</TableHead>
+                                            <TableHead className="hidden @[72rem]:table-cell">{t('Branch')}</TableHead>
                                             {showDeploys && (
-                                                <TableHead className="hidden xl:table-cell" title={t('The last finished deploy or rollback, whoever started it')}>
+                                                <TableHead className="hidden @[54rem]:table-cell" title={t('The last finished deploy or rollback, whoever started it')}>
                                                     {t('Last deploy')}
                                                 </TableHead>
                                             )}
@@ -1079,7 +1079,7 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
                                                                 <span className="max-w-72 truncate">{row.domain}</span>
                                                                 {row.aliases > 0 && <span>+{row.aliases}</span>}
                                                             </div>
-                                                            <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground xl:hidden">
+                                                            <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground @[54rem]:hidden">
                                                                 {row.nested ? (
                                                                     <span className="flex items-center gap-1">
                                                                         <GitBranch className="size-3" /> {t('Preview')}
@@ -1088,7 +1088,7 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
                                                                     <>
                                                                         <span>{row.kind_label}</span>
                                                                         {everyServer && (
-                                                                            <span className="flex items-center gap-1 lg:hidden">
+                                                                            <span className="flex items-center gap-1 @3xl:hidden">
                                                                                 <ServerIcon className="size-3" /> {row.server_name}
                                                                             </span>
                                                                         )}
@@ -1099,7 +1099,7 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
                                                     </div>
                                                 </TableCell>
                                                 {everyServer && (
-                                                    <TableCell className="hidden lg:table-cell">
+                                                    <TableCell className="hidden @3xl:table-cell">
                                                         {!row.nested && (
                                                             <button
                                                                 type="button"
@@ -1112,7 +1112,7 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
                                                         )}
                                                     </TableCell>
                                                 )}
-                                                <TableCell className="hidden xl:table-cell">
+                                                <TableCell className="hidden @[54rem]:table-cell">
                                                     {!row.nested && <span>{row.kind_label}</span>}
                                                     {row.preview_of && (
                                                         <span className="flex items-center gap-1 text-xs text-muted-foreground" title={t(':app: the preview of a branch of :of, removed when the branch is deleted', { app: row.app, of: row.preview_of })}>
@@ -1120,7 +1120,7 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
                                                         </span>
                                                     )}
                                                 </TableCell>
-                                                <TableCell className="hidden whitespace-nowrap lg:table-cell">
+                                                <TableCell className="hidden whitespace-nowrap @3xl:table-cell">
                                                     {row.runtime}
                                                     {row.octane && (
                                                         <Badge variant="brand" className="ml-1.5" title={row.octane}>
@@ -1128,12 +1128,12 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
                                                         </Badge>
                                                     )}
                                                 </TableCell>
-                                                <TableCell className="hidden 2xl:table-cell">
+                                                <TableCell className="hidden @[72rem]:table-cell">
                                                     <DatabaseCell row={row} />
                                                 </TableCell>
-                                                <TableCell className="hidden font-mono text-xs 2xl:table-cell">{row.branch || '—'}</TableCell>
+                                                <TableCell className="hidden font-mono text-xs @[72rem]:table-cell">{row.branch || '—'}</TableCell>
                                                 {showDeploys && (
-                                                    <TableCell className="hidden text-sm xl:table-cell">
+                                                    <TableCell className="hidden text-sm @[54rem]:table-cell">
                                                         <LastDeploy cell={row.last_deploy} loaded={st.deploysLoaded} />
                                                     </TableCell>
                                                 )}

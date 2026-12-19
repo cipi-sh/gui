@@ -27,8 +27,8 @@ export function Php({ s, ask }: SectionProps) {
                             <TableRow>
                                 <TableHead>{t('Version')}</TableHead>
                                 <TableHead>FPM</TableHead>
-                                <TableHead className="text-right max-sm:pr-5">{t('Apps')}</TableHead>
-                                <TableHead className="hidden text-right sm:table-cell">
+                                <TableHead className="text-right @max-xl:pr-5">{t('Apps')}</TableHead>
+                                <TableHead className="hidden text-right @xl:table-cell">
                                     <span className="sr-only">{t('Default')}</span>
                                 </TableHead>
                             </TableRow>
@@ -55,7 +55,7 @@ export function Php({ s, ask }: SectionProps) {
                                                         </Badge>
                                                     )}
                                                     {isDefault && (
-                                                        <Badge variant="brand" className="sm:hidden">
+                                                        <Badge variant="brand" className="@xl:hidden">
                                                             {t('CLI default')}
                                                         </Badge>
                                                     )}
@@ -64,8 +64,8 @@ export function Php({ s, ask }: SectionProps) {
                                             <TableCell>
                                                 <Badge variant={stateTone(row.status)}>{row.status ?? 'unknown'}</Badge>
                                             </TableCell>
-                                            <TableCell className="text-right num max-sm:pr-5">{row.apps ?? 0}</TableCell>
-                                            <TableCell className="hidden text-right sm:table-cell">{isDefault && <Badge variant="brand">{t('CLI default')}</Badge>}</TableCell>
+                                            <TableCell className="text-right num @max-xl:pr-5">{row.apps ?? 0}</TableCell>
+                                            <TableCell className="hidden text-right @xl:table-cell">{isDefault && <Badge variant="brand">{t('CLI default')}</Badge>}</TableCell>
                                         </TableRow>
                                     );
                                 })

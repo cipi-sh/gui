@@ -71,6 +71,64 @@ trait ManagesServerAws
         $this->startJob('Set up AWS', fn (CipiApiClient $api) => $api->awsInstall());
     }
 
+    /**
+     * What the AWS tab draws besides the server's answer: when it was set up,
+     * the policies as documents to copy, each instance in words.
+     *
+     * @return array<string, mixed>
+     */
+    protected function tabViewAws(): array
+    {
+        $aw = $this->awsServer ?? [];
+        $policies = null;
+        if ($this->awsPolicy) {
+            $p = $this->awsPolicy;
+            $policies = [[
+                'name' => (string) ($p['boundary_name'] ?? ($aw['boundary_policy'] ?? 'cipi-app-boundary')),
+                'json' => $this->awsPolicyJson($p['boundary_policy'] ?? []),
+                'what' => "The most any app can ever do: SES sending, its own bucket, its own SQS queues — and, for an app on Lambda, its function's logs, the subnet and its own parameters.",
+            ], [
+                'name' => (string) ($p['role_name'] ?? ($aw['suggested_role'] ?? 'cipi-server')),
+                'json' => $this->awsPolicyJson($p['server_policy'] ?? []),
+                'what' => 'For the role of the instance: users only under /cipi/ and only with the boundary above, which it cannot change or remove.',
+            ]];
+            // A server whose API knows Lambda, and one that knows RDS, ElastiCache and SQS: the third and the fourth policy, for the same role.
+            if (! empty($p['server_lambda_policy'])) {
+                $policies[] = [
+                    'name' => (string) ($p['server_lambda_policy_name'] ?? 'cipi-server-lambda'),
+                    'json' => $this->awsPolicyJson($p['server_lambda_policy']),
+                    'what' => 'For Lambda, attached to the same role: functions, roles and parameters only under cipi-, every role with the boundary above; the subnet, API Gateway, the certificate and CloudFront of an app in primary mode.',
+                ];
+            }
+            if (! empty($p['server_data_policy'])) {
+                $policies[] = [
+                    'name' => (string) ($p['server_data_policy_name'] ?? 'cipi-server-data'),
+                    'json' => $this->awsPolicyJson($p['server_data_policy']),
+                    'what' => 'For RDS, ElastiCache and SQS, attached to the same role: instances, subnets and security groups only named cipi-, ElastiCache users of the apps, queues named *-cipi-*. Nothing it creates is public.',
+                ];
+            }
+        }
+        $instances = [];
+        foreach (array_filter((array) ($aw['instances'] ?? []), 'is_array') as $in) {
+            $instances[] = [
+                'id' => (string) ($in['id'] ?? ''),
+                'kind' => ($in['kind'] ?? '') === 'cache' ? 'ElastiCache' : 'RDS',
+                'engine' => \CipiGui\Support\AwsData::engineLabel($in['engine'] ?? null, $in['version'] ?? null),
+                'class' => (string) ($in['class'] ?? ''),
+                'shared' => ($in['shared'] ?? null) !== false,
+                'app' => (string) ($in['app'] ?? ''),
+                'status' => (string) ($in['status'] ?? ''),
+                'apps' => array_values(array_filter((array) ($in['apps'] ?? []), 'is_string')),
+            ];
+        }
+
+        return ['aws' => [
+            'installedAgo' => \CipiGui\Support\Clock::local($aw['installed_at'] ?? null)?->diffForHumans(),
+            'policies' => $policies,
+            'instances' => $instances,
+        ]];
+    }
+
     /** A policy document, indented, for a code block. */
     public function awsPolicyJson(mixed $doc): string
     {
