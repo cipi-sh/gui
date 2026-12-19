@@ -481,6 +481,52 @@ function demoSixAnShow(array $s, string $app, array $q): array
     return [200, ['data' => $data]];
 }
 
+// ── Traffic (nginx's access log, a short window) ─────────────────
+
+function demoSixTraffic(array $s, string $app, string $range, int $n): array
+{
+    $secs = ['1h' => 3600, '6h' => 21600, '24h' => 86400, '7d' => 604800, '30d' => 2592000][$range] ?? 86400;
+    $bucket = ['1h' => 60, '6h' => 300, '24h' => 900, '7d' => 3600, '30d' => 21600][$range] ?? 900;
+    $scale = ['shop' => 9.5, 'shopapi' => 14, 'console' => 0.6, 'docs' => 2.2, 'launch' => 1.1, 'blog' => 1.8, 'bakery' => 1.6, 'dentalcare' => 0.7, 'crm' => 0.9, 'portfolio' => 0.3][$app] ?? 1;
+    $timed = $s['six']['trTiming'] ?? (($s['six']['profile'] ?? 'fra1') !== 'nyc1');
+    $until = time();
+    $since = $until - $secs;
+    $points = [];
+    $req = $bytes = $err = 0;
+    for ($t = $since - $since % $bucket; $t <= $until; $t += $bucket) {
+        mt_srand(crc32($app.$t));
+        $h = (int) gmdate('G', $t);
+        $shape = [0.25, 0.18, 0.14, 0.12, 0.12, 0.16, 0.3, 0.55, 0.85, 1.05, 1.15, 1.2, 1.15, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.55, 1.6, 1.4, 1.0, 0.55][$h];
+        $hits = (int) ($scale * $bucket / 60 * 11 * $shape * (0.8 + mt_rand(0, 40) / 100));
+        $bad = mt_rand(0, 60) === 3 ? (int) ($hits * 0.04) : (mt_rand(0, 4) === 0 ? 1 : 0);
+        $points[] = ['t' => gmdate('Y-m-d\TH:i:s\Z', $t), 'hits' => $hits, 'bytes' => $hits * 28500, 'errors' => $bad];
+        $req += $hits;
+        $bytes += $hits * 28500;
+        $err += $bad;
+    }
+    $share = fn (array $rows, string $key, bool $withBytes = false) => array_slice(array_map(fn ($k, $f) => [$key => $k, 'hits' => (int) round($req * $f)] + ($withBytes ? ['bytes' => (int) round($bytes * $f * 1.1)] : []), array_keys($rows), $rows), 0, $n);
+    $c404 = (int) ($req * 0.012);
+    $c3 = (int) ($req * 0.07);
+
+    return ['app' => $app, 'range' => $range, 'timing_enabled' => $timed, 'requests' => $req, 'bytes' => $bytes, 'visitors' => (int) ($req / 9.4),
+        'statuses' => ['2xx' => $req - $c3 - $c404 - $err - 40, '3xx' => $c3, '4xx' => $c404 + 40, '5xx' => $err],
+        'codes' => ['200' => $req - $c3 - $c404 - $err - 40, '301' => (int) ($c3 * 0.2), '302' => (int) ($c3 * 0.1), '304' => $c3 - (int) ($c3 * 0.3), '403' => 28, '404' => $c404, '429' => 12, '500' => (int) ($err * 0.8), '502' => $err - (int) ($err * 0.8)],
+        'methods' => ['GET' => (int) ($req * 0.91), 'POST' => (int) ($req * 0.075), 'HEAD' => (int) ($req * 0.01), 'OPTIONS' => (int) ($req * 0.005)],
+        'bots' => ['hits' => (int) ($req * 0.23), 'share' => 23.0],
+        'top_paths' => $share(['/' => 0.17, '/products' => 0.11, '/build/assets/app-4f1c2a.js' => 0.09, '/build/assets/app-9be01d.css' => 0.088, '/products/derby-nero' => 0.05, '/api/cart' => 0.045, '/livewire/update' => 0.03, '/img/derby.webp' => 0.028, '/cart' => 0.025, '/up' => 0.02], 'path', true),
+        'top_bytes' => array_slice([['path' => '/img/hero-autunno.jpg', 'bytes' => (int) ($bytes * 0.21), 'hits' => (int) ($req * 0.012)], ['path' => '/build/assets/app-4f1c2a.js', 'bytes' => (int) ($bytes * 0.14), 'hits' => (int) ($req * 0.09)], ['path' => '/video/laboratorio.mp4', 'bytes' => (int) ($bytes * 0.12), 'hits' => (int) ($req * 0.001)], ['path' => '/img/derby.webp', 'bytes' => (int) ($bytes * 0.06), 'hits' => (int) ($req * 0.028)], ['path' => '/catalogo-2026.pdf', 'bytes' => (int) ($bytes * 0.04), 'hits' => (int) ($req * 0.0008)]], 0, $n),
+        'top_404' => $share(['/wp-login.php' => 0.004, '/.env' => 0.002, '/xmlrpc.php' => 0.0015, '/products/stivale-camoscio' => 0.0012, '/favicon.png' => 0.0009, '/old-blog/scarpe-estate' => 0.0004], 'path'),
+        'top_5xx' => $err > 0 ? array_slice([['path' => '/api/cart', 'hits' => (int) ceil($err * 0.6)], ['path' => '/checkout/payment', 'hits' => (int) ceil($err * 0.3)], ['path' => '/livewire/update', 'hits' => max(0, $err - (int) ceil($err * 0.6) - (int) ceil($err * 0.3))]], 0, $n) : [],
+        'top_ips' => $share(['66.249.66.1' => 0.06, '93.44.120.17' => 0.012, '151.38.4.91' => 0.009, '2a01:e0a:2c4:9f0::12' => 0.007, '185.191.171.6' => 0.006, '79.12.200.4' => 0.004], 'ip', true),
+        'top_agents' => $share(['Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' => 0.21, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' => 0.16, 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' => 0.06, 'Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)' => 0.03, 'curl/8.5.0' => 0.004], 'agent'),
+        'top_referrers' => $share(['www.google.com' => 0.08, 'l.instagram.com' => 0.02, 'shop.example.com' => 0.015, 'www.bing.com' => 0.006], 'host'),
+        'timeline' => $points, 'bucket_seconds' => $bucket,
+        'timing' => $timed ? ['timed' => $req, 'avg_ms' => 84, 'p50_ms' => 41, 'p95_ms' => 312, 'p99_ms' => 940, 'max_ms' => 4810, 'app_avg_ms' => 71, 'app_p95_ms' => 288,
+            'slow_paths' => array_slice([['path' => '/checkout/payment', 'avg_ms' => 1240, 'max_ms' => 4810, 'hits' => 61], ['path' => '/api/search', 'avg_ms' => 612, 'max_ms' => 2210, 'hits' => 340], ['path' => '/products', 'avg_ms' => 288, 'max_ms' => 1504, 'hits' => (int) ($req * 0.11)], ['path' => '/livewire/update', 'avg_ms' => 196, 'max_ms' => 980, 'hits' => 410], ['path' => '/', 'avg_ms' => 92, 'max_ms' => 640, 'hits' => (int) ($req * 0.17)]], 0, $n),
+            'slowest' => array_slice([['at' => gmdate('Y-m-d\TH:i:s\Z', $until - 1500), 'method' => 'POST', 'path' => '/checkout/payment', 'status' => 200, 'ms' => 4810], ['at' => gmdate('Y-m-d\TH:i:s\Z', $until - 5200), 'method' => 'GET', 'path' => '/api/search?q=stivali+camoscio+marrone+donna+tacco+basso', 'status' => 200, 'ms' => 2210], ['at' => gmdate('Y-m-d\TH:i:s\Z', $until - 820), 'method' => 'POST', 'path' => '/api/cart', 'status' => 502, 'ms' => 1990], ['at' => gmdate('Y-m-d\TH:i:s\Z', $until - 9100), 'method' => 'GET', 'path' => '/products', 'status' => 200, 'ms' => 1504]], 0, $n)] : null,
+        'first_at' => gmdate('Y-m-d\TH:i:s\Z', $since + 4), 'last_at' => gmdate('Y-m-d\TH:i:s\Z', $until - 2), 'lines_read' => $req, 'unparsed' => 3, 'truncated' => false];
+}
+
 /** @return array{0: int, 1: array}|null */
 function demoSixRoute(string $method, string $route, array $body, array $query, array &$s, array &$state, string $profile): ?array
 {
@@ -726,6 +772,32 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         if ($method === 'GET' && $sub === '/errors') {
             return [200, ['data' => ['app' => $app, 'errors' => array_values(array_filter(demoSixScanIssues($app, $scan), fn ($it) => $it['category'] === 'errors'))]]];
         }
+    }
+
+    // ── Traffic ──
+    if ($is('GET', '/traffic/timing')) {
+        return [200, ['data' => ['enabled' => $s['six']['trTiming'] ?? ($profile !== 'nyc1'), 'vhosts' => count($s['apps'])]]];
+    }
+    if ($is('PUT', '/traffic/timing')) {
+        return $job('traffic.timing.set', ['enabled' => filter_var($body['enabled'] ?? false, FILTER_VALIDATE_BOOL)]);
+    }
+    if ($is('GET', '/traffic')) {
+        $range = (string) ($query['range'] ?? '24h');
+        $rows = [];
+        foreach (array_keys($s['apps']) as $name) {
+            $j = demoSixTraffic($s, $name, $range, 1);
+            $rows[] = ['app' => $name, 'requests' => $j['requests'], 'bytes' => $j['bytes'], 'visitors' => $j['visitors'], 'errors' => $j['statuses']['5xx'], 'not_found' => $j['codes']['404'], 'bots' => $j['bots']['share'], 'p95_ms' => $j['timing']['p95_ms'] ?? null];
+        }
+
+        return [200, ['data' => ['range' => $range, 'timing_enabled' => $s['six']['trTiming'] ?? ($profile !== 'nyc1'), 'apps' => $rows]]];
+    }
+    if ($app !== null && $method === 'GET' && preg_match('#^/apps/[a-z0-9]+/traffic$#', $route) === 1) {
+        $range = (string) ($query['range'] ?? '24h');
+        if (! in_array($range, ['1h', '6h', '24h', '7d', '30d'], true)) {
+            return [422, ['error' => 'range is one of: 1h, 6h, 24h, 7d, 30d']];
+        }
+
+        return [200, ['data' => demoSixTraffic($s, $app, $range, max(1, min(100, (int) ($query['top'] ?? 10))))]];
     }
 
     // ── Analytics ──
@@ -980,6 +1052,10 @@ function demoSixJob(array &$s, string $op, array $p): array
             return [true, "→ Installing the engines (".($p['engines'] ?? 'standard').")\n  ✓ nuclei\n  ✓ testssl.sh\n  ✓ trivy\n  ✓ wpscan\n✓ Installed", null];
         case 'secscan.tools.update':
             return [true, "→ Nuclei's templates\n  ✓ up to date\n→ WPScan's database\n  ✓ up to date", null];
+        case 'traffic.timing.set':
+            $s['six']['trTiming'] = ! empty($p['enabled']);
+
+            return [true, $s['six']['trTiming'] ? "→ The time of each request, in every app's log\n  ✓ 10 sites\n  ✓ nginx -t\n  ✓ nginx reloaded\n✓ Timing is on: the new lines say how long each request took" : "✓ Timing is off", null];
         case 'analytics.on':
             $st = demoSixAnState($s, $app);
             unset($st['since_at']);

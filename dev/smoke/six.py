@@ -216,12 +216,27 @@ async def analytics(page):
     demo('DELETE', '/fra1/api/apps/blog/analytics/_demo')
 
 
+async def traffic(page):
+    await page.goto(BASE + '/apps/shop?server=1&tab=traffic', wait_until='networkidle')
+    await expect(page.get_by_text('How long requests took')).to_be_visible(timeout=12000)
+    check('traffic: requests, answers, timing and the slowest paths', await page.get_by_text('/checkout/payment').count() >= 1 and await page.get_by_text('Half under').count() == 1)
+    await page.get_by_role('tab', name='1 hour').click()
+    await expect(page.get_by_text('What was sent, each minute.')).to_be_visible(timeout=12000)
+    check('traffic: a shorter window, minute by minute', True)
+    await page.get_by_role('tab', name='24 hours').click()
+    await expect(page.get_by_text('What was sent, each 15 minutes.')).to_be_visible(timeout=12000)
+    await page.goto(BASE + '/apps/bakery?server=2&tab=traffic', wait_until='networkidle')
+    await expect(page.get_by_text('How long requests took')).to_be_visible(timeout=12000)
+    check('traffic: without timing in the log, it says where it is turned on', await page.get_by_text('from the server’s').count() == 1)
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
         await scanner(page)
         await optimizer(page)
         await analytics(page)
+        await traffic(page)
         done(page)
 
 asyncio.run(main())

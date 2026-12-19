@@ -10,6 +10,7 @@ import { Health, Php } from './health';
 import { AppLogs, AppMetrics } from './mounted';
 import { Analytics } from './analytics';
 import { Octane } from './octane';
+import { Traffic } from './traffic';
 import { Optimizer } from './optimizer';
 import { Overview } from './overview';
 import { Previews } from './previews';
@@ -48,4 +49,5 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     scanner: Scanner,
     optimizer: Optimizer,
     analytics: Analytics,
+    traffic: Traffic,
 };

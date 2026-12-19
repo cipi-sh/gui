@@ -836,11 +836,25 @@ class AppDetail extends Screen
             'aws' => $this->loadAppAws(),
             'serverless' => $this->loadAppServerless(),
             'analytics' => $this->loadAppAnalytics(),
+            'traffic' => $this->opsSection('traffic', ['traffic' => ['traffic.show', ['range' => $this->trafficRange, 'top' => 10]]]),
             default => isset(self::SIX_TABS[$tab]) ? $this->opsSection($tab, self::SIX_TABS[$tab]) : null,
         };
     }
 
     // ── Cipi 6: the operations of this app ({@see ManagesOps}) ────────
+
+    /** The window the Traffic tab reads of the access log. */
+    #[Locked]
+    public string $trafficRange = '24h';
+
+    public function trafficShow(string $range): void
+    {
+        if (! $this->allowed('view') || ! $this->allowed('logs') || ! in_array($range, ['1h', '6h', '24h', '7d', '30d'], true)) {
+            return;
+        }
+        $this->trafficRange = $range;
+        $this->opRead('traffic', 'traffic.show', ['range' => $range, 'top' => 10]);
+    }
 
     /** The period the Analytics tab shows: kept, so a change made on the tab reads the same period again. */
     #[Locked]

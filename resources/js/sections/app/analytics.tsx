@@ -7,6 +7,7 @@ import { MetricsChart } from '@/components/metrics-chart';
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
 import { Notice } from '@/components/notice';
 import { Cards, Empty, Section } from '@/components/page';
+import { AnswerBar, TopList } from '@/components/top-list';
 import { Segmented } from '@/components/segmented';
 import { SixGate, SixSaid, SlotError, Tile, Title } from '@/components/six';
 import { Badge } from '@/components/ui/badge';
@@ -51,12 +52,7 @@ function Change({ now, before, better = 'up' }: { now: number; before: number | 
     );
 }
 
-/** A share as people read it: 52%, 4.5%, <0.1% — never 0.0% for something that happened. */
-const pct = (n: number, all: number) => {
-    const share = (n / all) * 100;
-
-    return n === 0 ? '0%' : share < 0.1 ? '<0.1%' : `${share.toFixed(share >= 10 ? 0 : 1)}%`;
-};
+const rowsOf = (rows: Row[] | undefined) => (rows ?? []).map((row) => ({ key: row.key, count: row.requests }));
 
 const countryName = (code: string) => {
     if (code === '--' || code === '') {
@@ -70,72 +66,11 @@ const countryName = (code: string) => {
 };
 const flag = (code: string) => (/^[A-Z]{2}$/i.test(code) ? String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '·');
 
-/** The first ones of a kind — paths, countries, browsers — each with its share as a bar behind it. */
-function TopList({ title, Icon, rows, total, render, mono, empty, description }: { title: string; Icon: typeof Globe2; rows: Row[]; total: number; render?: (key: string) => React.ReactNode; mono?: boolean; empty: string; description?: string }) {
-    const most = Math.max(1, ...rows.map((row) => row.requests));
-
-    return (
-        <Section flush title={<Title Icon={Icon}>{title}</Title>} description={description}>
-            {rows.length === 0 ? (
-                <p className="p-5 text-sm text-muted-foreground">{empty}</p>
-            ) : (
-                <ol className="grid gap-px px-5 py-4">
-                    {rows.map((row) => (
-                        <li key={row.key} className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-2 py-1.5 text-sm">
-                            <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-muted" style={{ width: `${(row.requests / most) * 100}%` }} />
-                            <span className={cn('relative min-w-0 truncate', mono && 'font-mono text-[0.8125rem]')} title={row.key}>
-                                {render ? render(row.key) : row.key}
-                            </span>
-                            <span className="relative text-right num">
-                                {number(row.requests)} <span className="inline-block w-10 text-xs text-muted-foreground">{total > 0 ? pct(row.requests, total) : ''}</span>
-                            </span>
-                        </li>
-                    ))}
-                </ol>
-            )}
-        </Section>
-    );
-}
-
 /** The answers by class — 2xx to 5xx — as one bar, and the codes under it. */
 function Statuses({ totals, codes }: { totals: Record<string, number>; codes: Row[] }) {
-    const parts = [
-        { key: 's2xx', name: '2xx', tone: 'bg-signal' },
-        { key: 's3xx', name: '3xx', tone: 'bg-[var(--series-2)]' },
-        { key: 's4xx', name: '4xx', tone: 'bg-warning' },
-        { key: 's5xx', name: '5xx', tone: 'bg-danger' },
-    ];
-    const all = parts.reduce((n, part) => n + (totals[part.key] ?? 0), 0);
-
     return (
         <Section title={<Title Icon={Signal}>{t('Answers')}</Title>} description={t('What the app answered: all went well (2xx), sent elsewhere (3xx), refused or not found (4xx), failed (5xx).')}>
-            <div className="grid gap-4">
-                <div className="flex h-3 w-full gap-0.5 overflow-hidden" role="img" aria-label={parts.map((part) => `${part.name} ${number(totals[part.key] ?? 0)}`).join(', ')}>
-                    {parts.map((part) => (totals[part.key] ?? 0) > 0 && <span key={part.key} className={cn(part.tone, 'min-w-0.5')} style={{ flexGrow: totals[part.key] }} />)}
-                </div>
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm @xl:grid-cols-4">
-                    {parts.map((part) => (
-                        <div key={part.key} className="flex items-center gap-2">
-                            <span aria-hidden="true" className={cn('size-2.5 shrink-0', part.tone)} />
-                            <dt className="font-mono">{part.name}</dt>
-                            <dd className="ml-auto text-right num @xl:ml-0">
-                                {number(totals[part.key] ?? 0)} <span className="text-xs text-muted-foreground">{all > 0 ? pct(totals[part.key] ?? 0, all) : ''}</span>
-                            </dd>
-                        </div>
-                    ))}
-                </dl>
-                {codes.length > 0 && (
-                    <ul className="flex flex-wrap gap-1.5 border-t pt-4">
-                        {codes.map((code) => (
-                            <li key={code.key}>
-                                <Badge variant={code.key.startsWith('5') ? 'high' : code.key.startsWith('4') ? 'medium' : 'muted'} className="gap-1.5 font-mono">
-                                    {code.key} <span className="font-sans font-normal num opacity-80">{number(code.requests)}</span>
-                                </Badge>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </div>
+            <AnswerBar classes={{ '2xx': totals.s2xx ?? 0, '3xx': totals.s3xx ?? 0, '4xx': totals.s4xx ?? 0, '5xx': totals.s5xx ?? 0 }} codes={codes.map((code) => ({ code: code.key, count: code.requests }))} />
         </Section>
     );
 }
@@ -429,11 +364,11 @@ function AnalyticsBody(props: SectionProps) {
                     </Cards>
                     <Statuses totals={tot} codes={data.statuses ?? []} />
                     <Cards cols={2}>
-                        <TopList title={t('Pages')} Icon={Route} rows={data.paths ?? []} total={tot.requests} mono empty={t('Nothing yet.')} />
+                        <TopList title={t('Pages')} Icon={Route} rows={rowsOf(data.paths)} total={tot.requests} mono empty={t('Nothing yet.')} />
                         <TopList
                             title={t('Countries')}
                             Icon={Globe2}
-                            rows={(data.countries ?? []).slice(0, 10)}
+                            rows={rowsOf(data.countries).slice(0, 10)}
                             total={tot.requests}
                             empty={data.geo ? t('Nothing yet.') : t('Not told: the list of address ranges is not on this server. It is downloaded from the server’s Analytics section.')}
                             render={(code) => (
@@ -443,13 +378,13 @@ function AnalyticsBody(props: SectionProps) {
                                 </span>
                             )}
                         />
-                        <TopList title={t('Where they come from')} Icon={Share2} rows={data.referrers ?? []} total={tot.requests} empty={t('No other site sent visitors here.')} />
-                        <TopList title={t('Client addresses')} Icon={Users} rows={data.ips ?? []} total={tot.requests} mono empty={data.settings?.ip_days === 0 ? t('Not kept: the settings say never.') : t('Nothing yet.')} description={data.settings?.ip_days ? t('Kept :n days, then only counted.', { n: data.settings.ip_days }) : undefined} />
+                        <TopList title={t('Where they come from')} Icon={Share2} rows={rowsOf(data.referrers)} total={tot.requests} empty={t('No other site sent visitors here.')} />
+                        <TopList title={t('Client addresses')} Icon={Users} rows={rowsOf(data.ips)} total={tot.requests} mono empty={data.settings?.ip_days === 0 ? t('Not kept: the settings say never.') : t('Nothing yet.')} description={data.settings?.ip_days ? t('Kept :n days, then only counted.', { n: data.settings.ip_days }) : undefined} />
                     </Cards>
                     <Cards cols={3}>
-                        <TopList title={t('Browsers')} Icon={MonitorSmartphone} rows={data.browsers ?? []} total={tot.requests} empty={t('Nothing yet.')} />
-                        <TopList title={t('Systems')} Icon={MonitorSmartphone} rows={data.systems ?? []} total={tot.requests} empty={t('Nothing yet.')} />
-                        <TopList title={t('Devices')} Icon={MonitorSmartphone} rows={data.devices ?? []} total={tot.requests} empty={t('Nothing yet.')} />
+                        <TopList title={t('Browsers')} Icon={MonitorSmartphone} rows={rowsOf(data.browsers)} total={tot.requests} empty={t('Nothing yet.')} />
+                        <TopList title={t('Systems')} Icon={MonitorSmartphone} rows={rowsOf(data.systems)} total={tot.requests} empty={t('Nothing yet.')} />
+                        <TopList title={t('Devices')} Icon={MonitorSmartphone} rows={rowsOf(data.devices)} total={tot.requests} empty={t('Nothing yet.')} />
                     </Cards>
                 </>
             )}
