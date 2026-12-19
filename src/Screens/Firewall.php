@@ -4,6 +4,7 @@ namespace CipiGui\Screens;
 
 use CipiGui\Screens\Concerns\InteractsWithCipiServer;
 use CipiGui\Screens\Concerns\ManagesAsyncJobs;
+use CipiGui\Screens\Concerns\ManagesOps;
 use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
@@ -35,6 +36,8 @@ class Firewall extends Screen
 {
     use InteractsWithCipiServer;
     use ManagesAsyncJobs;
+    // Cipi 6: the real address behind a proxy, a tunnel, a CDN, a list of your own or the PROXY protocol.
+    use ManagesOps;
 
     public bool $loaded = false;
 
@@ -447,6 +450,11 @@ class Firewall extends Screen
         $this->load();
     }
 
+    protected function opsReload(): void
+    {
+        $this->load();
+    }
+
     /** An enable that stopped halfway may have installed part of it: show what the server has now. */
     protected function onJobFailed(array $data): void
     {
@@ -602,6 +610,12 @@ class Firewall extends Screen
                 'kept_by' => $rip['kept_by'] ?? null,
                 'can_disable' => ! empty($rip['can_disable']),
                 'bans_active' => ! empty($rip['bans_active']),
+                // Cipi 6: which source, and what of it is believed; every source the server knows.
+                'provider' => is_string($rip['provider'] ?? null) ? $rip['provider'] : null,
+                'addresses' => is_array($rip['addresses'] ?? null) ? array_values(array_filter($rip['addresses'], 'is_string')) : null,
+                'url' => is_string($rip['url'] ?? null) ? $rip['url'] : null,
+                'port' => is_numeric($rip['port'] ?? null) ? (int) $rip['port'] : null,
+                'sources' => array_values(array_filter((array) ($rip['sources'] ?? []), fn ($x) => is_array($x) && isset($x['id'], $x['label']))),
             ],
             'protocols' => F::protocols($firewall),
             'wildcards' => $this->wildcards === null ? null : $held,

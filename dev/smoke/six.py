@@ -322,6 +322,21 @@ async def server_web(page):
     demo('DELETE', '/nyc1/api/six/_demo')
 
 
+async def server_cards(page):
+    await page.goto(BASE + '/server/1?tab=firewall', wait_until='networkidle')
+    card = page.locator('section', has_text="The visitor's real address")
+    await expect(card).to_be_visible(timeout=12000)
+    await card.get_by_role('radio', name=re.compile('^Fastly')).click()
+    await card.get_by_role('button', name='Turn on').click()
+    await job_done(page)
+    await expect(card.get_by_text('Fastly-Client-IP')).to_be_visible(timeout=12000)
+    check('real ip: behind Fastly, its ranges believed', await card.get_by_role('button', name='Read the addresses again').count() == 1)
+    await card.get_by_role('button', name='Turn off').click()
+    await page.get_by_role('alertdialog').get_by_role('button', name='Turn off').click()
+    await expect(card.get_by_role('radio', name=re.compile('^Fastly'))).to_be_visible(timeout=12000)
+    check('real ip: off again, the sources to choose from', True)
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
@@ -333,6 +348,7 @@ async def main():
         await cache(page)
         await server_security(page)
         await server_web(page)
+        await server_cards(page)
         done(page)
 
 asyncio.run(main())

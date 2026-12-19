@@ -1,15 +1,19 @@
 import { Link } from '@inertiajs/react';
+import { useState } from 'react';
 import { Globe, Lock, Power, RefreshCw, ShieldCheck, Signal, TriangleAlert, X, Zap } from 'lucide-react';
 
 import { useConfirm } from '@/components/confirm';
 import { Check, Detail, Details, NativeSelect } from '@/components/details';
 import { Field, FieldActions, Fields, FormActions, Optional } from '@/components/field';
 import { JobOverlay } from '@/components/job-overlay';
+import { Choices } from '@/components/choices';
 import { Notice } from '@/components/notice';
+import { SixSaid } from '@/components/six';
 import { Cards, Section, TableActions } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useInit, type Screen } from '@/hooks/use-screen';
@@ -361,7 +365,7 @@ function Bans({ s, ask }: P) {
     );
 }
 
-function RealIp({ s, ask }: P) {
+function CloudflareRealIp({ s, ask }: P) {
     const d = s.data;
     const rip = d.rip;
     const busy = s.isBusy('refreshRealIp') || s.isBusy('enableRealIp') || s.isBusy('disableRealIp');
@@ -435,6 +439,161 @@ function RealIp({ s, ask }: P) {
                         <p className="text-sm text-muted-foreground">{t('Changing it needs Manage access to this server.')}</p>
                     )}
                 </div>
+            )}
+        </Section>
+    );
+}
+
+/** What each source means, in a line — the tile under its name. */
+const SOURCE_TEXT: Record<string, string> = {
+    cloudflare: "Domains proxied by Cloudflare (the orange cloud), or a Cloudflare Tunnel: its ranges, read every night.",
+    proxy: 'A load balancer, a reverse proxy, a Cipi balancer: the header is believed from its addresses only.',
+    tunnel: 'An agent on this very server forwards the requests: the header is believed from 127.0.0.1 only.',
+    fastly: 'Its published ranges, read every night.',
+    bunny: 'Its published ranges, read every night.',
+    cloudfront: 'Its published ranges, read every night.',
+    url: 'An https address that lists the addresses to believe, one per line — read every night.',
+    'proxy-protocol': 'A balancer or tunnel that forwards TCP and says who connected: nginx listens for it on a port of its own.',
+};
+const CDN = ['fastly', 'bunny', 'cloudfront'];
+
+/** The visitor's real address with any source: which one now, or choosing one. One source for the server at a time. */
+function RealIp(props: P) {
+    const { s, ask } = props;
+    const d = s.data;
+    const rip = d.rip;
+    const sources: { id: string; label: string; header: string }[] = rip?.sources ?? [];
+    const [source, setSource] = useState('proxy');
+    const [addresses, setAddresses] = useState('');
+    const [header, setHeader] = useState('');
+    const [url, setUrl] = useState('');
+    const [port, setPort] = useState('8443');
+    const busy = Boolean(s.state.jobRunning) || s.isBusy('op') || s.isBusy('disableRealIp') || s.isBusy('refreshRealIp');
+
+    // A server before Cipi 6 knows Cloudflare only: the card it always had.
+    if (rip === null || sources.length === 0 || rip.kept_by === 'other' || (rip.enabled && (rip.provider ?? 'cloudflare') === 'cloudflare')) {
+        return <CloudflareRealIp {...props} />;
+    }
+    const chosen = sources.find((x) => x.id === source) ?? sources[0];
+    const list = addresses.split(/[\s,]+/).filter(Boolean);
+    const apply = () => {
+        const h = header.trim() !== '' ? { header: header.trim() } : {};
+        if (source === 'cloudflare') {
+            return ask({ title: t("Take the visitor's address from Cloudflare for requests coming from Cloudflare's ranges?"), body: t('nginx reloads.'), confirm: t('Turn on'), run: () => void s.call('enableRealIp') });
+        }
+        const [op, input] = CDN.includes(source)
+            ? ['realip.cdn', { cdn: source }]
+            : source === 'proxy'
+              ? ['realip.proxy', { addresses: list, ...h }]
+              : source === 'tunnel'
+                ? ['realip.tunnel', h]
+                : source === 'url'
+                  ? ['realip.url', { url: url.trim(), ...h }]
+                  : ['realip.proxy_protocol', { addresses: list, port: Number(port) }];
+        void s.call('op', op as string, input);
+    };
+    const ready = source === 'cloudflare' || CDN.includes(source) || source === 'tunnel' || (source === 'url' ? url.trim().startsWith('https://') : list.length > 0);
+
+    return (
+        <Section
+            title={<Title Icon={Globe}>{t("The visitor's real address")}</Title>}
+            description={t('Behind a proxy, a tunnel or a CDN, every request comes from its address: nginx, the logs, fail2ban, CrowdSec, Shield and the apps would see it instead of the visitor. Here nginx is told whom to believe when they say who the visitor is.')}
+            actions={<Badge variant={rip.enabled ? 'success' : 'muted'}>{rip.enabled ? t('On') : t('Off')}</Badge>}
+        >
+            <SixSaid s={s} />
+            {rip.enabled ? (
+                <div className="grid gap-4">
+                    <Details>
+                        <Detail label={t('Behind')}>{sources.find((x) => x.id === rip.provider)?.label ?? rip.provider}</Detail>
+                        <Detail label={t('Header')} mono>
+                            {rip.header}
+                        </Detail>
+                        {rip.url && (
+                            <Detail label={t('List')} mono>
+                                <span className="[overflow-wrap:anywhere]">{rip.url}</span>
+                            </Detail>
+                        )}
+                        {rip.port && (
+                            <Detail label={t('Port')} mono>
+                                {rip.port}
+                            </Detail>
+                        )}
+                        <Detail label={t('Believed from')}>
+                            {tn(rip.ranges, ':count address or network', ':count addresses or networks')}
+                            {rip.refreshed && <span className="text-muted-foreground"> · {t('read :when', { when: rip.refreshed })}</span>}
+                            {rip.nightly && <span className="block text-xs text-muted-foreground">{t('Read again every night.')}</span>}
+                            {rip.addresses && rip.addresses.length > 0 && <span className="mt-1 block font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground">{rip.addresses.join('  ')}</span>}
+                        </Detail>
+                    </Details>
+                    {d.canManage && (
+                        <FormActions>
+                            {rip.nightly && (
+                                <Button variant="outline" disabled={busy} onClick={() => void s.call('refreshRealIp')}>
+                                    <RefreshCw /> {t('Read the addresses again')}
+                                </Button>
+                            )}
+                            <Button
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                    ask({
+                                        title: t("Stop taking the visitor's address from it?"),
+                                        body: rip.bans_active ? t('Every visitor becomes the address of the proxy again, and fail2ban or CrowdSec could ban the proxy itself — taking every site behind it down.') : t('The logs and the apps will show the address of the proxy again.'),
+                                        confirm: t('Turn off'),
+                                        danger: rip.bans_active,
+                                        run: () => void s.call('disableRealIp'),
+                                    })
+                                }
+                            >
+                                {t('Turn off')}
+                            </Button>
+                        </FormActions>
+                    )}
+                </div>
+            ) : d.canManage ? (
+                <form
+                    className="grid gap-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        apply();
+                    }}
+                >
+                    <Choices label={t('What the server is behind')} cols="@2xl:grid-cols-2" value={source} onChange={setSource} options={sources.map((x) => ({ value: x.id, title: x.label, text: SOURCE_TEXT[x.id] }))} />
+                    {(source === 'proxy' || source === 'proxy-protocol') && (
+                        <Field label={source === 'proxy' ? t('The proxy’s addresses') : t('The addresses it connects from')} htmlFor="rip-addresses" hint={t('Addresses or networks, apart by spaces or lines: 10.0.0.5 203.0.113.0/24. Only these are believed.')}>
+                            <Textarea id="rip-addresses" rows={2} className="font-mono text-xs" spellCheck={false} value={addresses} onChange={(e) => setAddresses(e.target.value)} />
+                        </Field>
+                    )}
+                    {source === 'url' && (
+                        <Field label={t('The list’s address')} htmlFor="rip-url">
+                            <Input id="rip-url" className="font-mono" placeholder="https://example.com/proxies.txt" value={url} onChange={(e) => setUrl(e.target.value)} />
+                        </Field>
+                    )}
+                    {source === 'proxy-protocol' && (
+                        <Field label={t('Port nginx listens on for it')} htmlFor="rip-port" hint={t('A port of its own, besides 80 and 443: opened in the firewall to those addresses only.')}>
+                            <Input id="rip-port" type="number" min={1024} max={65535} className="max-w-32" value={port} onChange={(e) => setPort(e.target.value)} />
+                        </Field>
+                    )}
+                    {['proxy', 'tunnel', 'url'].includes(source) && (
+                        <Field
+                            label={
+                                <>
+                                    {t('Header')} <Optional />
+                                </>
+                            }
+                            htmlFor="rip-header"
+                        >
+                            <Input id="rip-header" className="max-w-xs font-mono" placeholder={chosen?.header ?? 'X-Forwarded-For'} spellCheck={false} value={header} onChange={(e) => setHeader(e.target.value)} />
+                        </Field>
+                    )}
+                    <FormActions>
+                        <Button type="submit" disabled={busy || !ready}>
+                            <Power /> {t('Turn on')}
+                        </Button>
+                    </FormActions>
+                </form>
+            ) : (
+                <p className="text-sm text-muted-foreground">{t('Off: nginx sees the address of each connection. Changing it needs Manage access to this server.')}</p>
             )}
         </Section>
     );

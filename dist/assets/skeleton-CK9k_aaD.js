@@ -1,1 +1,0 @@
-import{b as e,j as t}from"./app-CcgegVVK.js";var n=t();function r({className:t,...r}){return n.jsx(`div`,{"data-slot":`skeleton`,className:e(`animate-pulse rounded-md bg-accent`,t),...r})}export{r as t};

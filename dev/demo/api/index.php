@@ -2036,13 +2036,23 @@ function firewallRoute(string $method, string $action, array $body, array &$s, a
         return preg_match('/^(\d{1,5})(?::(\d{1,5}))?$/', (string) $v, $m) && (int) $m[1] >= 1 && (int) $m[1] <= 65535 ? (string) $v : null;
     };
     $done = function (string $message) use (&$fw): array {
-        return [200, ['data' => $fw, 'message' => $message]];
+        $out = $fw;
+        if (($GLOBALS['profile'] ?? null) !== 'staging' && isset($out['real_ip'])) {
+            $out['real_ip']['sources'] = demoRealIpSources();   // as the server's status has it (Cipi 6)
+        }
+
+        return [200, ['data' => $out, 'message' => $message]];
     };
 
     if ($action === '' && $method === 'GET') {
         $fw['real_ip'] ??= demoFirewall()['real_ip'];
+        // Cipi 6: every source nginx can be told it is behind (not on the older staging server).
+        $out = $fw;
+        if (($GLOBALS['profile'] ?? null) !== 'staging') {
+            $out['real_ip']['sources'] = demoRealIpSources();
+        }
 
-        return [200, ['data' => $fw]];
+        return [200, ['data' => $out]];
     }
     if ($action === '/real-ip' || $action === '/real-ip/refresh') {
         $fw['real_ip'] ??= demoFirewall()['real_ip'];
@@ -3355,6 +3365,21 @@ function demoIniBytes(string $size): int
     }
 
     return (int) $m[1] * ['' => 1, 'k' => 1024, 'm' => 1048576, 'g' => 1073741824][strtolower($m[2])];
+}
+
+/** `cipi nginx real-ip sources --json`. */
+function demoRealIpSources(): array
+{
+    return [
+        ['id' => 'cloudflare', 'kind' => 'cdn', 'header' => 'CF-Connecting-IP', 'label' => 'Cloudflare (proxy or tunnel)'],
+        ['id' => 'proxy', 'kind' => 'proxy', 'header' => 'X-Forwarded-For', 'label' => 'A proxy or load balancer of your own'],
+        ['id' => 'tunnel', 'kind' => 'tunnel', 'header' => 'X-Forwarded-For', 'label' => "A tunnel's agent on this server (ngrok, Tailscale Funnel, frp)"],
+        ['id' => 'fastly', 'kind' => 'cdn', 'header' => 'Fastly-Client-IP', 'label' => 'Fastly'],
+        ['id' => 'bunny', 'kind' => 'cdn', 'header' => 'X-Real-IP', 'label' => 'bunny.net'],
+        ['id' => 'cloudfront', 'kind' => 'cdn', 'header' => 'X-Forwarded-For', 'label' => 'Amazon CloudFront'],
+        ['id' => 'url', 'kind' => 'cdn', 'header' => 'X-Forwarded-For', 'label' => 'Addresses from a list of your own (a URL)'],
+        ['id' => 'proxy-protocol', 'kind' => 'proxy', 'header' => 'proxy_protocol', 'label' => 'PROXY protocol (a tunnel or balancer that forwards TCP)'],
+    ];
 }
 
 /** What `cipi cache <app> status --json` answers; the pages on disk grow with the minutes since the cache was emptied. */

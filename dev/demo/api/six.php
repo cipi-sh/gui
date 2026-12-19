@@ -870,6 +870,34 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         return [200, ['data' => ['wp_cli' => true, 'apps' => isset($s['apps']['blog']) ? [array_intersect_key($st, array_flip(['app', 'domain', 'version', 'managed', 'updates', 'core_update', 'can_update', 'snapshots']))] : []]]];
     }
 
+    // ── The visitor's real address, from every kind of source ──
+    if ($method === 'PUT' && preg_match('#^/firewall/real-ip/(proxy|tunnel|cdn|url|proxy-protocol)$#', $route, $mm) === 1) {
+        if (! empty($s['firewall']['real_ip']['enabled'])) {
+            return [422, ['error' => "nginx takes the visitor's address from ".($s['firewall']['real_ip']['provider'] ?? 'a source').' now — one source for the server: cipi nginx real-ip off first']];
+        }
+        $p = ['source' => $mm[1] === 'cdn' ? (string) ($body['cdn'] ?? '') : $mm[1]];
+        if ($mm[1] === 'cdn' && ! in_array($p['source'], ['fastly', 'bunny', 'cloudfront'], true)) {
+            return [422, ['error' => 'cdn is one of: fastly, bunny, cloudfront']];
+        }
+        if (in_array($mm[1], ['proxy', 'proxy-protocol'], true)) {
+            $list = is_array($body['addresses'] ?? null) ? $body['addresses'] : preg_split('/[\s,]+/', (string) ($body['addresses'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+            foreach ($list as $a) {
+                if (filter_var(explode('/', (string) $a)[0], FILTER_VALIDATE_IP) === false) {
+                    return [422, ['error' => "'{$a}' is not an address or a network"]];
+                }
+            }
+            if ($list === []) {
+                return [422, ['error' => 'addresses: the proxy’s addresses, at least one']];
+            }
+            $p['addresses'] = array_values($list);
+        }
+        if ($mm[1] === 'url' && ! str_starts_with((string) ($body['url'] ?? ''), 'https://')) {
+            return [422, ['error' => 'url is an https:// address']];
+        }
+
+        return $job('realip.set', $p + ['header' => $body['header'] ?? null, 'url' => $body['url'] ?? null, 'port' => $body['port'] ?? null]);
+    }
+
     // ── Encryption at rest (read only from the panel) ──
     if ($is('GET', '/encryption')) {
         $on = $profile === 'fra1';
@@ -1157,6 +1185,22 @@ function demoSixJob(array &$s, string $op, array $p): array
             return [true, "→ Installing the engines (".($p['engines'] ?? 'standard').")\n  ✓ nuclei\n  ✓ testssl.sh\n  ✓ trivy\n  ✓ wpscan\n✓ Installed", null];
         case 'secscan.tools.update':
             return [true, "→ Nuclei's templates\n  ✓ up to date\n→ WPScan's database\n  ✓ up to date", null];
+        case 'realip.set':
+            $src = $p['source'];
+            $headers = ['tunnel' => 'X-Forwarded-For', 'proxy' => 'X-Forwarded-For', 'fastly' => 'Fastly-Client-IP', 'bunny' => 'X-Real-IP', 'cloudfront' => 'X-Forwarded-For', 'url' => 'X-Forwarded-For', 'proxy-protocol' => 'proxy_protocol'];
+            $addresses = match ($src) {
+                'tunnel' => ['127.0.0.1', '::1'],
+                'fastly' => ['23.235.32.0/20', '43.249.72.0/22', '103.244.50.0/24', '103.245.222.0/23', '104.156.80.0/20', '146.75.0.0/17', '151.101.0.0/16', '157.52.64.0/18'],
+                'bunny' => array_map(fn ($i) => "185.93.{$i}.0/24", range(1, 31)),
+                'cloudfront' => array_map(fn ($i) => "13.{$i}.0.0/16", range(32, 120)),
+                'url' => ['198.51.100.0/24', '203.0.113.10'],
+                default => $p['addresses'] ?? [],
+            };
+            $s['firewall']['real_ip'] = ['enabled' => true, 'provider' => $src, 'header' => $src === 'proxy-protocol' ? 'proxy_protocol' : ($p['header'] ?: $headers[$src]), 'kept_by' => 'real-ip', 'ranges' => count($addresses),
+                'refreshed_at' => gmdate('Y-m-d\TH:i:s\Z'), 'nightly_refresh' => in_array($src, ['fastly', 'bunny', 'cloudfront', 'url'], true), 'can_disable' => true, 'bans_active' => true,
+                'addresses' => count($addresses) <= 50 ? $addresses : null, 'url' => $p['url'] ?? null, 'port' => $src === 'proxy-protocol' ? (int) ($p['port'] ?: 8443) : null];
+
+            return [true, "→ nginx's real_ip for {$src}\n  ✓ ".count($addresses)." addresses believed\n  ✓ nginx -t\n  ✓ nginx reloaded\n✓ nginx takes the visitor's address from {$src} now", null];
         case 'cache.params':
             $s['apps'][$app]['info']['page_cache']['params'] = $p['params'];
 
