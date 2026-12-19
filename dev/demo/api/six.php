@@ -341,6 +341,146 @@ function demoSixOptRefusal(array $source): ?string
     return $walk($source['rules'] ?? []);
 }
 
+// ── Analytics ────────────────────────────────────────────────────
+
+function demoSixAnState(array $s, string $app): array
+{
+    $seed = ['shop' => ['enabled' => true, 'since' => 420], 'console' => ['enabled' => true, 'since' => 19], 'bakery' => ['enabled' => true, 'since' => 160]][$app] ?? ['enabled' => false, 'since' => null];
+    $base = ['retention_months' => 24, 'ip_days' => 30, 'returning_days' => 90, 'anonymize' => false];
+    $st = $s['six']['an'][$app] ?? ($seed + $base + ['first' => $seed['since'] === null ? null : time() - $seed['since'] * 86400]);
+    $st['since_at'] = $st['first'] === null ? null : gmdate('c', (int) $st['first']);
+
+    return $st;
+}
+
+/** [from, to] as days, the way `cipi analytics show` reads a range. */
+function demoSixAnRange(array $q): ?array
+{
+    $today = strtotime(gmdate('Y-m-d'));
+    if (! empty($q['from']) || ! empty($q['to'])) {
+        $a = strtotime((string) ($q['from'] ?? gmdate('Y-m-d')));
+        $b = strtotime((string) ($q['to'] ?? gmdate('Y-m-d')));
+
+        return $a && $b ? [min($a, $b), max($a, $b)] : null;
+    }
+
+    return match ($q['range'] ?? '30d') {
+        'today' => [$today, $today], 'yesterday' => [$today - 86400, $today - 86400], '24h' => [$today - 86400, $today],
+        '7d' => [$today - 6 * 86400, $today], '30d' => [$today - 29 * 86400, $today], '90d' => [$today - 89 * 86400, $today],
+        '12m' => [strtotime('-12 months', $today) + 86400, $today], '24m' => [strtotime('-24 months', $today) + 86400, $today], default => null,
+    };
+}
+
+/** An invented day of an app: the same day always gives the same numbers. */
+function demoSixAnDay(string $app, int $day, int $scale): array
+{
+    mt_srand(crc32($app.gmdate('Y-m-d', $day)));
+    $dow = (int) gmdate('N', $day);
+    $grow = 1 + max(0, 420 - (int) ((time() - $day) / 86400)) / 900;
+    $v = (int) ($scale * ($dow >= 6 ? 0.72 : 1) * $grow * (0.85 + mt_rand(0, 30) / 100));
+    $pages = (int) ($v * (2.6 + mt_rand(0, 8) / 10));
+    $req = (int) ($pages * 4.1);
+    $new = (int) ($v * (0.55 + mt_rand(0, 10) / 100));
+
+    return ['requests' => $req, 'bytes' => $req * 31000, 'pages' => $pages, 'visitors' => $v, 'new_visitors' => $new, 'returning_visitors' => $v - $new,
+        'errors' => (int) ($req * (mt_rand(0, 6) / 10000)) + (mt_rand(0, 40) === 7 ? 180 : 0), 'not_found_or_refused' => (int) ($req * 0.018), 'bots' => (int) ($req * 0.22), 'ms' => 90 + mt_rand(0, 60)];
+}
+
+function demoSixAnShow(array $s, string $app, array $q): array
+{
+    $st = demoSixAnState($s, $app);
+    if (($r = demoSixAnRange($q)) === null) {
+        return [422, ['error' => '--range is one of: today, yesterday, 24h, 7d, 30d, 90d, 12m, 24m — or --from=YYYY-MM-DD --to=YYYY-MM-DD']];
+    }
+    [$a, $b] = $r;
+    $span = (int) (($b - $a) / 86400) + 1;
+    if ($span > 760) {
+        return [422, ['error' => 'a period is two years at most']];
+    }
+    $head = ['from' => gmdate('Y-m-d', $a), 'to' => gmdate('Y-m-d', $b), 'days' => $span];
+    // Never on, or on for less than the first read (every five minutes): no database yet.
+    if ($st['first'] === null || $st['first'] > time() - 300) {
+        return [200, ['data' => $head + ['collected_at' => null, 'totals' => null, 'empty' => true]]];
+    }
+    $scale = ['shop' => 1400, 'console' => 90, 'bakery' => 260][$app] ?? 120;
+    $first = strtotime(gmdate('Y-m-d', (int) $st['first']));
+    $today = strtotime(gmdate('Y-m-d'));
+    $sum = function (int $from, int $to) use ($app, $scale, $first, $today): array {
+        $t = ['requests' => 0, 'bytes' => 0, 's2xx' => 0, 's3xx' => 0, 's4xx' => 0, 's5xx' => 0, 'bots' => 0, 'pages' => 0, 'visitors' => 0, 'new_visitors' => 0, 'returning_visitors' => 0, 'avg_ms' => null, 'days_with_data' => 0];
+        $ms = 0;
+        for ($d = max($from, $first); $d <= min($to, $today); $d += 86400) {
+            $x = demoSixAnDay($app, $d, $scale);
+            $t['requests'] += $x['requests'];
+            $t['bytes'] += $x['bytes'];
+            $t['s5xx'] += $x['errors'];
+            $t['s4xx'] += $x['not_found_or_refused'];
+            $t['s3xx'] += (int) ($x['requests'] * 0.07);
+            $t['bots'] += $x['bots'];
+            $t['pages'] += $x['pages'];
+            $t['visitors'] += $x['visitors'];
+            $t['new_visitors'] += $x['new_visitors'];
+            $ms += $x['ms'];
+            $t['days_with_data']++;
+        }
+        $t['s2xx'] = $t['requests'] - $t['s3xx'] - $t['s4xx'] - $t['s5xx'];
+        // Days overlap in their visitors: a period counts fewer than the sum of its days.
+        $t['visitors'] = (int) ($t['visitors'] / max(1, $t['days_with_data'] ** 0.18));
+        $t['new_visitors'] = min($t['new_visitors'], (int) ($t['visitors'] * 0.62));
+        $t['returning_visitors'] = $t['visitors'] - $t['new_visitors'];
+        $t['avg_ms'] = $t['days_with_data'] > 0 ? (int) ($ms / $t['days_with_data']) : null;
+
+        return $t;
+    };
+    $totals = $sum($a, $b);
+    $prev = $sum($a - $span * 86400, $a - 86400);
+    $tl = [];
+    if ($span <= 3) {
+        $now = (int) (time() / 3600);
+        for ($h = (int) ($a / 3600); $h <= min((int) ($b / 3600) + 23, $now); $h++) {
+            $d = demoSixAnDay($app, $h * 3600 - ($h * 3600) % 86400, $scale);
+            $hour = $h % 24;
+            $shape = [0.25, 0.18, 0.14, 0.12, 0.12, 0.16, 0.3, 0.55, 0.85, 1.05, 1.15, 1.2, 1.15, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.55, 1.6, 1.4, 1.0, 0.55][$hour] / 24;
+            $alive = $h * 3600 >= $first;
+            $f = fn ($k) => $alive ? (int) round($d[$k] * $shape) : 0;
+            $tl[] = ['t' => gmdate('Y-m-d\TH:00:00\Z', $h * 3600), 'requests' => $f('requests'), 'bytes' => $f('bytes'), 'errors' => $hour === 14 ? $f('errors') * 6 : (int) ($f('errors') / 3), 'not_found_or_refused' => $f('not_found_or_refused'), 'bots' => $f('bots'), 'visitors' => (int) ($f('visitors') * 1.6)];
+        }
+    } else {
+        for ($d = $a; $d <= min($b, $today); $d += 86400) {
+            $x = $d >= $first ? demoSixAnDay($app, $d, $scale) : array_fill_keys(['requests', 'bytes', 'errors', 'not_found_or_refused', 'bots', 'visitors', 'new_visitors', 'returning_visitors'], 0);
+            $tl[] = ['t' => gmdate('Y-m-d', $d)] + array_intersect_key($x, array_flip(['requests', 'bytes', 'errors', 'not_found_or_refused', 'bots', 'visitors', 'new_visitors', 'returning_visitors']));
+        }
+    }
+    $top = function (array $rows, int $n) use ($totals): array {
+        $out = [];
+        foreach ($rows as $key => $share) {
+            $req = (int) round($totals['requests'] * $share);
+            if ($req > 0) {
+                $out[] = ['key' => (string) $key, 'requests' => $req, 'bytes' => $req * 29000];
+            }
+        }
+
+        return array_slice($out, 0, $n);
+    };
+    $n = max(1, min(100, (int) ($q['top'] ?? 10)));
+    $geo = ($s['six']['anGeo'] ?? (($s['six']['profile'] ?? 'fra1') === 'fra1'));
+    $data = $head + ['empty' => false, 'collected_at' => gmdate('c', time() - 240), 'started_at' => $st['since_at'], 'geo' => $geo,
+        'settings' => array_intersect_key($st, array_flip(['retention_months', 'ip_days', 'returning_days', 'anonymize'])),
+        'totals' => $totals,
+        'previous' => $prev['days_with_data'] > 0 ? ['from' => gmdate('Y-m-d', $a - $span * 86400), 'to' => gmdate('Y-m-d', $a - 86400)] + array_intersect_key($prev, array_flip(['requests', 'bytes', 'visitors', 'pages', 's5xx'])) : null,
+        'first_day' => gmdate('Y-m-d', $first), 'last_day' => gmdate('Y-m-d'), 'step' => $span <= 3 ? 'hour' : 'day', 'timeline' => $tl,
+        'statuses' => $top(['200' => 0.81, '304' => 0.052, '301' => 0.018, '404' => 0.015, '302' => 0.006, '403' => 0.0024, '429' => 0.0012, '500' => 0.0004, '502' => 0.0001], 60),
+        'countries' => $geo ? $top(['IT' => 0.52, 'DE' => 0.11, 'US' => 0.09, 'FR' => 0.06, 'CH' => 0.045, 'ES' => 0.04, 'GB' => 0.03, 'NL' => 0.022, 'AT' => 0.018, 'PL' => 0.012, 'BE' => 0.009, 'SE' => 0.006, '--' => 0.004], 250) : [],
+        'paths' => $top(['/' => 0.18, '/products' => 0.12, '/products/derby-nero' => 0.06, '/products/mocassino-cuoio' => 0.045, '/cart' => 0.04, '/checkout/shipping' => 0.022, '/products?sale=1' => 0.02, '/about' => 0.012, '/blog/come-scegliere-la-taglia-giusta-di-una-scarpa-fatta-a-mano' => 0.009, '/contact' => 0.006, '/en/products' => 0.005], $n),
+        'referrers' => $top(['google.com' => 0.31, 'instagram.com' => 0.07, 'facebook.com' => 0.04, 'bing.com' => 0.022, 'newsletter.web.ap.it' => 0.015, 'duckduckgo.com' => 0.009, 'pinterest.com' => 0.006, 'chatgpt.com' => 0.004], $n),
+        'ips' => $top([($st['anonymize'] ? '93.44.120.0/24' : '93.44.120.17') => 0.011, '151.38.4.0/24' => 0.008, '2a01:e0a:2c4::/48' => 0.006, '79.12.200.4' => 0.005, '185.199.108.153' => 0.004, '5.90.41.77' => 0.003], $n),
+        'browsers' => $top(['Chrome' => 0.46, 'Safari' => 0.31, 'Firefox' => 0.06, 'Edge' => 0.05, 'Samsung Internet' => 0.03, 'Other' => 0.01], $n),
+        'systems' => $top(['iOS' => 0.33, 'Android' => 0.27, 'Windows' => 0.2, 'macOS' => 0.13, 'Linux' => 0.02], $n),
+        'devices' => $top(['Phone' => 0.58, 'Desktop' => 0.37, 'Tablet' => 0.05], $n),
+        'size_bytes' => 48_200_000, 'known_visitors' => (int) ($totals['visitors'] * 1.8)];
+
+    return [200, ['data' => $data]];
+}
+
 /** @return array{0: int, 1: array}|null */
 function demoSixRoute(string $method, string $route, array $body, array $query, array &$s, array &$state, string $profile): ?array
 {
@@ -588,6 +728,58 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         }
     }
 
+    // ── Analytics ──
+    if ($is('GET', '/analytics')) {
+        $rows = [];
+        foreach (array_keys($s['apps']) as $name) {
+            $st = demoSixAnState($s, $name);
+            $rows[] = ['app' => $name, 'enabled' => $st['enabled'], 'since' => $st['since_at']] + array_intersect_key($st, array_flip(['retention_months', 'ip_days', 'returning_days', 'anonymize'])) + ['size_bytes' => $st['first'] === null ? 0 : 48_200_000];
+        }
+
+        return [200, ['data' => ['geo' => $s['six']['anGeo'] ?? ($profile === 'fra1'), 'apps' => $rows]]];
+    }
+    if ($is('GET', '/analytics/geo')) {
+        $have = $s['six']['anGeo'] ?? ($profile === 'fra1');
+
+        return [200, ['data' => ['installed' => $have, 'ranges' => $have ? 671204 : 0, 'built_at' => $have ? gmdate('c', time() - 86400 * 11) : null, 'source' => 'DB-IP (IP to Country Lite, CC BY 4.0)']]];
+    }
+    if ($is('POST', '/analytics/geo/update')) {
+        return $job('analytics.geo.update');
+    }
+    if ($app !== null && $method === 'DELETE' && preg_match('#^/apps/[a-z0-9]+/analytics/_demo$#', $route) === 1) {
+        unset($s['six']['an'][$app]);   // only in the demo: as seeded, so the smoke tests start alike
+
+        return [200, ['data' => ['reset' => true]]];
+    }
+    if ($app !== null && preg_match('#^/apps/[a-z0-9]+/analytics(/purge)?$#', $route, $mm) === 1) {
+        $purge = isset($mm[1]);
+        if ($method === 'GET' && ! $purge) {
+            return demoSixAnShow($s, $app, $query);
+        }
+        if ($method === 'POST' && ! $purge) {
+            return $job('analytics.on', ['app' => $app] + array_intersect_key($body, array_flip(['retention', 'ip_days', 'returning_days', 'anonymize'])));
+        }
+        if ($method === 'PUT' && ! $purge) {
+            $st = demoSixAnState($s, $app);
+            $set = is_array($body['settings'] ?? null) ? $body['settings'] : [];
+            foreach (['retention' => 'retention_months', 'ip_days' => 'ip_days', 'returning_days' => 'returning_days', 'anonymize' => 'anonymize'] as $in => $key) {
+                if (array_key_exists($in, $set)) {
+                    $st[$key] = $key === 'anonymize' ? filter_var($set[$in], FILTER_VALIDATE_BOOL) : (int) $set[$in];
+                }
+            }
+            unset($st['since_at']);
+            $s['six']['an'][$app] = $st;
+
+            return [200, ['data' => ['output' => "✓ Analytics of '{$app}': {$st['retention_months']} months kept, client addresses ".($st['ip_days'] === 0 ? 'never kept' : "kept {$st['ip_days']} days").($st['anonymize'] ? ', cut to their network' : '')]]];
+        }
+        if ($method === 'DELETE' && ! $purge) {
+            return $job('analytics.off', ['app' => $app, 'purge' => ! empty($body['purge'])]);
+        }
+        if ($method === 'POST' && $purge) {
+            return $job('analytics.purge', ['app' => $app, 'before' => $body['before'] ?? null]);
+        }
+    }
+
     // ── The Optimizer ──
     if ($is('GET', '/optimizer')) {
         $rows = [];
@@ -788,6 +980,45 @@ function demoSixJob(array &$s, string $op, array $p): array
             return [true, "→ Installing the engines (".($p['engines'] ?? 'standard').")\n  ✓ nuclei\n  ✓ testssl.sh\n  ✓ trivy\n  ✓ wpscan\n✓ Installed", null];
         case 'secscan.tools.update':
             return [true, "→ Nuclei's templates\n  ✓ up to date\n→ WPScan's database\n  ✓ up to date", null];
+        case 'analytics.on':
+            $st = demoSixAnState($s, $app);
+            unset($st['since_at']);
+            $st['enabled'] = true;
+            $st['first'] ??= time();
+            foreach (['retention' => 'retention_months', 'ip_days' => 'ip_days', 'returning_days' => 'returning_days'] as $in => $key) {
+                if (isset($p[$in]) && $p[$in] !== '') {
+                    $st[$key] = (int) $p[$in];
+                }
+            }
+            $st['anonymize'] = ! empty($p['anonymize']);
+            $s['six']['an'][$app] = $st;
+
+            return [true, "→ Analytics of '{$app}'\n  ✓ counted from nginx's access log, every 5 minutes\n  ✓ {$st['retention_months']} months kept\n✓ Analytics is on", ['enabled' => true]];
+        case 'analytics.off':
+            $st = demoSixAnState($s, $app);
+            unset($st['since_at']);
+            $st['enabled'] = false;
+            if (! empty($p['purge'])) {
+                $st['first'] = null;
+            }
+            $s['six']['an'][$app] = $st;
+
+            return [true, "✓ Analytics is off for '{$app}'".(! empty($p['purge']) ? ' — what it had counted is deleted' : ' — what it counted is kept: cipi analytics '.$app.' purge'), ['enabled' => false]];
+        case 'analytics.purge':
+            $st = demoSixAnState($s, $app);
+            unset($st['since_at']);
+            if (empty($p['before'])) {
+                $st['first'] = $st['enabled'] ? time() : null;
+            } else {
+                $st['first'] = max((int) $st['first'], (int) strtotime((string) $p['before']));
+            }
+            $s['six']['an'][$app] = $st;
+
+            return [true, empty($p['before']) ? "✓ Everything counted for '{$app}' is deleted" : "✓ What '{$app}' counted before {$p['before']} is deleted", null];
+        case 'analytics.geo.update':
+            $s['six']['anGeo'] = true;
+
+            return [true, "→ DB-IP IP to Country Lite (CC BY 4.0)\n  ✓ downloaded\n  ✓ 671204 ranges\n✓ Countries are told from now on", null];
         case 'optimizer.apply':
             $opt = $s['six']['opt'][$app] ?? demoSixOptSeed($app);
             $opt['version']++;

@@ -835,11 +835,43 @@ class AppDetail extends Screen
             'access' => [$this->loadBasicAuth(), $this->loadDisableFunctions()],
             'aws' => $this->loadAppAws(),
             'serverless' => $this->loadAppServerless(),
+            'analytics' => $this->loadAppAnalytics(),
             default => isset(self::SIX_TABS[$tab]) ? $this->opsSection($tab, self::SIX_TABS[$tab]) : null,
         };
     }
 
     // ── Cipi 6: the operations of this app ({@see ManagesOps}) ────────
+
+    /** The period the Analytics tab shows: kept, so a change made on the tab reads the same period again. */
+    #[Locked]
+    public array $analyticsPeriod = ['range' => '7d'];
+
+    protected function loadAppAnalytics(): void
+    {
+        $this->opsSection('analytics', ['analytics' => ['analytics.show', $this->analyticsPeriod + ['top' => 10]]]);
+        if (($this->six['@analytics'] ?? null) === 'ok') {
+            // On or off, and since when: the server's list has it, and only this app's row is kept.
+            $this->opsOwnRow('analyticsState', 'analytics.list', ['geo']);
+        }
+    }
+
+    /** Show another period: one of the ranges, or two days. */
+    public function analyticsShow(string $range = '', string $from = '', string $to = ''): void
+    {
+        if (! $this->allowed('view') || ! $this->allowed('logs')) {
+            return;
+        }
+        $day = '/^\d{4}-\d{2}-\d{2}$/';
+        if ($from !== '' && preg_match($day, $from) === 1 && ($to === '' || preg_match($day, $to) === 1)) {
+            $this->analyticsPeriod = ['from' => $from, 'to' => $to !== '' ? $to : gmdate('Y-m-d')];
+        } elseif (in_array($range, ['today', 'yesterday', '24h', '7d', '30d', '90d', '12m', '24m'], true)) {
+            $this->analyticsPeriod = ['range' => $range];
+        } else {
+            return;
+        }
+        $this->opRead('analytics', 'analytics.show', $this->analyticsPeriod + ['top' => 10]);
+    }
+
 
     protected function opsApp(): ?string
     {

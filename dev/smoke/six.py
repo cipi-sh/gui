@@ -182,11 +182,46 @@ async def optimizer(page):
     check('optimizer: an app without rules says what it is, and how to start', await page.get_by_role('button', name='Start with a first rule').count() == 1)
 
 
+async def analytics(page):
+    demo('DELETE', '/fra1/api/apps/blog/analytics/_demo')
+    await page.goto(BASE + '/apps/shop?server=1&tab=analytics', wait_until='networkidle')
+    await expect(page.get_by_text('Where they come from')).to_be_visible(timeout=12000)
+    check('analytics: visitors, countries and the period before', await page.get_by_text('Italy').count() >= 1 and await page.get_by_text('Compared with the period before').count() == 1)
+    await page.get_by_role('tab', name='Today').click()
+    await expect(page.get_by_text('Hour by hour.')).to_be_visible(timeout=12000)
+    check('analytics: a shorter period is shown hour by hour', True)
+    await page.get_by_role('tab', name='Dates…').click()
+    await page.locator('#an-from').fill('2026-11-01')
+    await page.locator('#an-to').fill('2026-11-30')
+    await page.get_by_role('button', name='Show').click()
+    await expect(page.get_by_text('2026-11-01 → 2026-11-30')).to_be_visible(timeout=12000)
+    check('analytics: two days make a period', True)
+    await page.get_by_role('tab', name='7 days').click()
+    await expect(page.get_by_text('Day by day, new and returning.')).to_be_visible(timeout=12000)
+    # An app that does not count: turned on, then off with what it counted.
+    await page.goto(BASE + '/apps/blog?server=1&tab=analytics', wait_until='networkidle')
+    await expect(page.get_by_text('Analytics is off for this app')).to_be_visible(timeout=12000)
+    await page.select_option('#an-retention', '12')
+    await page.get_by_role('button', name='Turn analytics on').click()
+    await job_done(page)
+    await expect(page.get_by_text('Nothing counted in this period')).to_be_visible(timeout=12000)
+    check('analytics: turned on, it waits for the first numbers', await page.locator('#an-retention').input_value() == '12')
+    await page.get_by_role('button', name='Turn analytics off').click()
+    dialog = page.get_by_role('dialog')
+    await dialog.get_by_text('Delete what was counted too').click()
+    await dialog.get_by_role('button', name='Turn off and delete').click()
+    await job_done(page)
+    await expect(page.get_by_text('Analytics is off for this app')).to_be_visible(timeout=12000)
+    check('analytics: turned off and deleted, the app is as before', True)
+    demo('DELETE', '/fra1/api/apps/blog/analytics/_demo')
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
         await scanner(page)
         await optimizer(page)
+        await analytics(page)
         done(page)
 
 asyncio.run(main())

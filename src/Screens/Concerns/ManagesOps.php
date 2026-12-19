@@ -95,6 +95,33 @@ trait ManagesOps
         }
     }
 
+    /**
+     * From a list of every app of the server, the row of this screen's app
+     * only — with the list's own top-level facts named in $keep. The other
+     * apps never leave the panel: the list is read here, not by the page.
+     *
+     * @param  list<string>  $keep
+     */
+    protected function opsOwnRow(string $slot, string $listOp, array $keep = []): void
+    {
+        unset($this->sixErrors[$slot]);
+        try {
+            $answer = $this->client()->op($listOp, []);
+            $data = is_array($answer['data'] ?? null) ? $answer['data'] : $answer;
+            $row = null;
+            foreach ((array) ($data['apps'] ?? []) as $candidate) {
+                if (is_array($candidate) && ($candidate['app'] ?? null) === $this->opsApp()) {
+                    $row = $candidate;
+                    break;
+                }
+            }
+            $this->six[$slot] = ['row' => $row] + array_intersect_key($data, array_flip($keep));
+        } catch (CipiApiException $e) {
+            unset($this->six[$slot]);
+            $this->sixErrors[$slot] = $this->friendlyApiError($e);
+        }
+    }
+
     /** The `data` of a read, with the app of this screen as its name. */
     private function opAnswer(string $id, array $input): mixed
     {
