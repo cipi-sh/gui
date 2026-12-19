@@ -247,6 +247,100 @@ function demoSixScanReport(array $s, string $app, string $id): ?array
         'disclaimer' => 'An automated scan finds what its checks look for. It is not a penetration test by a person, and a clean report is not a proof of security.'];
 }
 
+// ── The Optimizer ────────────────────────────────────────────────
+
+function demoSixOptSeed(string $app): array
+{
+    if ($app !== 'shop') {
+        return ['enabled' => false, 'version' => 0, 'source' => null, 'versions' => [], 'tm' => [], 'missing' => []];
+    }
+    $source = [
+        'enabled' => true,
+        'rules' => [
+            ['id' => 'site', 'match' => '/*', 'note' => 'Every page', 'set' => ['html.lang' => 'it', 'og:site_name' => 'Shop', 'header.X-Frame-Options' => 'SAMEORIGIN'],
+                'rules' => [
+                    ['id' => 'home', 'match' => '/', 'set' => ['title' => 'Shop — scarpe fatte a mano', 'meta.description' => 'Scarpe fatte a mano in Italia, spedite in 48 ore.'], 'canonical' => 'https://shop.example.com/'],
+                    ['id' => 'products', 'match' => '/products/*', 'not' => '/products/*/reviews', 'select' => 'img.product', 'attr' => ['loading' => 'lazy', 'decoding' => 'async']],
+                    ['id' => 'old-brand', 'match' => '/*', 'replace' => [['text' => 'ACME Shoes', 'with' => 'Shop'], ['text' => 'acme shoes', 'with' => 'Shop', 'case' => false]]],
+                ]],
+            ['id' => 'checkout-noindex', 'match' => ['/cart', '/checkout/*'], 'set' => ['meta.robots' => 'noindex, nofollow'], 'enabled' => false],
+        ],
+        'redirects' => [['from' => '/negozio', 'to' => '/products'], ['from' => '/old-blog/*', 'to' => 'https://blog.example.com/*', 'status' => 308], ['from' => '/promo', 'to' => '/products?sale=1', 'status' => 302]],
+        'translations' => ['source' => 'it', 'languages' => ['en', 'de'], 'skip' => ['/admin/*', '/api/*'], 'collect' => true],
+        'performance' => ['lazy_images' => true, 'eager_images' => 2, 'defer_scripts' => true, 'defer_keep' => ['gtm.js'], 'preconnect' => true, 'images' => ['webp']],
+    ];
+
+    return ['enabled' => true, 'version' => 7, 'source' => $source, 'applied' => $source, 'applied_at' => gmdate('c', time() - 86400 * 3),
+        'versions' => [7 => time() - 86400 * 3, 6 => time() - 86400 * 9, 5 => time() - 86400 * 20],
+        'tm' => ['en' => ['Aggiungi al carrello' => 'Add to cart', 'Spedizione gratuita' => 'Free shipping', 'Scarpe fatte a mano' => 'Handmade shoes', 'Il tuo carrello' => 'Your cart'],
+            'de' => ['Aggiungi al carrello' => 'In den Warenkorb', 'Spedizione gratuita' => 'Kostenloser Versand']],
+        'missing' => ['en' => ['Resi entro 30 giorni', 'Guida alle taglie'], 'de' => ['Scarpe fatte a mano', 'Il tuo carrello', 'Resi entro 30 giorni', 'Guida alle taglie']]];
+}
+
+function demoSixOptSummary(?array $source, array $opt): ?array
+{
+    if ($source === null) {
+        return null;
+    }
+    $count = function (array $rules) use (&$count): int {
+        $n = 0;
+        foreach ($rules as $r) {
+            $n += 1 + $count($r['rules'] ?? []);
+        }
+
+        return $n;
+    };
+
+    return ['rules' => $count($source['rules'] ?? []), 'redirects' => count($source['redirects'] ?? []), 'languages' => $source['translations']['languages'] ?? [],
+        'translations' => array_map('count', $opt['tm'] ?? []), 'performance' => array_keys(array_filter($source['performance'] ?? [])), 'images' => $source['performance']['images'] ?? [], 'needs_engine' => true];
+}
+
+function demoSixOptStatus(array $s, string $app): array
+{
+    $opt = $s['six']['opt'][$app] ?? demoSixOptSeed($app);
+
+    return ['app' => $app, 'enabled' => $opt['enabled'], 'engine' => ($s['six']['optEngine'] ?? (($s['six']['profile'] ?? 'fra1') === 'fra1')), 'applied_at' => $opt['applied_at'] ?? null, 'version' => $opt['version'],
+        'summary' => demoSixOptSummary($opt['applied'] ?? null, $opt), 'file' => "/home/{$app}/optimizer.json", 'has_file' => $opt['source'] !== null, 'source' => $opt['source'],
+        'languages' => $opt['applied']['translations']['languages'] ?? []];
+}
+
+/** What is wrong with a set of rules, the way the compiler says it — or null. */
+function demoSixOptRefusal(array $source): ?string
+{
+    $seen = [];
+    $walk = function (array $rules) use (&$walk, &$seen): ?string {
+        foreach ($rules as $r) {
+            $id = (string) ($r['id'] ?? '');
+            if ($id !== '' && preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/', $id) !== 1) {
+                return "rule '{$id}': an id is lower-case letters, digits, - and _ (64 at most)";
+            }
+            if ($id !== '' && isset($seen[$id])) {
+                return "two rules are called '{$id}'";
+            }
+            $seen[$id] = true;
+            $does = array_intersect(array_keys($r), ['set', 'canonical', 'headers', 'select', 'replace', 'head', 'rules']);
+            if ($does === []) {
+                return "rule '{$id}' does nothing: give it set, canonical, headers, select, replace, head — or rules of its own";
+            }
+            if (isset($r['select']) && array_intersect(array_keys($r), ['attr', 'remove', 'text', 'html', 'before', 'after', 'prepend', 'append', 'add_class', 'remove_class']) === []) {
+                return "rule '{$id}': select names elements — say what to do with them: attr, text, html, remove, before, after, prepend, append, add_class, remove_class";
+            }
+            if (($bad = $walk($r['rules'] ?? [])) !== null) {
+                return $bad;
+            }
+        }
+
+        return null;
+    };
+    foreach ($source['redirects'] ?? [] as $i => $rd) {
+        if (! str_starts_with((string) ($rd['from'] ?? ''), '/')) {
+            return 'redirect '.($i + 1).': from is a path, or a folder with /* at its end — /old, /old-blog/*';
+        }
+    }
+
+    return $walk($source['rules'] ?? []);
+}
+
 /** @return array{0: int, 1: array}|null */
 function demoSixRoute(string $method, string $route, array $body, array $query, array &$s, array &$state, string $profile): ?array
 {
@@ -494,6 +588,131 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         }
     }
 
+    // ── The Optimizer ──
+    if ($is('GET', '/optimizer')) {
+        $rows = [];
+        foreach (array_keys($s['apps']) as $name) {
+            $st = demoSixOptStatus($s, $name);
+            $rows[] = ['app' => $name, 'enabled' => $st['enabled'], 'applied_at' => $st['applied_at'], 'version' => $st['version'], 'summary' => $st['summary']];
+        }
+
+        return [200, ['data' => ['engine' => $s['six']['optEngine'] ?? ($profile === 'fra1'), 'apps' => $rows]]];
+    }
+    if ($is('GET', '/optimizer/engine')) {
+        $ready = $s['six']['optEngine'] ?? ($profile === 'fra1');
+
+        return [200, ['data' => ['installed' => $ready, 'version' => $ready ? '0.8.9' : null]]];
+    }
+    if ($is('POST', '/optimizer/engine/install')) {
+        return $job('optimizer.engine.install');
+    }
+    if ($app !== null && preg_match('#^/apps/[a-z0-9]+/optimizer(/.*)?$#', $route, $mm) === 1) {
+        $sub = $mm[1] ?? '';
+        $opt = $s['six']['opt'][$app] ?? demoSixOptSeed($app);
+        $json = fn ($v) => is_array($v) ? $v : json_decode((string) $v, true);
+        if ($method === 'DELETE' && $sub === '/_demo') {
+            // Only in the demo: the app's Optimizer as it was seeded, so the smoke tests start alike.
+            unset($s['six']['opt'][$app]);
+
+            return [200, ['data' => ['reset' => true]]];
+        }
+        if ($method === 'GET' && $sub === '') {
+            return [200, ['data' => demoSixOptStatus($s, $app)]];
+        }
+        if ($method === 'PUT' && $sub === '') {
+            return $job('optimizer.state', ['app' => $app, 'enabled' => ! empty($body['enabled'])]);
+        }
+        if ($method === 'GET' && $sub === '/rules') {
+            return isset($opt['applied']) ? [200, ['data' => $opt['applied']]] : [422, ['error' => "Nothing has been applied for '{$app}' yet"]];
+        }
+        if ($method === 'PUT' && $sub === '/rules') {
+            $source = isset($body['rules']) ? $json($body['rules']) : $opt['source'];
+            if (! is_array($source)) {
+                return [422, ['error' => 'the rules are an object: {"rules": […]}']];
+            }
+            if (($bad = demoSixOptRefusal($source)) !== null) {
+                return [422, ['error' => $bad]];
+            }
+
+            return $job('optimizer.apply', ['app' => $app, 'source' => $source]);
+        }
+        if ($method === 'POST' && $sub === '/init') {
+            if ($opt['source'] === null) {
+                $opt['source'] = ['enabled' => true, 'rules' => [['id' => 'site', 'match' => '/*', 'note' => 'Every page: start here', 'set' => ['header.X-Content-Type-Options' => 'nosniff']]]];
+                $s['six']['opt'][$app] = $opt;
+            }
+
+            return [200, ['data' => ['output' => "✓ /home/{$app}/optimizer.json written — edit it, then apply"]]];
+        }
+        if ($method === 'POST' && $sub === '/preview') {
+            $source = isset($body['rules']) ? $json($body['rules']) : ($opt['applied'] ?? $opt['source']);
+            if (is_array($source) && ($bad = demoSixOptRefusal($source)) !== null) {
+                return [422, ['error' => $bad]];
+            }
+            $path = (string) ($body['path'] ?? '/');
+            $title = $source['rules'][0]['rules'][0]['set']['title'] ?? ($source['rules'][0]['set']['title'] ?? null);
+            $before = "<!doctype html>\n<html lang=\"en\">\n<head>\n<title>ACME Shoes</title>\n</head>\n<body>\n<h1>ACME Shoes</h1>\n<img class=\"product\" src=\"/img/derby.jpg\">\n</body>\n</html>";
+            $after = "<!doctype html>\n<html lang=\"it\">\n<head>\n<title>".($title ?? 'Shop')."</title>\n<meta name=\"description\" content=\"Scarpe fatte a mano in Italia, spedite in 48 ore.\">\n<link rel=\"canonical\" href=\"https://shop.example.com{$path}\">\n</head>\n<body>\n<h1>Shop</h1>\n<img class=\"product\" src=\"/img/derby.jpg\" loading=\"lazy\" decoding=\"async\">\n</body>\n</html>";
+            $diff = "--- the app's page\n+++ what a visitor gets\n@@ -1,10 +1,12 @@\n <!doctype html>\n-<html lang=\"en\">\n+<html lang=\"it\">\n <head>\n-<title>ACME Shoes</title>\n+<title>".($title ?? 'Shop')."</title>\n+<meta name=\"description\" content=\"Scarpe fatte a mano in Italia, spedite in 48 ore.\">\n+<link rel=\"canonical\" href=\"https://shop.example.com{$path}\">\n </head>\n <body>\n-<h1>ACME Shoes</h1>\n-<img class=\"product\" src=\"/img/derby.jpg\">\n+<h1>Shop</h1>\n+<img class=\"product\" src=\"/img/derby.jpg\" loading=\"lazy\" decoding=\"async\">\n </body>\n </html>";
+
+            return [200, ['data' => ['app' => $app, 'path' => $path, 'draft' => isset($body['rules']), 'changed' => true, 'before_bytes' => strlen($before), 'after_bytes' => strlen($after), 'added' => 6, 'removed' => 4, 'diff' => $diff, 'before' => $before, 'after' => $after]]];
+        }
+        if ($method === 'GET' && $sub === '/versions') {
+            $rows = [];
+            foreach ($opt['versions'] as $v => $t) {
+                $rows[] = ['version' => (int) $v, 'applied_at' => gmdate('c', $t), 'summary' => ['rules' => 5 - (7 - (int) $v), 'redirects' => 3]];
+            }
+
+            return [200, ['data' => ['current' => $opt['version'], 'versions' => $rows]]];
+        }
+        if ($method === 'POST' && $sub === '/rollback') {
+            return $job('optimizer.rollback', ['app' => $app, 'version' => $body['version'] ?? null]);
+        }
+        if (preg_match('#^/tm/([a-z]{2}(-[a-z]{2})?)$#', $sub, $lm) === 1) {
+            $lang = $lm[1];
+            if ($method === 'PUT') {
+                $entries = $json($body['entries'] ?? null);
+                if (! is_array($entries)) {
+                    return [422, ['error' => 'entries is an object: {"text": "translation"}']];
+                }
+                foreach ($entries as $k => $v) {
+                    if ($v === null) {
+                        unset($opt['tm'][$lang][$k]);
+                    } else {
+                        $opt['tm'][$lang][$k] = (string) $v;
+                        $opt['missing'][$lang] = array_values(array_diff($opt['missing'][$lang] ?? [], [$k]));
+                    }
+                }
+                $s['six']['opt'][$app] = $opt;
+
+                return [200, ['data' => ['output' => '✓ '.count($entries)." text(s) of {$lang} saved — they are served at the next apply"]]];
+            }
+
+            return [200, ['data' => ['language' => $lang, 'file' => "/home/{$app}/optimizer/tm/{$lang}.json", 'count' => count($opt['tm'][$lang] ?? []), 'translations' => (object) ($opt['tm'][$lang] ?? [])]]];
+        }
+        if ($sub === '/missing') {
+            if ($method === 'DELETE') {
+                $opt['missing'] = [];
+                $s['six']['opt'][$app] = $opt;
+
+                return [200, ['data' => ['app' => $app, 'count' => 0, 'missing' => []]]];
+            }
+            $rows = [];
+            foreach ($opt['missing'] as $lang => $texts) {
+                if (empty($query['lang']) || $query['lang'] === $lang) {
+                    foreach ($texts as $text) {
+                        $rows[] = ['lang' => $lang, 'text' => $text];
+                    }
+                }
+            }
+
+            return [200, ['data' => ['app' => $app, 'count' => count($rows), 'missing' => $rows]]];
+        }
+        if ($method === 'POST' && $sub === '/images') {
+            return $job('optimizer.images', ['app' => $app, 'formats' => $body['formats'] ?? 'webp']);
+        }
+    }
+
     return [404, ['error' => "No demo route for {$method} /api{$route}"]];
 }
 
@@ -569,6 +788,37 @@ function demoSixJob(array &$s, string $op, array $p): array
             return [true, "→ Installing the engines (".($p['engines'] ?? 'standard').")\n  ✓ nuclei\n  ✓ testssl.sh\n  ✓ trivy\n  ✓ wpscan\n✓ Installed", null];
         case 'secscan.tools.update':
             return [true, "→ Nuclei's templates\n  ✓ up to date\n→ WPScan's database\n  ✓ up to date", null];
+        case 'optimizer.apply':
+            $opt = $s['six']['opt'][$app] ?? demoSixOptSeed($app);
+            $opt['version']++;
+            $opt['source'] = $opt['applied'] = $p['source'];
+            $opt['enabled'] = ($p['source']['enabled'] ?? true) !== false;
+            $opt['applied_at'] = gmdate('c');
+            $opt['versions'] = [$opt['version'] => time()] + $opt['versions'];
+            $s['six']['opt'][$app] = $opt;
+            $sum = demoSixOptSummary($opt['applied'], $opt);
+
+            return [true, "→ Optimizer of '{$app}'\n  ✓ {$sum['rules']} rules, {$sum['redirects']} redirects\n  ✓ nginx -t\n  ✓ nginx reloaded\n✓ Applied — version {$opt['version']}", ['app' => $app, 'version' => $opt['version'], 'applied' => true]];
+        case 'optimizer.state':
+            $opt = $s['six']['opt'][$app] ?? demoSixOptSeed($app);
+            $opt['enabled'] = ! empty($p['enabled']);
+            $s['six']['opt'][$app] = $opt;
+
+            return [true, $opt['enabled'] ? "✓ Optimizer is on for '{$app}'" : "✓ Optimizer is off for '{$app}': its pages are the app's own again. The rules stay in /home/{$app}/optimizer.json.", ['enabled' => $opt['enabled']]];
+        case 'optimizer.rollback':
+            $opt = $s['six']['opt'][$app] ?? demoSixOptSeed($app);
+            $to = (int) ($p['version'] ?? ($opt['version'] - 1));
+            $opt['version'] = $to;
+            $opt['applied_at'] = gmdate('c');
+            $s['six']['opt'][$app] = $opt;
+
+            return [true, "✓ Back to version {$to}", ['version' => $to]];
+        case 'optimizer.images':
+            return [true, "→ Images of '{$app}' ({$p['formats']})\n✓ 412 images looked at, 388 smaller copies kept ({$p['formats']}) — 18240 KB less to send", null];
+        case 'optimizer.engine.install':
+            $s['six']['optEngine'] = true;
+
+            return [true, "→ nginx's njs module\n  ✓ installed\n  ✓ nginx -t\n✓ The Optimizer's engine is ready", ['installed' => true]];
     }
 
     return [true, '✓ Done', null];

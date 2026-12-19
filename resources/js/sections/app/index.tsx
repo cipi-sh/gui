@@ -9,6 +9,7 @@ import { Environment } from './env';
 import { Health, Php } from './health';
 import { AppLogs, AppMetrics } from './mounted';
 import { Octane } from './octane';
+import { Optimizer } from './optimizer';
 import { Overview } from './overview';
 import { Previews } from './previews';
 import { Routing } from './routing';
@@ -44,4 +45,5 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     logs: AppLogs,
     shield: Shield,
     scanner: Scanner,
+    optimizer: Optimizer,
 };

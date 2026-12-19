@@ -106,10 +106,87 @@ async def scanner(page):
     check('scanner: the penetration test cannot be chosen where ZAP is not installed', await page.locator('#scan-now-profile option[value=pentest]').is_disabled())
 
 
+async def optimizer(page):
+    demo('DELETE', '/fra1/api/apps/shop/optimizer/_demo')
+    await page.goto(BASE + '/apps/shop?server=1&tab=optimizer', wait_until='networkidle')
+    tree = page.locator('section', has_text='Page rules')
+    await expect(tree.get_by_text('old-brand', exact=True)).to_be_visible(timeout=12000)
+    check('optimizer: the rules are a tree, rules inside rules', await tree.get_by_text('home', exact=True).count() == 1 and await tree.get_by_text('checkout-noindex', exact=True).count() == 1)
+    # A redirect waits in the bar; a page is tried with it before it is applied.
+    await page.fill('#redirect-from', '/smoke-old')
+    await page.fill('#redirect-to', '/smoke-new')
+    await page.locator('section', has_text='Redirects').get_by_role('button', name='Add', exact=True).click()
+    bar = page.get_by_role('status').filter(has_text='not applied yet')
+    await expect(bar).to_be_visible(timeout=8000)
+    check('optimizer: a change waits in the bar', True)
+    await page.get_by_role('button', name='Try it').click()
+    await expect(page.get_by_text('The rules change it')).to_be_visible(timeout=12000)
+    check('optimizer: a page is tried with the rules not applied yet', await page.get_by_text('With the rules as they are on this page').count() == 1)
+    await bar.get_by_role('button', name='Apply to the app').click()
+    await job_done(page)
+    await expect(bar).to_have_count(0, timeout=12000)
+    check('optimizer: applied, the redirect is listed and a version is kept', await page.locator('tr', has_text='/smoke-old').count() == 1)
+    await page.locator('tr', has_text='/smoke-old').get_by_role('button', name='Remove').click()
+    await bar.get_by_role('button', name='Apply to the app').click()
+    await job_done(page)
+    await expect(page.locator('tr', has_text='/smoke-old')).to_have_count(0, timeout=12000)
+    check('optimizer: and taken away again', True)
+    # A rule with a name the compiler would refuse is stopped in the dialog.
+    await tree.get_by_role('button', name='New rule').click()
+    dialog = page.get_by_role('dialog')
+    await dialog.locator('#rule-id').fill('Bad Name')
+    await dialog.get_by_role('button', name='Keep the rule').click()
+    await expect(dialog.get_by_text('An id is lower-case letters')).to_be_visible(timeout=6000)
+    check('optimizer: a name the file would refuse is said at once', True)
+    await dialog.locator('#rule-id').fill('home')
+    await dialog.get_by_role('button', name='Keep the rule').click()
+    check('optimizer: two rules cannot have one name', await dialog.get_by_text('Another rule is called').count() == 1)
+    await dialog.locator('#rule-id').fill('smoke')
+    await dialog.locator('#rule-match').fill('/smoke/*')
+    await dialog.get_by_role('tab', name='JSON', exact=True).click()
+    text = await dialog.locator('#rule-json').input_value()
+    check('optimizer: the form and the JSON say the same', '"id": "smoke"' in text and '"/smoke/*"' in text, text)
+    await dialog.locator('#rule-json').fill('{"id": "smoke", "match": "/smoke/*", "set": {"meta.robots": "noindex"}}')
+    await dialog.get_by_role('tab', name='Form', exact=True).click()
+    await dialog.get_by_role('button', name='Keep the rule').click()
+    await expect(tree.get_by_text('smoke', exact=True)).to_be_visible(timeout=6000)
+    check('optimizer: a rule written as JSON joins the tree', await tree.get_by_text('meta.robots', exact=False).count() >= 1)
+    await bar.get_by_role('button', name='Discard').click()
+    await expect(tree.get_by_text('smoke', exact=True)).to_have_count(0, timeout=6000)
+    check('optimizer: discarded, nothing was sent', True)
+    # The texts of a language.
+    await page.locator('section', has_text='Translations').locator('li', has_text='/de/').get_by_role('button', name='Texts').click()
+    dialog = page.get_by_role('dialog')
+    await expect(dialog.get_by_text('In den Warenkorb')).to_be_visible(timeout=12000)
+    try:
+        await expect(dialog.get_by_role('button', name='Guida alle taglie')).to_have_count(1, timeout=8000)
+        offered = True
+    except AssertionError:
+        offered = False
+    check('optimizer: the texts met but not translated are offered', offered, await dialog.inner_text())
+    await dialog.get_by_role('button', name='Guida alle taglie').click()
+    await dialog.locator('#tm-translation').fill('Größentabelle')
+    await dialog.get_by_role('button', name='Add', exact=True).click()
+    await expect(dialog.get_by_text('Größentabelle')).to_be_visible(timeout=12000)
+    try:
+        await expect(dialog.get_by_role('button', name='Guida alle taglie')).to_have_count(0, timeout=8000)
+        left = True
+    except AssertionError:
+        left = False
+    check('optimizer: a translation is saved and the text leaves the missing ones', left)
+    await dialog.locator('li', has_text='Größentabelle').get_by_role('button', name='Remove').click()
+    await expect(dialog.get_by_text('Größentabelle')).to_have_count(0, timeout=12000)
+    await dialog.get_by_role('button', name='Done').click()
+    # An app that does not use it yet.
+    await page.goto(BASE + '/apps/blog?server=1&tab=optimizer', wait_until='networkidle')
+    check('optimizer: an app without rules says what it is, and how to start', await page.get_by_role('button', name='Start with a first rule').count() == 1)
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
         await scanner(page)
+        await optimizer(page)
         done(page)
 
 asyncio.run(main())

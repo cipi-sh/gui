@@ -1,1 +1,0 @@
-function e(e,t){return t.split(`.`).reduce((e,t)=>e?.[t],e)}function t(t){return{value:n=>e(t.state,n),text:(n,r=!1)=>({value:String(e(t.state,n)??``),onChange:e=>t.set(n,e.target.value,r)}),check:(n,r=!1)=>({checked:!!e(t.state,n),onCheckedChange:e=>t.set(n,e===!0,r)})}}export{t};
