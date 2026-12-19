@@ -373,6 +373,39 @@ async def server_cards(page):
     demo('DELETE', '/fra1/api/six/_demo')
 
 
+async def server_docker(page):
+    demo('DELETE', '/fra1/api/six/_demo')
+    await page.goto(BASE + '/server/1?tab=docker', wait_until='networkidle')
+    await expect(page.get_by_text('gotenberg/gotenberg:8')).to_be_visible(timeout=12000)
+    await page.get_by_role('button', name='Add a service').click()
+    dialog = page.get_by_role('dialog')
+    await dialog.get_by_role('radio', name=re.compile('^mongodb')).click()
+    check('docker: a preset names the service', await dialog.locator('#dk-name').input_value() == 'mongodb')
+    await dialog.locator('#dk-app').fill('shop')
+    await dialog.get_by_role('button', name='Add').click()
+    await job_done(page)
+    row = page.locator('tr', has_text='mongodb')
+    await expect(row).to_be_visible(timeout=12000)
+    check('docker: added from a preset, its port on 127.0.0.1', await row.get_by_text('127.0.0.1:').count() >= 1)
+    await row.get_by_role('button', name='Actions for mongodb').click()
+    await page.get_by_role('menuitem', name='Its .env lines').click()
+    once = page.get_by_role('dialog')
+    await expect(once.get_by_text('MONGODB_URI=mongodb://cipi:')).to_be_visible(timeout=12000)
+    check('docker: its .env lines with the password, shown once', True)
+    await once.get_by_role('button', name='I have copied it').click()
+    await row.get_by_role('button', name='Logs').click()
+    await expect(page.get_by_role('dialog').get_by_text('ready to accept connections').first).to_be_visible(timeout=12000)
+    await page.get_by_role('dialog').get_by_role('button', name='Close').last.click()
+    await row.get_by_role('button', name='Actions for mongodb').click()
+    await page.get_by_role('menuitem', name='Remove…').click()
+    await page.get_by_role('dialog').get_by_text('Delete its data too').click()
+    await page.get_by_role('dialog').get_by_role('button', name='Remove with its data').click()
+    await job_done(page)
+    await expect(page.locator('tr', has_text='mongodb')).to_have_count(0, timeout=12000)
+    check('docker: removed with its data', True)
+    demo('DELETE', '/fra1/api/six/_demo')
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
@@ -385,6 +418,7 @@ async def main():
         await server_security(page)
         await server_web(page)
         await server_cards(page)
+        await server_docker(page)
         done(page)
 
 asyncio.run(main())

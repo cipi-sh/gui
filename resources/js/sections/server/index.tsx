@@ -6,6 +6,7 @@ import { Backups } from './backups';
 import { Certificates } from './certificates';
 import { Aws, Lambda } from './cloud';
 import { Disk } from './disk';
+import { ServerDocker } from './docker';
 import { Domain } from './domain';
 import { Engines } from './engines';
 import { Firewall, Notifications, ServerMetrics } from './mounted';
@@ -55,4 +56,5 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     analytics: ServerAnalytics,
     optimizer: ServerOptimizer,
     wordpress: ServerWordpress,
+    docker: ServerDocker,
 };

@@ -560,6 +560,37 @@ function demoSixWpStatus(array $s, string $app): array
         'updates' => ($wp['core_update'] ? 1 : 0) + $avail($wp['plugins']) + $avail($wp['themes']), 'can_update' => true, 'snapshots' => count($wp['snapshots'])];
 }
 
+// ── Docker services (presets only, from the panel) ───────────────
+
+function demoSixDockerPresets(): array
+{
+    return [
+        ['name' => 'mailpit', 'image' => 'axllent/mailpit:latest', 'ports' => [8025, 1025], 'volume' => '/data', 'description' => 'Mail catcher: every mail the app sends lands in a web inbox instead of being delivered'],
+        ['name' => 'gotenberg', 'image' => 'gotenberg/gotenberg:8', 'ports' => [3000], 'volume' => null, 'description' => 'PDF engine: HTML, Markdown and office documents to PDF, over HTTP'],
+        ['name' => 'rabbitmq', 'image' => 'rabbitmq:management', 'ports' => [5672, 15672], 'volume' => '/var/lib/rabbitmq', 'description' => 'Message broker, with its management page'],
+        ['name' => 'mongodb', 'image' => 'mongo:latest', 'ports' => [27017], 'volume' => '/data/db', 'description' => 'Document database'],
+    ];
+}
+
+function demoSixDocker(array $s, string $profile): array
+{
+    return $s['six']['docker'] ?? ['installed' => $profile === 'fra1', 'services' => $profile === 'fra1' ? [
+        'pdf' => ['preset' => 'gotenberg', 'image' => 'gotenberg/gotenberg:8', 'ports' => [[3000, 41001]], 'volume' => null, 'memory' => '512m', 'cpus' => '1', 'app' => 'shop', 'status' => 'running', 'env' => [], 'hints' => ['GOTENBERG_URL=http://127.0.0.1:41001'], 'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 20)],
+        'mail' => ['preset' => 'mailpit', 'image' => 'axllent/mailpit:latest', 'ports' => [[8025, 41002], [1025, 41003]], 'volume' => '/var/lib/cipi/docker/mail/data', 'memory' => '256m', 'cpus' => '0.5', 'app' => 'console', 'status' => 'running', 'env' => ['MP_MAX_MESSAGES' => '5000'], 'hints' => ['MAIL_MAILER=smtp', 'MAIL_HOST=127.0.0.1', 'MAIL_PORT=41003', 'MAIL_ENCRYPTION=null'], 'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 9)],
+        'queue' => ['preset' => 'rabbitmq', 'image' => 'rabbitmq:management', 'ports' => [[5672, 41004], [15672, 41005]], 'volume' => '/var/lib/cipi/docker/queue/data', 'memory' => '1g', 'cpus' => '1', 'app' => null, 'status' => 'exited', 'env' => ['RABBITMQ_DEFAULT_USER' => 'cipi', 'RABBITMQ_DEFAULT_PASS' => 'b7Qe2s9XkLm4Pz1R'], 'hints' => ['RABBITMQ_HOST=127.0.0.1', 'RABBITMQ_PORT=41004', 'RABBITMQ_USER=cipi', 'RABBITMQ_PASSWORD=b7Qe2s9XkLm4Pz1R'], 'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 3)],
+    ] : []];
+}
+
+function demoSixDockerService(string $name, array $sv, bool $secrets): array
+{
+    $mask = fn ($v) => $secrets ? $v : '•••';
+
+    return ['name' => $name, 'status' => $sv['status'], 'image' => $sv['image'], 'preset' => $sv['preset'], 'app' => $sv['app'],
+        'ports' => array_map(fn ($p) => ['container' => $p[0], 'host' => $p[1], 'address' => "127.0.0.1:{$p[1]}"], $sv['ports']), 'volume' => $sv['volume'], 'memory' => $sv['memory'], 'cpus' => $sv['cpus'], 'command' => null,
+        'env' => array_map($mask, $sv['env']), 'created_at' => $sv['created_at'],
+        'app_env' => array_map(fn ($h) => $secrets || ! preg_match('/PASS|SECRET|URI/', $h) ? $h : preg_replace('/=.*/', '=•••', $h), $sv['hints'])];
+}
+
 /** @return array{0: int, 1: array}|null */
 function demoSixRoute(string $method, string $route, array $body, array $query, array &$s, array &$state, string $profile): ?array
 {
@@ -1014,6 +1045,69 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
             'from' => $on ? gmdate('Y-m-d\TH:i:s\Z', time() - 86400) : null, 'to' => $on ? gmdate('Y-m-d\TH:i:s\Z') : null]]];
     }
 
+    // ── Docker ──
+    if (preg_match('#^/docker(/|$)#', $route) === 1) {
+        $dk = demoSixDocker($s, $profile);
+        if ($is('GET', '/docker')) {
+            $rows = [];
+            foreach ($dk['services'] as $n => $sv) {
+                $rows[] = demoSixDockerService($n, $sv, false);
+            }
+
+            return [200, ['data' => ['installed' => $dk['installed'], 'version' => $dk['installed'] ? 'Docker version 27.4.1, build b9d17ea' : null, 'services' => $rows]]];
+        }
+        if ($is('GET', '/docker/presets')) {
+            return [200, ['data' => demoSixDockerPresets()]];
+        }
+        if ($is('POST', '/docker/install')) {
+            return $job('docker.install');
+        }
+        if (! $dk['installed']) {
+            return [422, ['error' => 'Docker is not installed: cipi docker install']];
+        }
+        if ($is('POST', '/docker/services')) {
+            $name = (string) ($body['name'] ?? '');
+            if (preg_match('/^[a-z][a-z0-9-]{1,30}$/', $name) !== 1) {
+                return [422, ['error' => 'A name is lower-case letters, digits and -, starting with a letter']];
+            }
+            if (isset($dk['services'][$name])) {
+                return [422, ['error' => "A service called '{$name}' already exists"]];
+            }
+            if (! in_array($body['preset'] ?? '', ['mailpit', 'gotenberg', 'rabbitmq', 'mongodb'], true)) {
+                return [422, ['error' => 'From the panel a service is a preset: mailpit, gotenberg, rabbitmq or mongodb. An image of your own is root\'s, at the shell.']];
+            }
+
+            return $job('docker.add', ['name' => $name, 'preset' => $body['preset'], 'memory' => $body['memory'] ?? null, 'cpus' => $body['cpus'] ?? null, 'app' => $body['app'] ?? null, 'tag' => $body['tag'] ?? null]);
+        }
+        if (preg_match('#^/docker/services/([a-z][a-z0-9-]*)(/[a-z]+)?$#', $route, $mm) === 1) {
+            $name = $mm[1];
+            $sub = $mm[2] ?? '';
+            if (! isset($dk['services'][$name])) {
+                return [404, ['error' => "No service called '{$name}'"]];
+            }
+            if ($method === 'GET' && $sub === '') {
+                return [200, ['data' => demoSixDockerService($name, $dk['services'][$name], false)]];
+            }
+            if ($method === 'GET' && $sub === '/env') {
+                return [200, ['data' => demoSixDockerService($name, $dk['services'][$name], true)]];
+            }
+            if ($method === 'GET' && $sub === '/logs') {
+                $lines = [];
+                for ($i = 12; $i >= 1; $i--) {
+                    $lines[] = gmdate('Y-m-d\TH:i:s\Z', time() - $i * 97).' '.($dk['services'][$name]['preset'] === 'gotenberg' ? '{"level":"info","msg":"request to /forms/chromium/convert/html handled","latency":"'.(400 + $i * 13).'ms"}' : 'INFO  '.$name.' ready to accept connections');
+                }
+
+                return [200, ['data' => ['output' => implode("\n", $lines)]]];
+            }
+            if ($method === 'POST' && in_array($sub, ['/start', '/stop', '/restart', '/pull'], true)) {
+                return $job('docker.'.substr($sub, 1), ['name' => $name]);
+            }
+            if ($method === 'DELETE' && $sub === '') {
+                return $job('docker.remove', ['name' => $name, 'purge' => ! empty($body['purge'])]);
+            }
+        }
+    }
+
     // ── Encryption at rest (read only from the panel) ──
     if ($is('GET', '/encryption')) {
         $on = $profile === 'fra1';
@@ -1368,6 +1462,43 @@ function demoSixJob(array &$s, string $op, array $p): array
             return [true, '✓ The slow query log is off — what it has is kept', null];
         case 'slowlog.clear':
             return [true, '✓ The slow query log is empty', null];
+        case 'docker.install':
+            $s['six']['docker'] = ['installed' => true, 'services' => demoSixDocker($s, $s['six']['profile'] ?? 'fra1')['services']];
+
+            return [true, "→ Docker Engine\n  ✓ docker-ce 27.4.1\n  ✓ its ports bound to 127.0.0.1 only\n  ✓ logs rotated (10 MB × 3)\n✓ Docker is installed", null];
+        case 'docker.add':
+            $dk = demoSixDocker($s, $s['six']['profile'] ?? 'fra1');
+            $preset = array_values(array_filter(demoSixDockerPresets(), fn ($x) => $x['name'] === $p['preset']))[0];
+            $port = 41010 + count($dk['services']) * 2;
+            $ports = array_map(fn ($c, $i) => [$c, $port + $i], $preset['ports'], array_keys($preset['ports']));
+            $secret = bin2hex(random_bytes(8));
+            $env = match ($p['preset']) { 'rabbitmq' => ['RABBITMQ_DEFAULT_USER' => 'cipi', 'RABBITMQ_DEFAULT_PASS' => $secret], 'mongodb' => ['MONGO_INITDB_ROOT_USERNAME' => 'cipi', 'MONGO_INITDB_ROOT_PASSWORD' => $secret], default => [] };
+            $hints = match ($p['preset']) {
+                'mailpit' => ['MAIL_MAILER=smtp', 'MAIL_HOST=127.0.0.1', 'MAIL_PORT='.$ports[1][1], 'MAIL_ENCRYPTION=null'],
+                'gotenberg' => ['GOTENBERG_URL=http://127.0.0.1:'.$ports[0][1]],
+                'rabbitmq' => ['RABBITMQ_HOST=127.0.0.1', 'RABBITMQ_PORT='.$ports[0][1], 'RABBITMQ_USER=cipi', 'RABBITMQ_PASSWORD='.$secret],
+                default => ['MONGODB_URI=mongodb://cipi:'.$secret.'@127.0.0.1:'.$ports[0][1]],
+            };
+            $dk['services'][$p['name']] = ['preset' => $p['preset'], 'image' => $p['tag'] ? explode(':', $preset['image'])[0].':'.$p['tag'] : $preset['image'], 'ports' => $ports, 'volume' => $preset['volume'] ? "/var/lib/cipi/docker/{$p['name']}/data" : null,
+                'memory' => $p['memory'] ?: '512m', 'cpus' => $p['cpus'] ?: '1', 'app' => $p['app'] ?: null, 'status' => 'running', 'env' => $env, 'hints' => $hints, 'created_at' => gmdate('Y-m-d\TH:i:s\Z')];
+            $s['six']['docker'] = $dk;
+
+            return [true, "→ {$p['name']} ({$p['preset']})\n  ✓ image pulled\n  ✓ started\n✓ '{$p['name']}' is running: ".implode(', ', array_map(fn ($x) => "127.0.0.1:{$x[1]}", $ports)).' — reachable from this server only', null];
+        case 'docker.start':
+        case 'docker.stop':
+        case 'docker.restart':
+        case 'docker.pull':
+            $dk = demoSixDocker($s, $s['six']['profile'] ?? 'fra1');
+            $dk['services'][$p['name']]['status'] = $op === 'docker.stop' ? 'exited' : 'running';
+            $s['six']['docker'] = $dk;
+
+            return [true, '✓ '.$p['name'].': '.['docker.start' => 'started', 'docker.stop' => 'stopped', 'docker.restart' => 'restarted', 'docker.pull' => 'its image pulled again, and restarted'][$op], null];
+        case 'docker.remove':
+            $dk = demoSixDocker($s, $s['six']['profile'] ?? 'fra1');
+            unset($dk['services'][$p['name']]);
+            $s['six']['docker'] = $dk;
+
+            return [true, "✓ '{$p['name']}' is removed".($p['purge'] ? ' — its data too' : ' — its data is kept in /var/lib/cipi/docker/'.$p['name']), null];
         case 'cache.params':
             $s['apps'][$app]['info']['page_cache']['params'] = $p['params'];
 

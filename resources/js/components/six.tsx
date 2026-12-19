@@ -113,6 +113,16 @@ export function SixOnce({ s, children }: { s: S; children?: (data: any, op: stri
                                 </Button>
                             </div>
                         </div>
+                    ) : once.op === 'docker.env' ? (
+                        // A service's environment: the lines for the app's .env first, then each variable.
+                        <div className="grid gap-4">
+                            {Array.isArray(data.app_env) && data.app_env.length > 0 && <Terminal title={t('For the app’s .env')} lines={(data.app_env as string[]).join('\n')} />}
+                            <SecretList>
+                                {Object.entries((data.env ?? {}) as Record<string, string>).map(([name, value]) => (
+                                    <Secret key={name} label={name} value={String(value)} masked={/PASS|SECRET|TOKEN|KEY/i.test(name)} />
+                                ))}
+                            </SecretList>
+                        </div>
                     ) : null) ?? (
                     <SecretList>
                         {rows.map(([name, value]) => (
