@@ -643,6 +643,50 @@ function demoSixBalancerShow(string $name, array $e): array
         'trust_command' => $e['mode'] === 'http' ? 'cipi nginx real-ip proxy 203.0.113.24' : (! empty($e['proxy_protocol']) ? 'cipi nginx real-ip proxy-protocol 203.0.113.24' : null)]);
 }
 
+// ── Cipi Mailer ──────────────────────────────────────────────────
+
+function demoSixMailer(array $s, string $profile): array
+{
+    if (isset($s['six']['mailer'])) {
+        return $s['six']['mailer'];
+    }
+    if ($profile !== 'fra1') {
+        return ['installed' => false];
+    }
+    $t = fn ($d) => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * $d);
+
+    return ['installed' => true, 'enabled' => true, 'hostname' => 'mail.shop-example.com', 'port' => 587, 'implicit' => 465, 'access' => [], 'relay' => null, 'tls' => true, 'since' => $t(21),
+        'domains' => ['shop-example.com' => ['selector' => 'cipi2026', 'limit' => 2000, 'sent' => 412, 'created_at' => $t(21), 'dmarc' => true], 'example.org' => ['selector' => 'cipi2026', 'limit' => 300, 'sent' => 37, 'created_at' => $t(8), 'dmarc' => false]],
+        'users' => ['orders@shop-example.com' => ['limit' => 0, 'sent' => 398, 'created_at' => $t(21)], 'news@shop-example.com' => ['limit' => 500, 'sent' => 14, 'created_at' => $t(20)], 'hello@example.org' => ['limit' => 0, 'sent' => 37, 'created_at' => $t(8)]],
+        'queue' => [['id' => '4XkQ2v1Zb', 'queue' => 'deferred', 'at' => time() - 1800, 'size' => 18234, 'from' => 'orders@shop-example.com', 'to' => ['mario.rossi@libero.it'], 'reason' => 'host mx.libero.it said: 421 4.7.0 Try again later']]];
+}
+
+function demoSixMailerServerChecks(string $profile, array $m): array
+{
+    return $profile === 'fra1' ? [
+        ['id' => 'port25', 'status' => 'ok', 'title' => 'Port 25 out', 'detail' => 'gmail-smtp-in.l.google.com answers on 25', 'fix' => null],
+        ['id' => 'hostname', 'status' => 'ok', 'title' => 'Its name', 'detail' => ($m['hostname'] ?? 'mail.shop-example.com').' → 203.0.113.24', 'fix' => null],
+        ['id' => 'ptr', 'status' => 'ok', 'title' => 'Reverse DNS', 'detail' => '203.0.113.24 → '.($m['hostname'] ?? 'mail.shop-example.com'), 'fix' => null],
+        ['id' => 'tls', 'status' => ! empty($m['tls']) ? 'ok' : 'warn', 'title' => 'Certificate', 'detail' => ! empty($m['tls']) ? "Let's Encrypt, valid 71 more days" : 'self-signed: clients that check refuse it', 'fix' => ! empty($m['tls']) ? null : 'cipi mailer tls'],
+        ['id' => 'blocklist', 'status' => 'ok', 'title' => 'Blocklists', 'detail' => 'not listed on Spamhaus, Barracuda, SpamCop', 'fix' => null],
+    ] : [
+        ['id' => 'port25', 'status' => 'fail', 'title' => 'Port 25 out', 'detail' => 'no mail server answers on 25: the provider blocks it', 'fix' => 'Ask the provider to open it, or send through a relay: cipi mailer relay'],
+        ['id' => 'hostname', 'status' => 'skip', 'title' => 'Its name', 'detail' => 'no name yet: cipi mailer install --hostname=mail.example.com', 'fix' => null],
+        ['id' => 'ptr', 'status' => 'warn', 'title' => 'Reverse DNS', 'detail' => '198.51.100.42 → 42.100.51.198.example-cloud.net, not the mail name', 'fix' => "Set it in the provider's panel, for this server's address"],
+        ['id' => 'blocklist', 'status' => 'ok', 'title' => 'Blocklists', 'detail' => 'not listed', 'fix' => null],
+    ];
+}
+
+function demoSixMailerRecords(string $d, array $dom): array
+{
+    return [
+        ['id' => 'spf', 'status' => 'ok', 'title' => 'SPF', 'record' => ['name' => $d, 'type' => 'TXT', 'value' => 'v=spf1 a:mail.shop-example.com ~all'], 'detail' => 'this server may send for it'],
+        ['id' => 'dkim', 'status' => 'ok', 'title' => 'DKIM', 'record' => ['name' => "{$dom['selector']}._domainkey.{$d}", 'type' => 'TXT', 'value' => 'v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx7Qz…IDAQAB'], 'detail' => 'the key in DNS is the one that signs'],
+        ['id' => 'dmarc', 'status' => ! empty($dom['dmarc']) ? 'ok' : 'warn', 'title' => 'DMARC', 'record' => ['name' => "_dmarc.{$d}", 'type' => 'TXT', 'value' => "v=DMARC1; p=quarantine; rua=mailto:dmarc@{$d}"], 'detail' => ! empty($dom['dmarc']) ? 'p=quarantine' : 'none: Gmail and Yahoo ask for one from bulk senders'],
+        ['id' => 'mx', 'status' => 'ok', 'title' => 'MX', 'record' => null, 'detail' => 'replies and bounces go to aspmx.l.google.com'],
+    ];
+}
+
 /** @return array{0: int, 1: array}|null */
 function demoSixRoute(string $method, string $route, array $body, array $query, array &$s, array &$state, string $profile): ?array
 {
@@ -1254,6 +1298,219 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         }
     }
 
+    // ── Cipi Mailer ──
+    if (preg_match('#^/mailer(/|$)#', $route) === 1) {
+        $ml = demoSixMailer($s, $profile);
+        $save = function (array $ml) use (&$s): void {
+            $s['six']['mailer'] = $ml;
+        };
+        if ($is('GET', '/mailer')) {
+            return [200, ['data' => ! $ml['installed'] ? ['installed' => false, 'enabled' => false, 'running' => false, 'hostname' => null, 'ip' => $profile === 'fra1' ? '203.0.113.24' : '198.51.100.42', 'port' => null, 'implicit' => null, 'access' => [], 'relay' => null, 'domains' => 0, 'users' => 0, 'queue' => 0, 'sent_today' => 0, 'since' => null]
+                : ['installed' => true, 'enabled' => $ml['enabled'], 'running' => $ml['enabled'], 'hostname' => $ml['hostname'], 'ip' => '203.0.113.24', 'port' => $ml['port'], 'implicit' => $ml['implicit'], 'access' => $ml['access'], 'relay' => $ml['relay'],
+                    'domains' => count($ml['domains']), 'users' => count($ml['users']), 'queue' => count($ml['queue']), 'sent_today' => array_sum(array_column($ml['domains'], 'sent')), 'since' => $ml['since']]]];
+        }
+        if ($is('GET', '/mailer/check')) {
+            $doms = [];
+            foreach ($ml['domains'] ?? [] as $d => $dom) {
+                if (empty($query['domain']) || $query['domain'] === $d) {
+                    $doms[$d] = demoSixMailerRecords($d, $dom);
+                }
+            }
+            $server = demoSixMailerServerChecks($profile, $ml);
+
+            return [200, ['data' => ['ip' => $profile === 'fra1' ? '203.0.113.24' : '198.51.100.42', 'hostname' => $ml['hostname'] ?? null, 'server' => $server, 'domains' => (object) $doms, 'ready' => ! in_array('fail', array_column($server, 'status'), true)]]];
+        }
+        if ($is('POST', '/mailer/install')) {
+            if (preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', (string) ($body['hostname'] ?? '')) !== 1) {
+                return [422, ['error' => 'hostname is the name the server sends as: mail.example.com']];
+            }
+
+            return $job('mailer.install', ['hostname' => $body['hostname'], 'port' => (int) ($body['port'] ?? 587), 'implicit' => $body['implicit'] ?? null]);
+        }
+        if (! $ml['installed']) {
+            return [422, ['error' => 'Cipi Mailer is not installed: cipi mailer install --hostname=mail.example.com']];
+        }
+        $out = fn (string $text) => [200, ['data' => ['output' => $text]]];
+        if ($is('PUT', '/mailer/port')) {
+            $ml['port'] = (int) ($body['port'] ?? 587);
+            $ml['implicit'] = isset($body['implicit']) && $body['implicit'] !== '' ? (int) $body['implicit'] : null;
+            $save($ml);
+
+            return $out("✓ Sign-in on port {$ml['port']} (STARTTLS)".($ml['implicit'] ? " and {$ml['implicit']} (TLS)" : '').' — the firewall follows');
+        }
+        if ($is('PUT', '/mailer/access')) {
+            $list = is_array($body['addresses'] ?? null) ? $body['addresses'] : preg_split('/[\s,]+/', (string) ($body['addresses'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+            $ml['access'] = array_values($list);
+            $save($ml);
+
+            return $out('✓ The sending ports answer '.implode(', ', $list).' only');
+        }
+        if ($is('DELETE', '/mailer/access')) {
+            $ml['access'] = [];
+            $save($ml);
+
+            return $out('✓ The sending ports answer everyone (a password is still needed)');
+        }
+        if ($is('PUT', '/mailer/enabled')) {
+            $ml['enabled'] = filter_var($body['enabled'] ?? false, FILTER_VALIDATE_BOOL);
+            $save($ml);
+
+            return $out($ml['enabled'] ? '✓ Cipi Mailer is on' : '✓ Cipi Mailer is off: nothing is accepted; what is queued waits');
+        }
+        if ($is('POST', '/mailer/tls')) {
+            return $job('mailer.tls');
+        }
+        if ($is('GET', '/mailer/domains')) {
+            $rows = [];
+            foreach ($ml['domains'] as $d => $dom) {
+                $rows[] = ['domain' => $d, 'selector' => $dom['selector'], 'limit' => $dom['limit'], 'sent_today' => $dom['sent'], 'created_at' => $dom['created_at'], 'users' => array_values(array_filter(array_keys($ml['users']), fn ($u) => str_ends_with($u, '@'.$d)))];
+            }
+
+            return [200, ['data' => ['domains' => $rows]]];
+        }
+        if ($is('POST', '/mailer/domains')) {
+            $d = strtolower((string) ($body['domain'] ?? ''));
+            if (preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $d) !== 1) {
+                return [422, ['error' => "'{$d}' is not a domain"]];
+            }
+            if (isset($ml['domains'][$d])) {
+                return [422, ['error' => "{$d} is there already"]];
+            }
+            $ml['domains'][$d] = ['selector' => (string) ($body['selector'] ?? 'cipi'.gmdate('Y')), 'limit' => (int) ($body['limit'] ?? 500), 'sent' => 0, 'created_at' => gmdate('Y-m-d\TH:i:s\Z'), 'dmarc' => false];
+            $user = "noreply@{$d}";
+            $ml['users'][$user] = ['limit' => 0, 'sent' => 0, 'created_at' => gmdate('Y-m-d\TH:i:s\Z')];
+            $save($ml);
+
+            return [200, ['data' => ['domain' => $d, 'selector' => $ml['domains'][$d]['selector'], 'limit' => $ml['domains'][$d]['limit'], 'records' => demoSixMailerRecords($d, $ml['domains'][$d]),
+                'user' => ['user' => $user, 'password' => substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(24))), 0, 24), 'host' => $ml['hostname'], 'port' => $ml['port'], 'implicit' => $ml['implicit']]]]];
+        }
+        if (preg_match('#^/mailer/domains/([a-z0-9.-]+)(/limit|/rotate)?$#', $route, $mm) === 1) {
+            $d = $mm[1];
+            if (! isset($ml['domains'][$d])) {
+                return [404, ['error' => "No domain '{$d}' — cipi mailer domain list"]];
+            }
+            $sub = $mm[2] ?? '';
+            if ($method === 'GET' && $sub === '') {
+                return [200, ['data' => ['domain' => $d, 'selector' => $ml['domains'][$d]['selector'], 'limit' => $ml['domains'][$d]['limit'], 'users' => array_values(array_filter(array_keys($ml['users']), fn ($u) => str_ends_with($u, '@'.$d))), 'records' => demoSixMailerRecords($d, $ml['domains'][$d])]]];
+            }
+            if ($method === 'PUT' && $sub === '/limit') {
+                $ml['domains'][$d]['limit'] = (int) ($body['limit'] ?? 0);
+                $save($ml);
+
+                return $out("✓ {$d}: ".($ml['domains'][$d]['limit'] ?: 'no').' messages a day at most');
+            }
+            if ($method === 'POST' && $sub === '/rotate') {
+                $old = $ml['domains'][$d]['selector'];
+                $ml['domains'][$d]['selector'] = 'cipi'.gmdate('ymd');
+                $save($ml);
+
+                return [200, ['data' => ['domain' => $d, 'selector' => $ml['domains'][$d]['selector'], 'previous_selector' => $old, 'records' => demoSixMailerRecords($d, $ml['domains'][$d])]]];
+            }
+            if ($method === 'DELETE' && $sub === '') {
+                unset($ml['domains'][$d]);
+                foreach (array_keys($ml['users']) as $u) {
+                    if (str_ends_with($u, '@'.$d)) {
+                        unset($ml['users'][$u]);
+                    }
+                }
+                $save($ml);
+
+                return $out("✓ {$d} and its users are removed: its DKIM key is deleted");
+            }
+        }
+        if ($is('GET', '/mailer/users')) {
+            $rows = [];
+            foreach ($ml['users'] as $u => $x) {
+                $rows[] = ['user' => $u, 'domain' => explode('@', $u)[1], 'limit' => $x['limit'], 'sent_today' => $x['sent'], 'created_at' => $x['created_at']];
+            }
+
+            return [200, ['data' => ['users' => $rows]]];
+        }
+        if ($is('POST', '/mailer/users')) {
+            $u = strtolower((string) ($body['user'] ?? ''));
+            if (! str_contains($u, '@') || ! isset($ml['domains'][explode('@', $u)[1]])) {
+                return [422, ['error' => 'A user is an address of one of the domains: orders@'.array_key_first($ml['domains'])]];
+            }
+            if (isset($ml['users'][$u])) {
+                return [422, ['error' => "{$u} is there already"]];
+            }
+            $ml['users'][$u] = ['limit' => (int) ($body['limit'] ?? 0), 'sent' => 0, 'created_at' => gmdate('Y-m-d\TH:i:s\Z')];
+            $save($ml);
+
+            return [200, ['data' => ['user' => $u, 'password' => substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(24))), 0, 24), 'host' => $ml['hostname'], 'port' => $ml['port'], 'implicit' => $ml['implicit']]]];
+        }
+        if (preg_match('#^/mailer/users/([^/]+)(/password)?$#', $route, $mm) === 1) {
+            $u = urldecode($mm[1]);
+            if (! isset($ml['users'][$u])) {
+                return [404, ['error' => "No user '{$u}'"]];
+            }
+            if ($method === 'POST' && ($mm[2] ?? '') === '/password') {
+                return [200, ['data' => ['user' => $u, 'password' => substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(24))), 0, 24), 'host' => $ml['hostname'], 'port' => $ml['port'], 'implicit' => $ml['implicit']]]];
+            }
+            if ($method === 'DELETE') {
+                unset($ml['users'][$u]);
+                $save($ml);
+
+                return $out("✓ {$u} is removed: it can no longer sign in");
+            }
+        }
+        if ($is('PUT', '/mailer/relay')) {
+            if (empty($body['host']) || empty($body['password'])) {
+                return [422, ['error' => 'host and password: the relay, and its password on standard input']];
+            }
+            $ml['relay'] = ['host' => (string) $body['host'], 'port' => (int) ($body['port'] ?? 587), 'user' => (string) ($body['user'] ?? '')];
+            $save($ml);
+
+            return $out("✓ Mail leaves through {$ml['relay']['host']}:{$ml['relay']['port']} — its password is kept by Postfix, readable by root only");
+        }
+        if ($is('DELETE', '/mailer/relay')) {
+            $ml['relay'] = null;
+            $save($ml);
+
+            return $out("✓ Mail leaves from this server again, to the recipients' port 25");
+        }
+        if ($is('POST', '/mailer/test')) {
+            $to = (string) ($body['to'] ?? '');
+            if (! filter_var($to, FILTER_VALIDATE_EMAIL)) {
+                return [422, ['error' => "'{$to}' is not an address"]];
+            }
+
+            return $out("✓ Sent to {$to} from ".($body['from'] ?? array_key_first($ml['users'])).' — queue id 7HqP3s2Xw: look for it in the log below');
+        }
+        if ($is('GET', '/mailer/queue')) {
+            return [200, ['data' => ['count' => count($ml['queue']), 'messages' => array_map(fn ($q) => ['at' => $q['at']] + $q, $ml['queue'])]]];
+        }
+        if ($is('POST', '/mailer/queue/flush')) {
+            return $out('✓ Every message waiting is tried again now');
+        }
+        if ($method === 'DELETE' && preg_match('#^/mailer/queue(/([A-Za-z0-9]+))?$#', $route, $mm) === 1) {
+            $ml['queue'] = isset($mm[2]) ? array_values(array_filter($ml['queue'], fn ($q) => $q['id'] !== $mm[2])) : [];
+            $save($ml);
+
+            return $out(isset($mm[2]) ? "✓ {$mm[2]} is deleted" : '✓ The queue is empty');
+        }
+        if ($is('GET', '/mailer/log')) {
+            $rows = [];
+            $users = array_keys($ml['users']);
+            for ($i = 0; $i < 24; $i++) {
+                $u = $users[$i % max(1, count($users))] ?? 'orders@shop-example.com';
+                $status = $i === 5 ? 'deferred' : ($i === 11 ? 'bounced' : 'sent');
+                $rows[] = ['at' => time() - $i * 1300, 'id' => strtoupper(substr(md5((string) $i), 0, 10)), 'from' => $u, 'user' => $u, 'domain' => explode('@', $u)[1], 'to' => ['anna.bianchi@gmail.com', 'info@studio-verdi.it', 'luca@outlook.com', 'mario.rossi@libero.it'][$i % 4],
+                    'status' => $status, 'dsn' => $status === 'sent' ? '2.0.0' : ($status === 'deferred' ? '4.7.0' : '5.1.1'), 'relay' => ['gmail-smtp-in.l.google.com[142.250.27.26]:25', 'mx.studio-verdi.it[93.62.1.4]:25', 'outlook-com.olc.protection.outlook.com[52.101.68.3]:25', 'mx.libero.it[213.209.1.129]:25'][$i % 4],
+                    'detail' => $status === 'sent' ? '250 2.0.0 OK' : ($status === 'deferred' ? '421 4.7.0 Try again later' : '550 5.1.1 The email account that you tried to reach does not exist')];
+            }
+            if (! empty($query['domain'])) {
+                $rows = array_values(array_filter($rows, fn ($r) => $r['domain'] === $query['domain']));
+            }
+            $totals = ['sent' => 0, 'deferred' => 0, 'bounced' => 0, 'other' => 0];
+            foreach ($rows as $r) {
+                $totals[$r['status']]++;
+            }
+
+            return [200, ['data' => ['hours' => (int) ($query['hours'] ?? 24), 'totals' => $totals, 'domains' => (object) [], 'deliveries' => array_slice($rows, 0, (int) ($query['lines'] ?? 50))]]];
+        }
+    }
+
     // ── Encryption at rest (read only from the panel) ──
     if ($is('GET', '/encryption')) {
         $on = $profile === 'fra1';
@@ -1707,6 +1964,16 @@ function demoSixJob(array &$s, string $op, array $p): array
             $s['six']['balancers'] = $all;
 
             return [true, "✓ Balancer '{$p['name']}' is deleted", null];
+        case 'mailer.install':
+            $s['six']['mailer'] = ['installed' => true, 'enabled' => true, 'hostname' => $p['hostname'], 'port' => $p['port'], 'implicit' => $p['implicit'] ? (int) $p['implicit'] : null, 'access' => [], 'relay' => null, 'tls' => false, 'since' => gmdate('Y-m-d\TH:i:s\Z'), 'domains' => [], 'users' => [], 'queue' => []];
+
+            return [true, "→ Cipi Mailer\n  ✓ Postfix, OpenDKIM, a limiter\n  ✓ sign-in on {$p['port']} (STARTTLS)\n  ✓ firewall: {$p['port']}/tcp open\n  ✓ fail2ban watches the sign-ins\n✓ Installed as {$p['hostname']} — add a domain next", null];
+        case 'mailer.tls':
+            $m = $s['six']['mailer'] ?? demoSixMailer($s, $profile);
+            $m['tls'] = true;
+            $s['six']['mailer'] = $m;
+
+            return [true, "→ Let's Encrypt for {$m['hostname']}\n  ✓ certificate\n  ✓ Postfix reloaded\n✓ The sending ports present a certificate clients trust", null];
         case 'cache.params':
             $s['apps'][$app]['info']['page_cache']['params'] = $p['params'];
 

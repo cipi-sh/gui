@@ -2,6 +2,8 @@
 
 namespace CipiGui\Screens\Concerns;
 
+use CipiGui\Services\CipiApiException;
+
 /**
  * Cipi 6 on a server's page: the features of the server as a whole, each a
  * tab that reads its answers through {@see ManagesOps}, and the cards Cipi 6
@@ -59,11 +61,20 @@ trait ManagesSixServer
     /** The extra mail and storage lists, read when their service is installed. */
     protected function sixServerMore(string $tab): void
     {
-        if ($tab === 'mailer' && ($this->six['mailer']['installed'] ?? false)) {
-            $this->opsRead(['domains' => ['mailer.domains'], 'users' => ['mailer.users'], 'queue' => ['mailer.queue']]);
-        }
-        if ($tab === 'storage' && ($this->six['storage']['installed'] ?? false)) {
-            $this->opsRead(['buckets' => ['storage.buckets'], 'keys' => ['storage.keys']]);
+        $more = match (true) {
+            $tab === 'mailer' && ($this->six['mailer']['installed'] ?? false) => ['domains' => ['mailer.domains'], 'users' => ['mailer.users'], 'queue' => ['mailer.queue']],
+            // Before installing: can this server deliver at all?
+            $tab === 'mailer' && isset($this->six['mailer']) => ['mailCheck' => ['mailer.check']],
+            $tab === 'storage' && ($this->six['storage']['installed'] ?? false) => ['buckets' => ['storage.buckets'], 'keys' => ['storage.keys']],
+            default => [],
+        };
+        foreach ($more as $slot => $read) {
+            // Each its own: one that cannot be read leaves its card a note, never the tab.
+            try {
+                $this->opsRead([$slot => $read]);
+            } catch (CipiApiException $e) {
+                $this->sixErrors[$slot] = $this->friendlyApiError($e);
+            }
         }
     }
 

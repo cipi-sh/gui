@@ -10,6 +10,7 @@ import { Disk } from './disk';
 import { ServerDocker } from './docker';
 import { Domain } from './domain';
 import { Engines } from './engines';
+import { ServerMailer } from './mailer';
 import { Firewall, Notifications, ServerMetrics } from './mounted';
 import { Node } from './node';
 import { Overview } from './overview';
@@ -59,4 +60,5 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     wordpress: ServerWordpress,
     docker: ServerDocker,
     balancers: ServerBalancers,
+    mailer: ServerMailer,
 };

@@ -123,6 +123,20 @@ export function SixOnce({ s, children }: { s: S; children?: (data: any, op: stri
                                 ))}
                             </SecretList>
                         </div>
+                    ) : Array.isArray(data.records) || (data.user && typeof data.user === 'object') ? (
+                        // A mail domain: the records to put in its DNS, and the user made with it.
+                        <div className="grid gap-4">
+                            {Array.isArray(data.records) && <DnsRecords records={data.records} />}
+                            {data.user && typeof data.user === 'object' && (
+                                <SecretList>
+                                    {Object.entries(data.user as Record<string, unknown>)
+                                        .filter(([, value]) => typeof value === 'string' || typeof value === 'number')
+                                        .map(([name, value]) => (
+                                            <Secret key={name} label={t(name.replace(/_/g, ' '))} value={String(value)} masked={/password|secret|token/i.test(name)} />
+                                        ))}
+                                </SecretList>
+                            )}
+                        </div>
                     ) : null) ?? (
                     <SecretList>
                         {rows.map(([name, value]) => (
@@ -135,6 +149,31 @@ export function SixOnce({ s, children }: { s: S; children?: (data: any, op: stri
                 <Button onClick={close}>{t('I have copied it')}</Button>
             </ModalFooter>
         </Modal>
+    );
+}
+
+/** The DNS records a mail domain needs, each with what the server found: copy them to the domain's DNS. */
+export function DnsRecords({ records }: { records: { id: string; status: string; title: string; record: { name: string; type: string; value: string } | null; detail?: string | null }[] }) {
+    return (
+        <ul className="divide-y border">
+            {records.map((r) => (
+                <li key={r.id} className="grid gap-1.5 px-3 py-2.5">
+                    <span className="flex flex-wrap items-center gap-2 text-sm">
+                        <Badge variant={r.status === 'ok' ? 'success' : r.status === 'warn' ? 'medium' : r.status === 'fail' ? 'high' : 'muted'}>{r.status === 'ok' ? t('in place') : r.status === 'warn' ? t('to look at') : r.status === 'fail' ? t('missing') : r.status}</Badge>
+                        <span className="font-medium">{r.title}</span>
+                        {r.detail && <span className="text-xs text-muted-foreground">{r.detail}</span>}
+                    </span>
+                    {r.record && (
+                        <span className="grid gap-0.5 font-mono text-xs [overflow-wrap:anywhere]">
+                            <span>
+                                <span className="text-muted-foreground">{r.record.type}</span> {r.record.name}
+                            </span>
+                            <span className="text-muted-foreground">{r.record.value}</span>
+                        </span>
+                    )}
+                </li>
+            ))}
+        </ul>
     );
 }
 
