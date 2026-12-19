@@ -20,9 +20,9 @@ import { t, tn, tServer } from '@/lib/i18n';
 
 import type { SectionProps } from './types';
 
-function Block({ icon, title, children }: { icon: ReactNode; title: ReactNode; children: ReactNode }) {
+function Block({ icon, title, children, shot }: { icon: ReactNode; title: ReactNode; children: ReactNode; shot?: string }) {
     return (
-        <div className="mt-5 border-t border-border pt-5">
+        <div className="mt-5 border-t border-border pt-5" data-shot={shot}>
             <p className="mb-2 flex items-center gap-2 text-sm font-medium [&_svg]:size-4">
                 {icon} {title}
             </p>
@@ -47,7 +47,7 @@ function Webhook({ s, ask }: SectionProps) {
     const auto = hook.auto ?? true;
 
     return (
-        <Block icon={<Link2 />} title={t('Git webhook')}>
+        <Block icon={<Link2 />} title={t('Git webhook')} shot="webhook">
             {!st.webhookLoaded ? (
                 <Skeleton className="h-16 w-full" />
             ) : st.webhookUnavailable ? (

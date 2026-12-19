@@ -111,18 +111,28 @@ export function Spinner({ className }: { className?: string }) {
 
 const InCards = createContext(false);
 
-const CARD_COLS: Record<number, string> = { 1: '', 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3' };
+/**
+ * By the room the cards have, not by the window: beside the sidebar and the column of sections a page has
+ * 728 px at 1280 — three cards, or a card with another a third its width beside it, would each be a narrow
+ * column there. Side by side from: two 40rem, three 60rem, a card and its aside 56rem.
+ */
+const CARD_COLS: Record<number | 'aside', string> = {
+    1: '',
+    2: '@[40rem]/cards:grid-cols-2',
+    3: '@[60rem]/cards:grid-cols-3',
+    aside: '@[56rem]/cards:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]',
+};
 
 /**
  * Cards side by side that line up: the headings of a row are one height, so
  * the rules under them are one line across the page, and the cards end
  * together. Each card is two rows of this grid — its heading, its content.
  */
-export function Cards({ cols = 2, className, children }: { cols?: 1 | 2 | 3 | string; className?: string; children: ReactNode }) {
+export function Cards({ cols = 2, className, children }: { cols?: 1 | 2 | 3 | 'aside' | string; className?: string; children: ReactNode }) {
     return (
         <InCards.Provider value>
-            <div className={cn('flow-root', className)}>
-                <div data-cards className={cn('-mb-4 grid gap-x-4', typeof cols === 'number' ? CARD_COLS[cols] : cols)}>
+            <div className={cn('@container/cards flow-root', className)}>
+                <div data-cards className={cn('-mb-4 grid gap-x-4', CARD_COLS[cols as keyof typeof CARD_COLS] ?? cols)}>
                     {children}
                 </div>
             </div>

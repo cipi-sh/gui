@@ -1064,7 +1064,8 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
                                                 <TableCell>
                                                     <div className={cn('flex items-center gap-3', row.nested && 'pl-6')}>
                                                         <SiteIcon row={row} />
-                                                        <div className="min-w-0">
+                                                        {/* A track that may be 0 wide: a long domain (a preview's) is cut, and does not push the last columns out. */}
+                                                        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
                                                             <div className="flex items-center gap-2">
                                                                 <Link
                                                                     href={row.url}

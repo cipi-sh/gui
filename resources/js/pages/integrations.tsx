@@ -262,7 +262,8 @@ function Connectors({ s }: { s: C }) {
                     {d.groups.map((group) => (
                         <div key={group.category} data-connector-group={group.category}>
                             {!single && <h3 className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">{t(group.label)}</h3>}
-                            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                            {/* By the card's room, not the window's: three across only where a name and its state fit on one line. */}
+                            <div className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
                                 {group.entries.map((entry) => (
                                     <button
                                         key={entry.key}
@@ -272,10 +273,10 @@ function Connectors({ s }: { s: C }) {
                                         // A button centres what it holds: the tiles of a row read on one line, from their top.
                                         className={cn('flex flex-col justify-start gap-1.5 border p-3 text-left transition-colors hover:bg-muted/60', entry.count > 0 && 'border-signal/40')}
                                     >
-                                        <span className="flex w-full items-center justify-between gap-3">
+                                        <span className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
                                             <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
                                                 <Icon name={entry.icon} className="size-4 shrink-0 text-muted-foreground" />
-                                                <span className="truncate">{entry.label}</span>
+                                                <span>{entry.label}</span>
                                             </span>
                                             <span className={cn('shrink-0 text-xs', entry.count > 0 ? 'font-medium text-signal' : 'text-muted-foreground')}>
                                                 {entry.count > 0 ? tn(entry.count, ':count account', ':count accounts') : t('Not connected')}

@@ -93,7 +93,7 @@ function ChartCard({ chart }: { chart: any }) {
     const legend = (config.series ?? []).length > 1 || config.threshold;
 
     return (
-        <div className="border border-border bg-card">
+        <div className="border border-border bg-card" data-shot={`chart-${String(chart.title).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
             <div className="flex items-start justify-between gap-3 px-4 pt-3">
                 <div className="min-w-0">
                     <div className="text-sm font-semibold">{t(chart.title)}</div>

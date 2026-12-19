@@ -81,7 +81,7 @@ export function Sync({ s, ask }: SectionProps) {
     const name = <strong>{d.serverName}</strong>;
 
     return (
-        <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Cards cols="aside">
             <Section
                 title={t('Send apps to another server')}
                 description={tx('A copy of the apps of :name — settings, `.env`, deploy recipe, and their data when asked — made on another Cipi server. Nothing is removed or stopped here.', { name })}

@@ -24,9 +24,9 @@ type S = Screen<Record<string, any>, Record<string, any>>;
 type Ask = ReturnType<typeof useConfirm>['ask'];
 type P = { s: S; ask: Ask };
 
-const icon = 'size-4 shrink-0 text-muted-foreground';
+const icon = 'mt-[calc((1lh-1rem)/2)] size-4 shrink-0 text-muted-foreground';
 const Title = ({ Icon, children }: { Icon: typeof Lock; children: React.ReactNode }) => (
-    <span className="flex items-center gap-2">
+    <span className="flex items-start gap-2">
         <Icon className={icon} />
         {children}
     </span>
@@ -54,7 +54,7 @@ function Rules({ s, ask }: P) {
     };
 
     return (
-        <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Cards cols="aside">
             <Section
                 flush
                 title={<Title Icon={ShieldCheck}>{t('Rules')}</Title>}
@@ -176,7 +176,7 @@ function Blocks({ s, ask }: P) {
     const blocks: any[] = d.blocks ?? [];
 
     return (
-        <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Cards cols="aside">
             <Section flush title={<Title Icon={Lock}>{t('Blocked addresses')}</Title>} description={t('No port of the server answers them, whatever the rules above allow. Until unblocked — unlike a ban.')}>
                 <ul className="divide-y">
                     {blocks.length === 0 ? (
@@ -230,7 +230,7 @@ function Bans({ s, ask }: P) {
     const f2b = d.f2b;
 
     return (
-        <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Cards cols="aside">
             <Section
                 flush
                 title={<Title Icon={TriangleAlert}>{t('Banned now')}</Title>}

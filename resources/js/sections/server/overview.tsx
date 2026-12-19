@@ -118,7 +118,7 @@ export function Overview({ s, ask }: SectionProps) {
                 </Section>
             </Cards>
 
-            <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Cards cols="aside">
                 <Section
                     title={t('Services')}
                     flush

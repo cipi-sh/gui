@@ -16,8 +16,8 @@ import { tx } from '@/lib/tx';
 import type { SectionProps } from './types';
 
 const Title = ({ Icon, children }: { Icon: typeof Lock; children: React.ReactNode }) => (
-    <span className="flex items-center gap-2">
-        <Icon className="size-4 shrink-0 text-muted-foreground" />
+    <span className="flex items-start gap-2">
+        <Icon className="mt-[calc((1lh-1rem)/2)] size-4 shrink-0 text-muted-foreground" />
         {children}
     </span>
 );
@@ -241,7 +241,7 @@ function Trusted({ s, ask }: SectionProps) {
 export function Certificates(props: SectionProps) {
     return (
         <div className="grid gap-4">
-            <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Cards cols="aside">
                 <Acme {...props} />
                 <Section title={<Title Icon={Info}>{t('On a private network')}</Title>} description={t('When the internet cannot reach the server.')}>
                     <div className="grid gap-3 text-sm leading-relaxed text-muted-foreground [&_code]:font-mono [&_code]:text-[0.92em] [&_code]:text-foreground/80">

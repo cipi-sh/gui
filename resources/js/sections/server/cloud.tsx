@@ -17,8 +17,8 @@ import { tx } from '@/lib/tx';
 import { appUrl, type SectionProps } from './types';
 
 const Title = ({ Icon, children }: { Icon: typeof Cloud; children: React.ReactNode }) => (
-    <span className="flex items-center gap-2">
-        <Icon className="size-4 shrink-0 text-muted-foreground" />
+    <span className="flex items-start gap-2">
+        <Icon className="mt-[calc((1lh-1rem)/2)] size-4 shrink-0 text-muted-foreground" />
         {children}
     </span>
 );
@@ -52,7 +52,7 @@ export function Aws({ s, ask }: SectionProps) {
 
     return (
         <div className="grid gap-4">
-            <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Cards cols="aside">
                 <Section
                     title={<Title Icon={Cloud}>{t('AWS for the apps of this server')}</Title>}
                     description={
@@ -293,7 +293,7 @@ export function Lambda({ s, ask }: SectionProps) {
 
     return (
         <div className="grid gap-4">
-            <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Cards cols="aside">
                 <Section
                     title={<Title Icon={Zap}>{t('Lambda for the Laravel apps of this server')}</Title>}
                     description={t(

@@ -26,8 +26,8 @@ type Channel = { id: string; enabled: boolean; type: string; icon: string; targe
 type FormField = { field: string; label: string; input: string; placeholder: string; required: boolean; hint: string | null; stored: boolean; wide: boolean };
 
 const Title = ({ Icon: I, children }: { Icon: typeof Signal; children: React.ReactNode }) => (
-    <span className="flex flex-wrap items-center gap-2">
-        <I className="size-4 shrink-0 text-muted-foreground" />
+    <span className="flex flex-wrap items-start gap-2">
+        <I className="mt-[calc((1lh-1rem)/2)] size-4 shrink-0 text-muted-foreground" />
         {children}
     </span>
 );

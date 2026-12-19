@@ -22,7 +22,7 @@ export function Ssh({ s, ask }: SectionProps) {
 
     return (
         <div className="grid gap-4">
-        <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Cards cols="aside">
             <Section flush title={t('Authorized keys — cipi user')} description={tx('App users have their own SSH access (`sudo cipi ssh apps`).')}>
                 <Table>
                     <TableHeader>
@@ -119,7 +119,7 @@ export function ApiAccess({ s, ask }: SectionProps) {
     const mine = list.client_ip ?? null;
 
     return (
-        <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Cards cols="aside">
             <Section
                 flush
                 title={

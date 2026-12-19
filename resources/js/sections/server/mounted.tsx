@@ -50,7 +50,7 @@ function LegacySmtp({ s, ask }: SectionProps) {
             <Notice type="info">
                 {tx('This server manages only email from the panel. With an up-to-date Cipi (`sudo cipi self-update && sudo cipi api update`) this tab manages every channel — Slack, Discord, Telegram, ntfy, Pushover, Resend, SES, webhooks — and which events notify.')}
             </Notice>
-            <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Cards cols="aside">
                 <Section
                     title={
                         <span className="flex items-center gap-2">

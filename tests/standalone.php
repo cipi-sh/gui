@@ -717,7 +717,7 @@ namespace {
         && str_contains($r(['via' => 'local', 'client' => ['via' => 'public', 'from' => '198.51.100.7']]), 'on its Tailscale address first'), 'a panel on the server, looked at on the public address: said, with what to do');
     $check(str_contains($r(['via' => 'local', 'client' => ['via' => 'mesh', 'from' => '100.64.0.9']]), 'over Tailscale (from 100.64.0.9): closing 80/443 to the world keeps this page')
         && str_contains($r(['via' => 'local', 'client' => ['via' => 'tunnel']]), 'through the Cloudflare tunnel') && str_contains($r(['via' => 'local', 'client' => null]), 'runs on the server itself'), 'a panel on the server, looked at over the mesh or through the tunnel');
-    $check($MS::seen(['ssh' => ['seen' => ['at' => '2026-11-27T12:00:01', 'from' => '100.99.1.2']]]) === 'Last login over the network from 100.99.1.2 · 2026-11-27T12:00:01'
+    $check($MS::seen(['ssh' => ['seen' => ['at' => '2026-11-27T12:00:01', 'from' => '100.99.1.2']]]) === 'Last login over the network from 100.99.1.2 · 2026-11-27 12:00'
         && $MS::seen(['ssh' => ['seen' => null]]) === null && $MS::seen([]) === null && $MS::seen(['ssh' => ['seen' => ['at' => 'Nov 27 12:00:01', 'from' => 'x; id']]]) === 'Last login over the network · Nov 27 12:00:01', 'the last login over the mesh; nobody yet is nothing');
 
     $trait = (string) file_get_contents($root.'/src/Livewire/Concerns/ManagesMesh.php');

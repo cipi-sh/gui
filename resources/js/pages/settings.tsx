@@ -54,8 +54,8 @@ type S = Screen<State, Data>;
 /** A heading with its icon: the icon is as tall as a capital, and sits on the title's line. */
 function Title({ icon: Icon, children }: { icon?: typeof KeyRound; children: React.ReactNode }) {
     return (
-        <span className="flex items-center gap-2">
-            {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
+        <span className="flex items-start gap-2">
+            {Icon && <Icon className="mt-[calc((1lh-1rem)/2)] size-4 shrink-0 text-muted-foreground" />}
             {children}
         </span>
     );

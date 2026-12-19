@@ -606,7 +606,7 @@ function ScannerBody(props: SectionProps) {
                 </Tile>
             </div>
             <SixSaid s={s} />
-            <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Cards cols="aside">
                 <Settings {...props} can={can} />
                 <ScanNow {...props} can={can} />
             </Cards>

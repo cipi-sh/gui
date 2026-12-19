@@ -22,13 +22,16 @@ type Props = {
 export default function Login({ passkeys: withPasskeys, sso, ssoLabel, ssoOnly, urls }: Props) {
     const form = useForm({ email: '', password: '', remember: false });
     const [passkeyError, setPasskeyError] = useState<string | null>(null);
+    // What the browser said while it offered passkeys on its own (http, an address of its own): a fact about this
+    // page, said quietly — red is for what went wrong after the person asked.
+    const [passkeyNote, setPasskeyNote] = useState<string | null>(null);
     const [passkeyBusy, setPasskeyBusy] = useState(false);
     const canPasskey = withPasskeys && !ssoOnly && typeof window !== 'undefined' && passkeys.supported();
 
     // The email field offers this panel's passkeys as the person types.
     useEffect(() => {
         if (canPasskey) {
-            void passkeys.autofill(urls.passkeyOptions, urls.passkeyLogin, setPasskeyError);
+            void passkeys.autofill(urls.passkeyOptions, urls.passkeyLogin, setPasskeyNote);
         }
     }, [canPasskey]);
 
@@ -112,10 +115,12 @@ export default function Login({ passkeys: withPasskeys, sso, ssoLabel, ssoOnly, 
                         <KeyRound />
                         {t('Sign in with a passkey')}
                     </Button>
-                    {passkeyError && (
+                    {passkeyError ? (
                         <p className="mt-2 text-xs text-destructive" role="alert">
                             {passkeyError}
                         </p>
+                    ) : (
+                        passkeyNote && <p className="mt-2 text-xs text-muted-foreground">{passkeyNote}</p>
                     )}
                     <p className="mt-3 text-center text-xs text-muted-foreground">
                         {t('Face ID, Touch ID, Windows Hello, your phone or a security key — no password, no code.')}

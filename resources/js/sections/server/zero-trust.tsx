@@ -16,8 +16,8 @@ import { tx } from '@/lib/tx';
 import type { SectionProps } from './types';
 
 const Title = ({ Icon, children }: { Icon: typeof Cloud; children: React.ReactNode }) => (
-    <span className="flex items-center gap-2">
-        <Icon className="size-4 shrink-0 text-muted-foreground" />
+    <span className="flex items-start gap-2">
+        <Icon className="mt-[calc((1lh-1rem)/2)] size-4 shrink-0 text-muted-foreground" />
         {children}
     </span>
 );
@@ -193,7 +193,7 @@ function Mesh({ s, ask }: SectionProps) {
     );
 
     return (
-        <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Cards cols="aside">
             <Section
                 title={<Title Icon={Share2}>{t('Mesh network')}</Title>}
                 description={t('Tailscale or NetBird: how the people who run the server reach it — SSH, the panel, the API and the sites, on a private address only the devices of the network can route to. Cloudflare publishes the sites; the mesh is the way in for you.')}
@@ -214,8 +214,14 @@ function Mesh({ s, ask }: SectionProps) {
                                     {mesh.network !== '' && ` · ${mesh.network}`} {mesh.controlUrl !== '' && <span className="font-mono text-xs text-muted-foreground">{mesh.controlUrl}</span>}
                                 </Detail>
                                 <Detail label={t('Address')}>
-                                    <span className="font-mono text-[0.8125rem]">{mesh.ip || '—'}</span>
-                                    {mesh.fqdn !== '' && <span className="font-mono text-[0.8125rem] text-muted-foreground"> · {mesh.fqdn}</span>}
+                                    {/* The address and the name, each whole: the name goes under the address rather than break at a hyphen. */}
+                                    <span className="font-mono text-[0.8125rem] whitespace-nowrap">{mesh.ip || '—'}</span>
+                                    {mesh.fqdn !== '' && (
+                                        <>
+                                            {' '}
+                                            <span className="font-mono text-[0.8125rem] whitespace-nowrap text-muted-foreground">· {mesh.fqdn}</span>
+                                        </>
+                                    )}
                                 </Detail>
                                 <Detail label={t('State')}>
                                     {mesh.state} <span className="text-muted-foreground">· {t(':online of :total peers online', { online: mesh.online, total: mesh.total })}</span>

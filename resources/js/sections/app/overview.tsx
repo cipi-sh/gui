@@ -37,7 +37,7 @@ export function Overview({ s, ask }: SectionProps) {
 
     return (
         <Cards cols={2}>
-            <Section title={t('Details')}>
+            <Section title={t('Details')} description={t('What the server reports about this app: how it runs, where it lives and how to reach it.')}>
                 <Details>
                     <Detail label={t('Type')}>
                         {head.kind_label}

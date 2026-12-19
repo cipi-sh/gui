@@ -637,6 +637,16 @@ class Infrastructure extends Screen
                     'menu' => array_values(array_map(self::button(...), array_filter($actions, fn (Action $a) => $a->opens === null))),
                 ];
             }
+            // A column with a sentence in it wraps on every row: a short line left whole would hold the column at its
+            // width, and push the last columns out of the card.
+            foreach (array_keys($columns) as $i) {
+                if (array_filter($rows, fn (array $r) => $r['cells'][$i]['long'] ?? false) !== []) {
+                    foreach ($rows as &$r) {
+                        $r['cells'][$i]['long'] = true;
+                    }
+                    unset($r);
+                }
+            }
         }
 
         $filters = [];

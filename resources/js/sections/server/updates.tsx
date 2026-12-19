@@ -42,7 +42,7 @@ export function Updates({ s }: SectionProps) {
     const noVerify = !can || (!signed && !up.verify);
 
     return (
-        <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Cards cols="aside">
             <Section
                 title={
                     <span className="flex items-center gap-2">

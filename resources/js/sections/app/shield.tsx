@@ -692,7 +692,7 @@ function ShieldBody({ s, ask }: SectionProps) {
                 </Notice>
             )}
 
-            <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Cards cols="aside">
                 <WafCard s={s} ask={ask} draft={draft} set={set} can={can} />
                 <TestCard s={s} ask={ask} />
             </Cards>

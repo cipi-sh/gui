@@ -20,7 +20,7 @@ export function Php({ s, ask }: SectionProps) {
 
     return (
         <div className="grid gap-4">
-            <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Cards cols="aside">
                 <Section flush title={t('Installed PHP versions')} description={t('Each app picks its own version; switching is per app from its configuration.')}>
                     <Table>
                         <TableHeader>

@@ -62,7 +62,7 @@ function Sidebar({ nav, onNavigate }: { nav: ScreenPayload; onNavigate?: () => v
 
     return (
         <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-            <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b px-5">
+            <div className={cn('flex h-14 shrink-0 items-center justify-between gap-3 border-b px-5', onNavigate && 'pr-12')}>
                 <Link href={`/${panel.prefix}`.replace(/\/+$/, '') || '/'} onClick={onNavigate} aria-label={t('Dashboard')}>
                     <Logo />
                 </Link>
@@ -206,7 +206,8 @@ export default function AppLayout({ title, children }: { title?: string | null; 
                         <Sidebar nav={layout.nav} />
                     </aside>
                     <Sheet open={mobileNav} onOpenChange={setMobileNav}>
-                        <SheetContent side="left" className="w-72 p-0">
+                        {/* The close button on the line of the logo, clear of the "panel" badge (pr-12 below). */}
+                        <SheetContent side="left" className="w-72 p-0 [&>[data-slot=sheet-close-button]]:top-5">
                             <SheetTitle className="sr-only">{t('Main navigation')}</SheetTitle>
                             <Sidebar nav={layout.nav} onNavigate={() => setMobileNav(false)} />
                         </SheetContent>

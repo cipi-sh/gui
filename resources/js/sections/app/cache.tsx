@@ -23,7 +23,7 @@ type Option = { value: string; label: string };
 
 function Title({ icon, children }: { icon: ReactNode; children: ReactNode }) {
     return (
-        <span className="flex items-center gap-2 [&_svg]:size-4">
+        <span className="flex items-start gap-2 [&_svg]:mt-[calc((1lh-1rem)/2)] [&_svg]:size-4 [&_svg]:shrink-0">
             {icon} {children}
         </span>
     );

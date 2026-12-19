@@ -307,10 +307,13 @@ function Listing({ s, ask }: { s: S; ask: Ask }) {
                             />
                         ) : (
                             <NativeSelect key={filter.name} className="w-full sm:w-auto sm:max-w-64" value={st.filters?.[filter.name] ?? ''} onChange={(e) => s.set(`filters.${filter.name}`, e.target.value, true)} aria-label={t(filter.label)}>
-                                {filter.help && (
+                                {filter.help ? (
                                     <option value="">
                                         {t(filter.label)}: {t(filter.help)}
                                     </option>
+                                ) : (
+                                    // A filter with no choice made yet says what it shows then, rather than an empty box.
+                                    !filter.options.some((option) => option.value === '') && <option value="">{t(':filter: all', { filter: t(filter.label) })}</option>
                                 )}
                                 {filter.options.map((option) => (
                                     <option key={option.value} value={option.value}>
@@ -388,18 +391,20 @@ function Listing({ s, ask }: { s: S; ask: Ask }) {
                                 </TableRow>
                             ) : (
                                 d.rows.map((row) => (
-                                    <TableRow key={row.id}>
+                                    <TableRow key={row.id} data-shot={`row-${String(row.id).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
                                         {row.cells.map((cell, i) => (
                                             // A name keeps to its line; a sentence wraps, and takes what room the other columns leave.
                                             <TableCell key={i} className={cn('max-w-[28rem] text-sm', cell.long && !['badge', 'bool', 'date'].includes(d.columns[i]?.format ?? '') && 'whitespace-normal', fit(i))}>
                                                 <CellValue cell={cell} format={d.columns[i]?.format ?? 'text'} first={i === 0} />
                                                 {i === 0 && row.cells.length > 1 && (
-                                                    // The widest of these lines is 16rem: past that it is cut, and the cell does not grow with it.
-                                                    <dl className="mt-1 grid max-w-64 gap-0.5 text-xs font-normal whitespace-nowrap text-muted-foreground @3xl:hidden">
+                                                    // As wide as its longest line, 16rem at most: past that a line is cut. Its own width (w-max) is
+                                                    // what the table gives the column — a grid alone would let the lines run into the next cell.
+                                                    <dl className="mt-1 grid w-max max-w-64 gap-0.5 text-xs font-normal whitespace-nowrap text-muted-foreground @3xl:hidden">
                                                         {row.cells.slice(1, 5).map((other, j) => (
                                                             <div key={j} className={cn('flex gap-1.5', gone(j + 1))}>
                                                                 <dt className="shrink-0">{t(d.columns[j + 1]?.label ?? '')}</dt>
-                                                                <dd className="min-w-0 truncate text-foreground/80">{other.text === '' ? '—' : other.text}</dd>
+                                                                {/* A short value whole (yes, warning, nyc1): only a long one is cut, as the column may not grow for it. */}
+                                                                <dd className={cn('text-foreground/80', other.text.length > 24 ? 'min-w-0 truncate' : 'shrink-0')}>{other.text === '' ? '—' : other.text}</dd>
                                                             </div>
                                                         ))}
                                                     </dl>

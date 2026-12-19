@@ -771,7 +771,7 @@ function OptimizerBody(props: SectionProps) {
                 <Translations {...props} draft={draft} set={set} can={can} />
                 <Performance {...props} draft={draft} set={set} can={can} />
             </Cards>
-            <Cards cols="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Cards cols="aside">
                 <Preview {...props} draft={draft} dirty={dirty} />
                 <Versions {...props} can={can} />
             </Cards>

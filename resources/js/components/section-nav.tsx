@@ -69,7 +69,7 @@ export function SectionLayout({ nav, onSelect, children }: { nav: SectionNavData
                     </div>
                 ))}
             </nav>
-            <div className="min-w-0">
+            <div className="min-w-0" data-shot="content">
                 <div className="mb-4 xl:hidden">
                     <Select value={nav.activeTab} onValueChange={go}>
                         <SelectTrigger className="w-full" aria-label={t(nav.ariaLabel)}>
