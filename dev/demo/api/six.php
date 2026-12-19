@@ -1334,6 +1334,17 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
             if ($method === 'PUT' && $sub === '/maintenance') {
                 return $job('balancer.maintenance', ['name' => $name, 'enabled' => filter_var($body['enabled'] ?? false, FILTER_VALIDATE_BOOL)]);
             }
+            if ($method === 'PUT' && $sub === '/domain') {
+                $d = strtolower((string) ($body['domain'] ?? ''));
+                if (($e['mode'] ?? 'http') !== 'http') {
+                    return [422, ['error' => "'{$name}' forwards TCP: it has a port, not a domain"]];
+                }
+                if (preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\.[a-z]{2,}$/', $d) !== 1) {
+                    return [422, ['error' => 'domain is a domain']];
+                }
+
+                return $job('balancer.domain', ['name' => $name, 'domain' => $d]);
+            }
             if ($method === 'POST' && $sub === '/ssl') {
                 return $job('balancer.ssl', ['name' => $name, 'force_https' => ! empty($body['force_https'])]);
             }
@@ -2170,6 +2181,13 @@ function demoSixJob(array &$s, string $op, array $p): array
             $s['six']['balancers'] = $all;
 
             return [true, $p['enabled'] ? '✓ Every request gets the maintenance page (503)' : '✓ The backends answer again', null];
+        case 'balancer.domain':
+            $all = demoSixBalancers($s, $profile);
+            $all[$p['name']]['domain'] = $p['domain'];
+            $all[$p['name']]['tls'] = false;
+            $s['six']['balancers'] = $all;
+
+            return [true, "✓ Balancer '{$p['name']}' answers {$p['domain']} — its certificate: cipi balancer ssl {$p['name']}", null];
         case 'balancer.ssl':
             $all = demoSixBalancers($s, $profile);
             $all[$p['name']]['tls'] = true;

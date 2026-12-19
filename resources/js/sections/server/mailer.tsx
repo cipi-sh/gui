@@ -494,9 +494,19 @@ function Queue({ s, ask }: SectionProps) {
             actions={
                 can &&
                 rows.length > 0 && (
-                    <Button variant="outline" disabled={s.isBusy('op')} onClick={() => void s.call('op', 'mailer.queue.flush')}>
-                        <RefreshCw /> {t('Try now')}
-                    </Button>
+                    <span className="flex gap-2">
+                        <Button variant="outline" disabled={s.isBusy('op')} onClick={() => void s.call('op', 'mailer.queue.flush')}>
+                            <RefreshCw /> {t('Try now')}
+                        </Button>
+                        <Button
+                            variant="outline"
+                            className="text-danger"
+                            disabled={s.isBusy('op')}
+                            onClick={() => ask({ title: tn(rows.length, 'Delete the message waiting?', 'Delete the :count messages waiting?'), body: t('None of them will be delivered, and their senders are not told.'), confirm: t('Delete all'), danger: true, run: () => void s.call('op', 'mailer.queue.clear') })}
+                        >
+                            <Trash2 /> {t('Delete all')}
+                        </Button>
+                    </span>
                 )
             }
         >

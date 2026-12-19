@@ -440,7 +440,7 @@ function Performance({ s, draft, set, can }: SectionProps & Draft & { can: boole
     );
 }
 
-function Translations({ s, draft, set, can }: SectionProps & Draft & { can: boolean }) {
+function Translations({ s, ask, draft, set, can }: SectionProps & Draft & { can: boolean }) {
     const st = s.state;
     const tr = draft.translations ?? null;
     const languages: string[] = tr?.languages ?? [];
@@ -575,9 +575,29 @@ function Translations({ s, draft, set, can }: SectionProps & Draft & { can: bool
                         )}
                         {missing.length > 0 && (
                             <div>
-                                <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                                    {t('Met by visitors, not translated yet')} · {missing.length}
-                                </p>
+                                <div className="mb-2 flex items-center justify-between gap-3">
+                                    <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                        {t('Met by visitors, not translated yet')} · {missing.length}
+                                    </p>
+                                    {can && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="-my-1.5 -mr-2.5"
+                                            disabled={s.isBusy('op')}
+                                            onClick={() =>
+                                                ask({
+                                                    title: t('Empty the list?'),
+                                                    body: t('The texts met by visitors without a translation, in every language. A text met again is listed again.'),
+                                                    confirm: t('Empty it'),
+                                                    run: () => void s.call('op', 'optimizer.missing.clear').then(() => (lang ? s.call('opRead', 'missing', 'optimizer.missing', { lang }) : undefined)),
+                                                })
+                                            }
+                                        >
+                                            {t('Empty the list')}
+                                        </Button>
+                                    )}
+                                </div>
                                 <ul className="flex flex-wrap gap-1.5">
                                     {missing.map((row) => (
                                         <li key={row.text}>

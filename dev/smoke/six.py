@@ -585,6 +585,39 @@ async def backup_buckets(page):
     demo('DELETE', '/fra1/api/backups/profiles/media-keep')
 
 
+async def leftovers(page):
+    """What no screen did before: a balancer's domain, the untranslated texts emptied, the mail queue emptied."""
+    demo('DELETE', '/fra1/api/six/_demo')
+    await page.goto(BASE + '/server/1?tab=balancers', wait_until='networkidle')
+    await page.get_by_role('button', name='shoplb').click()
+    await page.get_by_role('button', name='Change', exact=True).click()
+    dialog = page.get_by_role('dialog')
+    await dialog.locator('#lb-new-domain').fill('store.example.com')
+    await dialog.get_by_role('button', name='Change', exact=True).click()
+    await job_done(page)
+    await expect(page.get_by_text('store.example.com').first).to_be_visible(timeout=12000)
+    check('balancer: its domain changed from its page (the certificate to get again)', await page.get_by_role('button', name='Get one').count() == 1)
+    demo('DELETE', '/fra1/api/six/_demo')
+    demo('DELETE', '/fra1/api/apps/shop/optimizer/_demo')
+    await page.goto(BASE + '/apps/shop?server=1&tab=optimizer', wait_until='networkidle')
+    await page.locator('section', has_text='Translations').locator('li', has_text='/de/').get_by_role('button', name='Texts').click()
+    dialog = page.get_by_role('dialog')
+    await expect(dialog.get_by_role('button', name='Guida alle taglie')).to_have_count(1, timeout=12000)
+    await dialog.get_by_role('button', name='Empty the list').click()
+    await page.get_by_role('alertdialog').get_by_role('button', name='Empty it').click()
+    await expect(dialog.get_by_role('button', name='Guida alle taglie')).to_have_count(0, timeout=12000)
+    check('optimizer: the untranslated texts emptied', True)
+    await dialog.get_by_role('button', name='Done').click()
+    demo('DELETE', '/fra1/api/apps/shop/optimizer/_demo')
+    await page.goto(BASE + '/server/1?tab=mailer', wait_until='networkidle')
+    await expect(page.get_by_text('mario.rossi@libero.it').first).to_be_visible(timeout=12000)
+    await page.get_by_role('button', name='Delete all').click()
+    await page.get_by_role('alertdialog').get_by_role('button', name='Delete all').click()
+    await expect(page.get_by_text('Nothing waits.')).to_be_visible(timeout=12000)
+    check('mailer: the queue emptied, after a question', True)
+    demo('DELETE', '/fra1/api/six/_demo')
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
@@ -602,6 +635,7 @@ async def main():
         await server_mailer(page)
         await server_storage(page)
         await backup_buckets(page)
+        await leftovers(page)
         done(page)
 
 asyncio.run(main())

@@ -146,6 +146,40 @@ function NewBalancer({ s, onClose }: SectionProps & { onClose: () => void }) {
     );
 }
 
+/** Another domain for a balancer: its other names stay, and its certificate is got again for the new one. */
+function DomainDialog({ s, name, now, onClose }: SectionProps & { name: string; now: string; onClose: () => void }) {
+    const [domain, setDomain] = useState(now);
+    const valid = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\.[a-z]{2,}$/.test(domain) && domain !== now;
+
+    return (
+        <Modal title={t('Change the domain of :name', { name })} subtitle={t('Its other domains stay. Point the new one’s DNS to this server first, then get its certificate.')} onClose={onClose}>
+            <form
+                className="flex min-h-0 flex-1 flex-col"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!valid) return;
+                    onClose();
+                    void s.call('op', 'balancer.domain', { balancer: name, domain });
+                }}
+            >
+                <ModalBody>
+                    <Field label={t('Domain')} htmlFor="lb-new-domain">
+                        <Input id="lb-new-domain" className="font-mono" autoFocus autoComplete="off" spellCheck={false} value={domain} onChange={(e) => setDomain(e.target.value.trim().toLowerCase())} />
+                    </Field>
+                </ModalBody>
+                <ModalFooter>
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        {t('Cancel')}
+                    </Button>
+                    <Button type="submit" disabled={!valid}>
+                        {t('Change')}
+                    </Button>
+                </ModalFooter>
+            </form>
+        </Modal>
+    );
+}
+
 function Backends({ s, ask, b, draft, set, can }: SectionProps & { b: Record<string, any>; draft: Config; set: (fn: (now: Config) => Config) => void; can: boolean }) {
     const live: Record<number, Record<string, any>> = Object.fromEntries((b.backends ?? []).map((x: Record<string, any>) => [x.id, x]));
     const busy = Boolean(s.state.jobRunning);
@@ -482,6 +516,7 @@ function BalancerView(props: SectionProps & { name: string; onBack: () => void }
     const source = useMemo(() => (b && b.name === name ? configOf(b) : null), [b, name]);
     const { draft, set, dirty, reset } = useDraft<Config | null>(source);
     const [forceHttps, setForceHttps] = useState(true);
+    const [changing, setChanging] = useState(false);
 
     if (!b || b.name !== name || !draft) {
         return <SlotError s={s} slot="balancer" />;
@@ -512,6 +547,7 @@ function BalancerView(props: SectionProps & { name: string; onBack: () => void }
                 )}
             </div>
             <SixSaid s={s} />
+            {changing && <DomainDialog {...props} name={name} now={b.domain} onClose={() => setChanging(false)} />}
             {b.maintenance && <Notice type="warn" title={t('In maintenance')}>{t('Every request gets the maintenance page (503).')}</Notice>}
             {b.failsafe && <Notice type="danger">{t('Every backend fails its check: none is taken out, so the site keeps answering what it can. Is the check’s path right?')}</Notice>}
             <Section title={<Title Icon={Scale}>{name}</Title>} description={b.mode === 'http' ? t('Answers :url and sends the requests over :scheme.', { url: b.url, scheme: b.scheme }) : t('Listens on port :port (TCP)', { port: b.port })} actions={<Badge variant="muted">{b.mode === 'http' ? 'HTTP' : 'TCP'}</Badge>}>
@@ -519,7 +555,14 @@ function BalancerView(props: SectionProps & { name: string; onBack: () => void }
                     {b.mode === 'http' ? (
                         <>
                             <Detail label={t('Domain')} mono>
-                                <span className="[overflow-wrap:anywhere]">{[b.domain, ...(draft.aliases ?? [])].join('  ')}</span>
+                                <span className="flex flex-wrap items-center gap-x-3">
+                                    <span className="[overflow-wrap:anywhere]">{[b.domain, ...(draft.aliases ?? [])].join('  ')}</span>
+                                    {can && (
+                                        <Button size="sm" variant="ghost" className="-my-1.5 font-sans" disabled={busy || dirty} title={dirty ? t('Apply or discard the changes first') : undefined} onClick={() => setChanging(true)}>
+                                            {t('Change')}
+                                        </Button>
+                                    )}
+                                </span>
                             </Detail>
                             <Detail label={t('Certificate')}>
                                 {b.tls ? (
