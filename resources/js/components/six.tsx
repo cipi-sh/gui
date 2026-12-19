@@ -1,4 +1,4 @@
-import { Plus, RefreshCw, X, type LucideIcon } from 'lucide-react';
+import { ExternalLink, Plus, RefreshCw, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
@@ -100,7 +100,20 @@ export function SixOnce({ s, children }: { s: S; children?: (data: any, op: stri
     return (
         <Modal title={t(ONCE_TITLES[once.op] ?? 'Shown once')} subtitle={t('Copy what you need now: it is not shown again, and the panel does not keep it.')} size="lg" persistent onClose={close}>
             <ModalBody className="grid gap-4">
-                {children?.(data, once.op) ?? (
+                {children?.(data, once.op) ??
+                    (once.op === 'wp.login' && typeof data.url === 'string' ? (
+                        // A link that signs in is used, not copied: one button, and it is gone.
+                        <div className="grid gap-3">
+                            <p className="text-sm">{t('Signed in as :user. The link works once, within :n seconds.', { user: String(data.user ?? ''), n: Number(data.expires_in ?? 60) })}</p>
+                            <div>
+                                <Button asChild>
+                                    <a href={data.url} target="_blank" rel="noopener noreferrer" onClick={close}>
+                                        <ExternalLink /> {t('Open wp-admin')}
+                                    </a>
+                                </Button>
+                            </div>
+                        </div>
+                    ) : null) ?? (
                     <SecretList>
                         {rows.map(([name, value]) => (
                             <Secret key={name} label={t(name.replace(/_/g, ' '))} value={String(value)} masked={/password|secret|token/i.test(name)} />

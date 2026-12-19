@@ -710,8 +710,10 @@ class AppDetail extends Screen
             $tabs['traffic'] = 'Traffic';
             $tabs['analytics'] = 'Analytics';
         }
-        if ($can('view') && $this->appFramework($app) === 'wordpress') {
+        if ($can('view') && in_array($this->appType($app), ['wordpress', 'custom'], true)) {
             // Core, plugins and themes: what is outdated, updated with a snapshot to go back to.
+            // A custom app is WordPress when its files are (the server looks for wp-load.php):
+            // that is the WordPress Cipi updates itself — one made as WordPress is updated by a deploy.
             $tabs['wordpress'] = 'WordPress';
         }
         if ($can('view') && in_array($this->appType($app), ['laravel', 'symfony', 'wordpress', 'custom'], true)) {
@@ -836,12 +838,30 @@ class AppDetail extends Screen
             'aws' => $this->loadAppAws(),
             'serverless' => $this->loadAppServerless(),
             'analytics' => $this->loadAppAnalytics(),
+            'wordpress' => $this->loadAppWordpress(),
             'traffic' => $this->opsSection('traffic', ['traffic' => ['traffic.show', ['range' => $this->trafficRange, 'top' => 10]]]),
             default => isset(self::SIX_TABS[$tab]) ? $this->opsSection($tab, self::SIX_TABS[$tab]) : null,
         };
     }
 
     // ── Cipi 6: the operations of this app ({@see ManagesOps}) ────────
+
+    /** WordPress, or what the server says when the app's files are not WordPress. */
+    protected function loadAppWordpress(): void
+    {
+        $this->opsSection('wordpress', self::SIX_TABS['wordpress']);
+        $why = (string) ($this->sixErrors['@wordpress'] ?? '');
+        if (($this->six['@wordpress'] ?? null) === 'error' && str_contains($why, 'does not run WordPress')) {
+            $this->six['wordpress'] = ['wordpress' => false];
+            $this->six['@wordpress'] = 'ok';
+            unset($this->sixErrors['@wordpress']);
+        }
+        if (($this->six['@wordpress'] ?? null) === 'error' && str_contains($why, 'WP-CLI is not installed')) {
+            $this->six['wordpress'] = ['wordpress' => true, 'wp_cli' => false];
+            $this->six['@wordpress'] = 'ok';
+            unset($this->sixErrors['@wordpress']);
+        }
+    }
 
     /** The window the Traffic tab reads of the access log. */
     #[Locked]

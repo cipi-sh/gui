@@ -527,6 +527,39 @@ function demoSixTraffic(array $s, string $app, string $range, int $n): array
         'first_at' => gmdate('Y-m-d\TH:i:s\Z', $since + 4), 'last_at' => gmdate('Y-m-d\TH:i:s\Z', $until - 2), 'lines_read' => $req, 'unparsed' => 3, 'truncated' => false];
 }
 
+// ── WordPress ────────────────────────────────────────────────────
+
+function demoSixWpSeed(): array
+{
+    return ['version' => '6.7.1', 'core_update' => ['version' => '6.7.2', 'type' => 'minor'],
+        'plugins' => [
+            ['name' => 'woocommerce', 'status' => 'active', 'version' => '9.4.2', 'update' => 'available', 'update_version' => '9.5.1'],
+            ['name' => 'wordpress-seo', 'status' => 'active', 'version' => '23.9', 'update' => 'available', 'update_version' => '24.0'],
+            ['name' => 'contact-form-7', 'status' => 'active', 'version' => '6.0.1', 'update' => 'none', 'update_version' => ''],
+            ['name' => 'redis-cache', 'status' => 'active', 'version' => '2.5.4', 'update' => 'none', 'update_version' => ''],
+            ['name' => 'classic-editor', 'status' => 'inactive', 'version' => '1.6.5', 'update' => 'available', 'update_version' => '1.6.7'],
+            ['name' => 'akismet', 'status' => 'inactive', 'version' => '5.3.5', 'update' => 'none', 'update_version' => ''],
+        ],
+        'themes' => [
+            ['name' => 'twentytwentyfive', 'status' => 'active', 'version' => '1.0', 'update' => 'none', 'update_version' => ''],
+            ['name' => 'twentytwentyfour', 'status' => 'inactive', 'version' => '1.2', 'update' => 'available', 'update_version' => '1.3'],
+        ],
+        'snapshots' => [
+            ['id' => '20261212-031502', 'what' => 'plugins', 'reason' => 'before update', 'at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 7), 'version' => '6.7.1', 'paths' => ['wp-content/plugins'], 'db_bytes' => 18_400_000, 'files_bytes' => 61_200_000],
+            ['id' => '20261128-031455', 'what' => 'core', 'reason' => 'before update', 'at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 21), 'version' => '6.7.0', 'paths' => ['wp-admin', 'wp-includes', '*.php'], 'db_bytes' => 18_100_000, 'files_bytes' => 24_800_000],
+        ]];
+}
+
+function demoSixWpStatus(array $s, string $app): array
+{
+    $wp = $s['six']['wp'][$app] ?? demoSixWpSeed();
+    $avail = fn ($rows) => count(array_filter($rows, fn ($r) => $r['update'] === 'available'));
+
+    return ['app' => $app, 'domain' => $s['apps'][$app]['info']['domain'] ?? "{$app}.example.com", 'wordpress' => true, 'wp_cli' => true, 'version' => $wp['version'], 'managed' => 'files',
+        'site_url' => 'https://'.($s['apps'][$app]['info']['domain'] ?? "{$app}.example.com"), 'core_update' => $wp['core_update'], 'plugins' => $wp['plugins'], 'themes' => $wp['themes'],
+        'updates' => ($wp['core_update'] ? 1 : 0) + $avail($wp['plugins']) + $avail($wp['themes']), 'can_update' => true, 'snapshots' => count($wp['snapshots'])];
+}
+
 /** @return array{0: int, 1: array}|null */
 function demoSixRoute(string $method, string $route, array $body, array $query, array &$s, array &$state, string $profile): ?array
 {
@@ -772,6 +805,35 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
         if ($method === 'GET' && $sub === '/errors') {
             return [200, ['data' => ['app' => $app, 'errors' => array_values(array_filter(demoSixScanIssues($app, $scan), fn ($it) => $it['category'] === 'errors'))]]];
         }
+    }
+
+    // ── WordPress ──
+    if ($app !== null && $method === 'DELETE' && preg_match('#^/apps/[a-z0-9]+/wordpress/_demo$#', $route) === 1) {
+        unset($s['six']['wp'][$app]);   // only in the demo: as seeded
+
+        return [200, ['data' => ['reset' => true]]];
+    }
+    if ($app !== null && preg_match('#^/apps/[a-z0-9]+/wordpress(/[a-z-]+)?$#', $route, $mm) === 1) {
+        if ($app !== 'blog') {
+            return [422, ['error' => "'{$app}' does not run WordPress (no wp-load.php where it is served from)"]];
+        }
+        $sub = $mm[1] ?? '';
+        $wp = $s['six']['wp'][$app] ?? demoSixWpSeed();
+
+        return match (true) {
+            $method === 'GET' && $sub === '' => [200, ['data' => demoSixWpStatus($s, $app)]],
+            $method === 'GET' && $sub === '/snapshots' => [200, ['data' => $wp['snapshots']]],
+            $method === 'POST' && $sub === '/update' => $job('wp.update', ['app' => $app, 'what' => $body['what'] ?? 'all', 'only' => $body['only'] ?? null, 'no_snapshot' => ! empty($body['no_snapshot'])]),
+            $method === 'POST' && $sub === '/update-db' => $job('wp.update.db', ['app' => $app]),
+            $method === 'POST' && $sub === '/rollback' => $job('wp.rollback', ['app' => $app, 'snapshot' => $body['snapshot'] ?? null]),
+            $method === 'POST' && $sub === '/login' => [200, ['data' => ['app' => $app, 'user' => (string) ($body['user'] ?? 'admin'), 'url' => 'https://blog.example.com/wp-login.php?cipi-login='.bin2hex(random_bytes(16)), 'expires_in' => 60, 'once' => true]]],
+            default => [404, ['error' => 'No such WordPress route']],
+        };
+    }
+    if ($is('GET', '/wordpress')) {
+        $st = demoSixWpStatus($s, 'blog');
+
+        return [200, ['data' => ['wp_cli' => true, 'apps' => isset($s['apps']['blog']) ? [array_intersect_key($st, array_flip(['app', 'domain', 'version', 'managed', 'updates', 'core_update', 'can_update', 'snapshots']))] : []]]];
     }
 
     // ── Traffic ──
@@ -1052,6 +1114,52 @@ function demoSixJob(array &$s, string $op, array $p): array
             return [true, "→ Installing the engines (".($p['engines'] ?? 'standard').")\n  ✓ nuclei\n  ✓ testssl.sh\n  ✓ trivy\n  ✓ wpscan\n✓ Installed", null];
         case 'secscan.tools.update':
             return [true, "→ Nuclei's templates\n  ✓ up to date\n→ WPScan's database\n  ✓ up to date", null];
+        case 'wp.update':
+            $wp = $s['six']['wp'][$app] ?? demoSixWpSeed();
+            $what = (string) ($p['what'] ?? 'all');
+            $only = array_filter(is_array($p['only'] ?? null) ? $p['only'] : explode(',', (string) ($p['only'] ?? '')));
+            $snap = null;
+            if (empty($p['no_snapshot'])) {
+                $snap = gmdate('Ymd-His');
+                array_unshift($wp['snapshots'], ['id' => $snap, 'what' => $what, 'reason' => 'before update', 'at' => gmdate('Y-m-d\TH:i:s\Z'), 'version' => $wp['version'], 'paths' => $what === 'core' ? ['wp-admin', 'wp-includes', '*.php'] : ['wp-content/'.($what === 'all' ? '' : $what)], 'db_bytes' => 18_500_000, 'files_bytes' => 52_000_000]);
+                $wp['snapshots'] = array_slice($wp['snapshots'], 0, 5);
+            }
+            $done = [];
+            if (in_array($what, ['core', 'all'], true) && $wp['core_update']) {
+                $done[] = "core {$wp['version']} → {$wp['core_update']['version']}";
+                $wp['version'] = $wp['core_update']['version'];
+                $wp['core_update'] = null;
+            }
+            foreach (['plugins', 'themes'] as $kind) {
+                if (! in_array($what, [$kind, 'all'], true)) {
+                    continue;
+                }
+                foreach ($wp[$kind] as &$row) {
+                    if ($row['update'] === 'available' && ($only === [] || in_array($row['name'], $only, true))) {
+                        $done[] = "{$row['name']} {$row['version']} → {$row['update_version']}";
+                        $row['version'] = $row['update_version'];
+                        $row['update'] = 'none';
+                        $row['update_version'] = '';
+                    }
+                }
+                unset($row);
+            }
+            $s['six']['wp'][$app] = $wp;
+
+            return [true, "→ WordPress of '{$app}'\n".($snap ? "  ✓ snapshot {$snap} (database and files)\n" : '').implode('', array_map(fn ($l) => "  ✓ {$l}\n", $done ?: ['nothing to update']))."  ✓ the site answers (200)\n✓ Updated", ['ok' => true, 'snapshot' => $snap]];
+        case 'wp.update.db':
+            return [true, "✓ WordPress database is up to date", null];
+        case 'wp.rollback':
+            $wp = $s['six']['wp'][$app] ?? demoSixWpSeed();
+            $id = $p['snapshot'] ?? ($wp['snapshots'][0]['id'] ?? null);
+            foreach ($wp['snapshots'] as $snap) {
+                if ($snap['id'] === $id) {
+                    $wp['version'] = $snap['version'];
+                }
+            }
+            $s['six']['wp'][$app] = $wp;
+
+            return [true, "→ Back to snapshot {$id}\n  ✓ database\n  ✓ files\n  ✓ the site answers (200)\n✓ Restored", ['restored' => $id]];
         case 'traffic.timing.set':
             $s['six']['trTiming'] = ! empty($p['enabled']);
 

@@ -230,6 +230,30 @@ async def traffic(page):
     check('traffic: without timing in the log, it says where it is turned on', await page.get_by_text('from the server’s').count() == 1)
 
 
+async def wordpress(page):
+    demo('DELETE', '/fra1/api/apps/blog/wordpress/_demo')
+    await page.goto(BASE + '/apps/blog?server=1&tab=wordpress', wait_until='networkidle')
+    plugins = page.locator('section', has_text='Plugins').filter(has=page.get_by_role('table'))
+    await expect(plugins.get_by_text('woocommerce')).to_be_visible(timeout=12000)
+    check('wordpress: core, plugins and themes with what waits', await page.get_by_text('3 updates wait').count() == 1)
+    await plugins.get_by_role('checkbox', name='Update woocommerce').click()
+    await plugins.get_by_role('button', name='Update 1 ticked').click()
+    await job_done(page)
+    await expect(page.get_by_text('2 updates wait')).to_be_visible(timeout=12000)
+    check('wordpress: one plugin ticked is the one updated, with a snapshot first', await plugins.locator('tr', has_text='woocommerce').get_by_text('9.5.1').count() == 1 and await page.locator('section', has_text='Snapshots').locator('tbody tr').count() == 3)
+    await page.locator('section', has_text='Snapshots').locator('tbody tr').first.get_by_role('button', name='Go back').click()
+    await page.get_by_role('alertdialog').get_by_role('button', name='Go back').click()
+    await job_done(page)
+    check('wordpress: back to a snapshot', True)
+    await page.get_by_role('button', name='Sign in to wp-admin').click()
+    await page.get_by_role('dialog').get_by_role('button', name='Make the link').click()
+    link = page.get_by_role('link', name='Open wp-admin')
+    await expect(link).to_be_visible(timeout=12000)
+    check('wordpress: a link into wp-admin, shown once', 'cipi-login=' in (await link.get_attribute('href') or ''))
+    await page.get_by_role('button', name='I have copied it').click()
+    demo('DELETE', '/fra1/api/apps/blog/wordpress/_demo')
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
@@ -237,6 +261,7 @@ async def main():
         await optimizer(page)
         await analytics(page)
         await traffic(page)
+        await wordpress(page)
         done(page)
 
 asyncio.run(main())
