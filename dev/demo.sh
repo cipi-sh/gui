@@ -18,7 +18,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${ROOT}/dev/host"
 API_PORT="${CIPI_DEMO_API_PORT:-8787}"
 GUI_PORT="${CIPI_DEMO_GUI_PORT:-8000}"
-URL_PATTERN="${CIPI_DEMO_URL:-http://127.0.0.1:${API_PORT}/{profile}}"
+# Not in one ${…:-…}: the brace of {profile} would close it, and a URL given would end in "}".
+DEFAULT_URL="http://127.0.0.1:${API_PORT}/{profile}"
+URL_PATTERN="${CIPI_DEMO_URL:-$DEFAULT_URL}"
 
 if [[ ! -f "${HOST}/artisan" ]]; then
     "${ROOT}/dev/setup.sh"

@@ -267,7 +267,8 @@ class Settings extends Screen
             'isAdmin' => Access::isAdmin($user),
             'role' => Access::role($user),
             'twoFactorRequired' => Panel::enforceTwoFactor(),
-            'sso' => $this->sso(),
+            // How single sign-on is set up, for the card only admins have.
+            'sso' => Access::isAdmin($user) ? $this->sso() : null,
             'versions' => $rows,
             'zones' => $zones,
             'locales' => Lang::options(),
@@ -275,10 +276,11 @@ class Settings extends Screen
             'browserLocale' => Lang::LOCALES[$browser] ?? Lang::LOCALES[Lang::DEFAULT],
             // The QR code as a picture: the page shows it, it does not read its markup.
             'qr' => $this->qrCodeSvg ? 'data:image/svg+xml;base64,'.base64_encode($this->qrCodeSvg) : null,
-            'urls' => [
+            // The panel's own pages, for the card only admins have.
+            'urls' => Access::isAdmin($user) ? [
                 'team' => route('cipi-gui.team'),
                 'integrations' => route('cipi-gui.integrations'),
-            ],
+            ] : [],
         ]);
     }
 }

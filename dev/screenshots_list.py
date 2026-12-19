@@ -100,6 +100,22 @@ SHOTS = {
     'server-backups-s3': dict(path='/server/3?tab=backups', resets=[('DELETE', '/staging/api/backups/_demo')], steps=[('click', 'Set up backups', 1500), ('wait', 'Add an S3 bucket'), ('click', 'Add an S3 bucket', 1200)], frame=dict(cards=['Destinations']), max_h=880),
     'server-backups-sftp': dict(path='/server/1?tab=backups', frame=dict(cards=['Destinations'])),
 
+    # ── Cipi 6 (the docs of each feature) ──
+    'app-shield': dict(path='/apps/shop?server=1&tab=shield', frame=dict(head=True, cards=['Web application firewall', 'Try a request']), max_h=1100),
+    'app-scanner': dict(path='/apps/shop?server=1&tab=scanner', frame=dict(head=True, cards=['When it scans', 'Issues']), max_h=1300),
+    'app-optimizer': dict(path='/apps/shop?server=1&tab=optimizer', frame=dict(head=True, cards=['Page rules', 'Redirects']), max_h=1200),
+    'app-analytics': dict(path='/apps/shop?server=1&tab=analytics', frame=dict(head=True, cards=['Visitors', 'Requests']), max_h=1100),
+    'app-wordpress': dict(path='/apps/blog?server=1&tab=wordpress', frame=dict(head=True, cards=['Core', 'Plugins']), max_h=1100),
+    'server-balancers': dict(path='/server/1?tab=balancers', frame=dict(head=True, cards=['Balancers'])),
+    'server-pitr': dict(path='/server/1?tab=engines', frame=dict(cards=['Point-in-time recovery', 'Slow query log'])),
+    'server-mailer': dict(path='/server/1?tab=mailer', frame=dict(head=True, cards=['Domains', 'Users']), max_h=1100),
+    'server-storage': dict(path='/server/1?tab=storage', frame=dict(head=True, cards=['Buckets', 'Keys']), max_h=1100),
+    'server-docker': dict(path='/server/1?tab=docker', frame=dict(head=True, cards=['Services', 'Private registries'])),
+    'server-docker-compose': dict(path='/server/1?tab=docker', steps=[
+        ('click', 'Add a service', 1200), ('css', '[role=dialog] [role=tab]:text-is("Compose")'), ('fill', '#dk-name', 'analytics'),
+        ('fill', '#dk-compose', 'services:\n  umami:\n    image: ghcr.io/umami-software/umami:postgresql-latest\n    ports: ["3000"]\n    environment:\n      DATABASE_URL: postgresql://umami:${DB_PASSWORD}@db:5432/umami\n    depends_on: [db]\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${DB_PASSWORD:?}\n    volumes: ["db:/var/lib/postgresql/data"]\nvolumes:\n  db: {}\n'), ('fill', '#dk-env', 'DB_PASSWORD=9f2c41e7b05a83d6'), ('click', 'Check'), ('wait', 'Taken: what it will run'), ('wait', 400),
+    ], frame=dict(dialog=True), vh=1700, pad=0),
+
     # ── The panel ──
     'passkeys': dict(path='/settings', vw=1100, frame=dict(cards=['Passkeys'])),
     'passkeys-lp': dict(path='/settings', vw=1100, frame=dict(cards=['Passkeys']), aspect=LP),

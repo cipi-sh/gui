@@ -136,13 +136,13 @@ class Release450Test extends TestCase
     public function a_row_moved_is_one_change_and_the_order_is_saved_with_it(): void
     {
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
-            ->assertSee('data-env-grip="APP_NAME"')
-            ->assertSee('drag ⠿ to reorder');
+            ->assertPageSays(['data-env-grip=', 'drag ⠿ to reorder']);
 
         $page->call('moveEnvRow', 2, 0);
         $this->assertSame(['DB_HOST', 'APP_NAME', 'APP_ENV'], array_column($page->get('envRows'), 'key'));
         $this->assertSame(1, $page->instance()->envChangeCount());
-        $page->assertSee('1 unsaved change · new order');
+        $page->assertData('tab.changes', 1)->assertData('tab.order_changed', true)
+            ->assertPageSays(["':count unsaved change'", 'view.order_changed ? ` · ${t(\'new order\')}`']);
 
         $page->call('saveEnv')->assertDispatched('notify', type: 'success');
         $this->assertSame(['order' => ['DB_HOST', 'APP_NAME', 'APP_ENV']], $this->envPut());
@@ -176,11 +176,10 @@ class Release450Test extends TestCase
     public function rows_are_moved_and_removed_by_key_and_keep_their_values(): void
     {
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'env')
-            // Each row is keyed by its place too, so one that moves is drawn again (4.5.1).
-            ->assertSee('wire:key="env-2-DB_HOST"')
+            ->assertSet('envRows.2.key', 'DB_HOST')
             ->call('moveEnvKey', 'DB_HOST', 'APP_NAME')
-            ->assertSee('wire:key="env-0-DB_HOST"')
-            ->assertSee('wire:model.live.debounce.400ms="envRows.0.value"');
+            // The row moves with its value: the field at its new place is the one bound to it.
+            ->assertSet('envRows.0.key', 'DB_HOST')->assertSet('envRows.0.value', '127.0.0.1');
         $this->assertSame(['DB_HOST' => '127.0.0.1', 'APP_NAME' => 'Shop', 'APP_ENV' => 'production'], array_column($page->get('envRows'), 'value', 'key'));
 
         $page->call('moveEnvKey', 'NOPE', 'APP_NAME')->call('moveEnvKey', 'APP_NAME', 'NOPE')->call('removeEnvKey', 'NOPE');
@@ -209,13 +208,11 @@ class Release450Test extends TestCase
         $this->status['paused_commit'] = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('data-deploy-paused')
-            ->assertSee('Automatic deploys paused on commit')
-            ->assertSee('a1b2c3d4e5f6')
-            ->assertSee('Resume automatic deploys')
+            ->assertData('head.paused_commit', 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678')
+            ->assertPageSays(['{head.paused_commit && (', 'Automatic deploys paused on commit'])
+            ->assertPageSays('Resume automatic deploys')
             ->call('setTab', 'deploy')
-            ->assertSee('Resume automatic deploys')
-            ->assertDontSee('Unlock a stuck deploy')
+            ->assertPageSays('Resume automatic deploys')
             ->call('unlockDeploy')
             ->assertSet('jobLabel', 'Resume automatic deploys');
     }
@@ -226,7 +223,7 @@ class Release450Test extends TestCase
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->assertDontSee('data-deploy-paused')
             ->call('setTab', 'deploy')
-            ->assertSee('Unlock a stuck deploy');
+            ->assertPageSays('Unlock a stuck deploy');
     }
 
     // ── Basic auth ───────────────────────────────────────────────────
@@ -296,7 +293,9 @@ class Release450Test extends TestCase
     {
         $this->profiles = [$this->profile('plain'), $this->profile('big', ['storage/app/uploads'])];
         $page = TestableScreen::query(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('1 path left out');
+            ->assertListed('tab.backups.profiles', ['name' => 'big', 'leftOut' => ['storage/app/uploads']])
+            ->assertListed('tab.backups.profiles', ['name' => 'plain', 'leftOut' => []])
+            ->assertPageSays("':count path left out'");
 
         // A profile without them: an older server is never sent the field.
         $page->call('openBackupForm', 'plain')->assertSet('bpExcludePaths', '')->call('saveBackupProfile')->assertHasNoErrors();

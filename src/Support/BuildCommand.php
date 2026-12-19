@@ -36,7 +36,7 @@ class BuildCommand
         return null;
     }
 
-    /** Validation rule for Livewire / Laravel validators. */
+    /** Validation rule for the screens' Laravel validators. */
     public static function rule(): \Closure
     {
         return function (string $attribute, mixed $value, \Closure $fail): void {

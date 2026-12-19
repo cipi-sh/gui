@@ -144,17 +144,15 @@ class Release420Test extends TestCase
     {
         $page = TestableScreen::open(Apps::class)->call('loadApps')
             ->assertSee('shop.example.com')
-            ->assertSee('wire:init="loadLastDeploys"')   // asked after the list, not with it
+            ->assertPageSays('loadLastDeploys')   // asked after the list, not with it
             ->assertSet('deploysLoaded', false);
         $this->assertSame(0, $this->sent('GET', '/api/deploys/last'));
 
         $page->call('loadLastDeploys')
-            ->assertSet('deploysSupported', true)
-            ->assertSee('data-last-deploy')
-            ->assertSee('Last deploy')
-            ->assertSee('never')                                            // blog was never deployed
-            ->assertSee('Deploy OK · release 31 · took 1m'."\u{00A0}".'16s · by a Git push')
-            ->assertDontSee('wire:init="loadLastDeploys"');
+            ->assertSet('deploysSupported', true)->assertSet('deploysLoaded', true)
+            ->assertPageSays(['Last deploy', '<LastDeploy cell={row.last_deploy} loaded={st.deploysLoaded} />'])
+            ->assertListed('rows', ['app' => 'blog', 'last_deploy.state' => 'none'])    // blog was never deployed
+            ->assertSee('Deploy OK · release 31 · took 1m'."\u{00A0}".'16s · by a Git push');
         $this->assertSame(1, $this->sent('GET', '/api/deploys/last'));
     }
 
@@ -174,8 +172,7 @@ class Release420Test extends TestCase
     public function a_database_linked_to_a_custom_app_shows_in_the_apps_list(): void
     {
         TestableScreen::open(Apps::class)->call('loadApps')
-            ->assertSee('data-linked-dbs')
-            ->assertSee('wpblog');
+            ->assertListed('rows', ['app' => 'blog', 'linked.0.name' => 'wpblog']);
     }
 
     // ── deploy durations ──────────────────────────────────────────────
@@ -241,11 +238,10 @@ class Release420Test extends TestCase
     public function the_databases_page_shows_the_app_of_each_database_and_links_one(): void
     {
         $page = TestableScreen::open(Databases::class)->call('loadDatabases')
-            ->assertSee('data-db-app')
-            ->assertSee('linked')
+            ->assertListed('rows', ['name' => 'wpblog', 'app' => 'blog', 'link' => 'linked'])
             ->call('openLink', 'wpblog', 'mariadb', $this->server->id)
             ->assertSet('linkName', 'wpblog')->assertSet('linkApp', 'blog')
-            ->assertSee('Remove the link');
+            ->assertPageSays('Remove the link');
 
         // An app that is not one of the server's is refused before anything is sent.
         $page->set('linkApp', 'ghost')->call('saveLink')->assertHasErrors('linkApp');
@@ -262,7 +258,7 @@ class Release420Test extends TestCase
     public function a_database_is_created_for_an_app(): void
     {
         TestableScreen::open(Databases::class)->call('loadDatabases')->call('openCreate')
-            ->assertSee('Belongs to app')
+            ->assertPageSays('Belongs to app')
             ->set('dbName', 'wpshop')->set('dbApp', 'blog')
             ->call('createDatabase')->assertHasNoErrors();
 
@@ -318,10 +314,10 @@ class Release420Test extends TestCase
     {
         $page = TestableScreen::open(Databases::class)->call('loadDatabases')
             ->call('openRestore', 'wpblog', 'mariadb', $this->server->id)
-            ->assertSee('Upload a dump')
+            ->assertPageSays('Upload a dump')
             ->call('setRestoreMode', 'upload')->assertSet('restoreMode', 'upload')
-            ->assertSee('up to 2 GB')
-            ->assertSee('x-data="cipiDumpUpload(');
+            ->assertData('upload.maxLabel', '2 GB')->assertData('upload.maxSize', 2147483648)
+            ->assertPageSays('{ max: d.upload!.maxLabel }');
 
         $page->call('restoreFromUpload', self::UPLOAD)->assertHasErrors('restoreConfirmation');
         $page->call('restoreFromUpload', '../../etc/passwd')->assertHasErrors('restoreUpload');
@@ -339,7 +335,7 @@ class Release420Test extends TestCase
         TestableScreen::open(Databases::class)->call('loadDatabases')
             ->call('openRestore', 'wpblog', 'mariadb', $this->server->id)
             ->assertDontSee('Upload a dump')
-            ->assertSee('Dump file on the server')
+            ->assertPageSays('Dump file on the server')
             ->call('setRestoreMode', 'upload')->assertSet('restoreMode', 'file');
     }
 
@@ -360,7 +356,7 @@ class Release420Test extends TestCase
     public function node_runtimes_are_installed_upgraded_and_removed_from_the_node_tab(): void
     {
         $page = TestableScreen::query(['tab' => 'node'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('Install a Node major')->assertSee('System Node')
+            ->assertPageSays('Install a Node major')->assertPageSays('System Node')
             ->assertSet('nodeInstallMajor', '26');                       // 22 and 24 are installed
 
         $page->call('installNode');
@@ -382,11 +378,11 @@ class Release420Test extends TestCase
     public function the_backups_tab_is_a_matrix_of_profiles_apps_and_databases(): void
     {
         $page = TestableScreen::query(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('What is backed up, by which profile')
-            ->assertSee('data-backup-profile="default"')->assertSee('data-backup-profile="fast-db"')
-            ->assertSee('data-backup-state="ok"')->assertSee('data-backup-state="overdue"')
+            ->assertPageSays('What is backed up, by which profile')
+            ->assertListed('tab.backups.profiles', ['name' => 'default', 'state' => 'ok'])
+            ->assertListed('tab.backups.profiles', ['name' => 'fast-db', 'state' => 'overdue'])
             ->assertSee('every 30 min')->assertSee('daily')->assertSee('28 days')->assertSee('48 runs')
-            ->assertSee('tmp_scratch')->assertSee('not backed up')
+            ->assertSee('tmp_scratch')->assertPageSays('not backed up')
             ->assertSee('acme-backups')
             ->assertDontSee('aws_secret');
 
@@ -437,7 +433,7 @@ class Release420Test extends TestCase
         $this->missing = ['/api/backups'];
 
         TestableScreen::query(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('Not available on this server')->assertSee('backups-manage')->assertDontSee('5.9.0');
+            ->assertPageSays('Not available on this server')->assertPageSays('backups-manage')->assertDontSee('5.9.0');
     }
 
     // ── saved commands ────────────────────────────────────────────────
@@ -446,7 +442,7 @@ class Release420Test extends TestCase
     public function admins_edit_the_saved_artisan_commands_the_defaults_included(): void
     {
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'artisan')
-            ->assertSee('migrate:status')->assertSee('Edit list')
+            ->assertSee('migrate:status')->assertPageSays('Edit list')
             ->call('editPresets', 'artisan')->assertSet('presetEditing', 'artisan')
             ->set('presetDraft', 'php artisan horizon:terminate')->call('addPreset', 'artisan')
             ->assertHasNoErrors()->assertSee('horizon:terminate');
@@ -496,17 +492,14 @@ class Release420Test extends TestCase
     #[Test]
     public function confirmations_use_the_panels_dialog_not_the_browsers(): void
     {
-        $this->get('/databases')->assertOk()
-            ->assertSee('id="cipi-confirm"')
-            ->assertSee('data-cipi-confirm-script');
-
+        // The panel's own dialog (components/confirm.tsx): no page calls the browser's confirm().
+        $this->screenOf($this->get('/databases'), 'databases');
         TestableScreen::open(Databases::class)->call('loadDatabases')
-            ->assertSee('data-confirm="Generate a new password for wpblog?')
-            ->assertDontSee('wire:confirm');
+            ->assertPageSays(['useConfirm', "title: t('Generate a new password for :name?', { name: db.name })"]);
 
-        foreach (glob(Theme::packageRoot().'/resources/views/{livewire,partials,components}/*.blade.php', GLOB_BRACE) as $view) {
-            if (! str_ends_with($view, 'confirm-dialog.blade.php')) {
-                $this->assertStringNotContainsString('wire:confirm', (string) file_get_contents($view), basename($view).' still opens the browser\'s confirm()');
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(Theme::packageRoot().'/resources/js', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if (preg_match('/\.tsx?$/', (string) $file)) {
+                $this->assertDoesNotMatchRegularExpression('/\bwindow\.confirm\s*\(|(?<![\w.])confirm\s*\(\s*[\'"`]/', (string) file_get_contents((string) $file), basename((string) $file).' opens the browser\'s confirm()');
             }
         }
     }

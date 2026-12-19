@@ -127,12 +127,11 @@ class Release4160Test extends TestCase
         $this->app('blog', 'env')
             ->assertSet('activeTab', 'env')
             ->assertSet('envLoaded', true)
-            ->assertSee('data-env-type="wordpress"')
+            ->assertData('head.type', 'wordpress')
             ->assertSee('WP_HOME');
 
         $this->app('blog', 'run')
-            ->assertSee('data-run-type="wordpress"')
-            ->assertSee('data-run-wpcli')
+            ->assertData('tab.preset_kind', 'run-wordpress')
             ->assertSee('wp plugin list')
             ->assertDontSee('composer dump-autoload --optimize')   // Laravel's list
             ->call('useRunPreset', 'wp cache flush')
@@ -140,10 +139,9 @@ class Release4160Test extends TestCase
 
         $this->app('blog', 'deploy')
             ->assertSet('deployConfigLoaded', true)
-            ->assertSee('data-deploy-pipeline="wordpress"')
-            ->assertSee('data-dc-node-build')
-            ->assertDontSee('data-dc-migrate')
-            ->assertDontSee('Extra Artisan commands')
+            // No artisan hooks outside Laravel: the page draws WordPress' recipe — the releases, the clocks, the asset build.
+            ->assertData('head.type', 'wordpress')
+            ->assertPageSays(["{type !== 'laravel' ? (", "type === 'wordpress' ? t('The build of the theme or the plugins, run in every release.')"])
             ->set('dcKeepReleases', '3')
             ->set('dcNodeBuild', 'npm ci && npm run build')
             ->call('saveDeployConfig')
@@ -159,14 +157,14 @@ class Release4160Test extends TestCase
     public function a_symfony_app_is_offered_its_console_and_has_migrations_to_turn_off(): void
     {
         $this->app('api', 'run')
-            ->assertSee('data-run-type="symfony"')
+            ->assertData('tab.preset_kind', 'run-symfony')
             ->assertSee('php bin/console cache:clear')
             ->assertDontSee('wp plugin list');
 
         $this->app('api', 'deploy')
-            ->assertSee('data-deploy-pipeline="symfony"')
-            ->assertSee('data-dc-migrate')
-            ->assertSee('data-dc-node-build')
+            ->assertData('head.type', 'symfony')
+            ->assertSet('dcMigrate', fn ($v) => ! empty($v))
+            ->assertPageSays(["type === 'symfony' ? t('Run Doctrine migrations')", "{...b.text('dcNodeBuild')}"])
             ->set('dcMigrate', false)
             ->call('saveDeployConfig')
             ->assertHasNoErrors();
@@ -196,23 +194,23 @@ class Release4160Test extends TestCase
     public function the_webhook_card_keeps_the_secret_off_the_page_until_it_is_asked_for(): void
     {
         $page = $this->app('shop', 'deploy')
-            ->assertSee('data-webhook="server"')
+            ->assertSet('webhook.mode', 'server')
             ->assertSee('https://webhooks.example.com/shop')
-            ->assertSee('Deploy automatically on push')
-            ->assertSee('data-deploy-intro="auto"')
+            ->assertPageSays(['Deploy automatically on push', "t('Pushes deploy automatically through the webhook.')"])
+            ->assertSet('webhook.auto', true)
             ->assertDontSee('s3cr3t-token');
 
         $page->call('toggleWebhookSecret')->assertSee('s3cr3t-token')
             ->call('toggleWebhookSecret')->assertDontSee('s3cr3t-token');
 
         $page->call('setWebhookAuto', false)
-            ->assertSee('A push is ignored')
-            ->assertSee('data-deploy-intro="manual"');
+            ->assertPageSays('A push is ignored')
+            ->assertSet('webhook.auto', false);
         $this->assertSame(['auto' => false], $this->sent('PUT', '/api/apps/shop/webhook/auto'));
 
         // The provider was not told: the new secret is shown, to be pasted there.
         $page->call('rotateWebhookSecret')
-            ->assertSee('data-webhook-notice')
+            ->assertSet('webhookNotice', fn ($v) => ! empty($v))
             ->assertSee('new-s3cr3t');
     }
 
@@ -221,10 +219,10 @@ class Release4160Test extends TestCase
     {
         $this->app('docs', 'deploy')
             ->assertSet('editPublic', true)
-            ->assertSee('data-deploy-intro="public"')
-            ->assertSee('data-webhook-none')
-            ->assertDontSee('Deploy automatically on push')
-            ->assertSee('Deploy now');
+            ->assertSet('webhook.available', false)
+            ->assertSet('webhook.public', true)
+            ->assertSee('A public repository that is not yours has no webhook')
+            ->assertPageSays(['!hook.available ? (', 'Deploy now']);
     }
 
     #[Test]
@@ -232,10 +230,11 @@ class Release4160Test extends TestCase
     {
         $page = $this->app('shop', 'previews')
             ->assertSet('activeTab', 'previews')
-            ->assertSee('data-previews="ready"')
+            ->assertSet('previewsDomain', fn ($d) => ! empty($d))
+            ->assertListed('previews', ['name' => 'shopfx7asfy', 'branch' => 'feature/x'])
             ->assertSee('feature/x')
             ->assertSee('shop-feature-x-7asfy.example.com')
-            ->assertSee('cipi-preview.yml');
+            ->assertPageSays('cipi-preview.yml');
 
         $page->set('previewBranch', 'main')->call('createPreview')->assertHasErrors('previewBranch');
         $page->set('previewBranch', 'feature/../x')->call('createPreview')->assertHasErrors('previewBranch');
@@ -263,28 +262,27 @@ class Release4160Test extends TestCase
         $this->previews = [];
 
         $this->app('shop', 'previews')
-            ->assertSee('data-previews="no-domain"')
-            ->assertSee('data-previews-no-domain')
-            ->assertDontSee('data-preview-form');
+            ->assertSet('previewsDomain', null)
+            ->assertPageSays('st.previewsLoaded && !st.previewsDomain ? (');
     }
 
     #[Test]
     public function a_preview_says_whose_it_is_and_has_no_previews_of_its_own(): void
     {
         $this->app('shopfx7asfy')
-            ->assertSee('data-preview-of="shop"')
-            ->assertDontSee("setTab('previews')");
+            ->assertSet('app.preview_of', 'shop')
+            ->assertData('tabs', fn (array $tabs) => ! array_key_exists('previews', $tabs));
 
-        $this->app('shop')->assertSee("setTab('previews')");
+        $this->app('shop')->assertData('tabs', fn (array $tabs) => array_key_exists('previews', $tabs));
     }
 
     #[Test]
     public function the_server_has_a_domain_section_and_sets_it_as_a_job(): void
     {
         $page = TestableScreen::query(['tab' => 'domain'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('data-server-domain="on"')
+            ->assertSet('serverDomain.configured', true)
             ->assertSee('*.example.com')
-            ->assertSee('Certificate installed')
+            ->assertPageSays('Certificate installed')
             ->assertSee('shop-feature-x-7asfy.example.com');
 
         $page->set('serverDomainInput', 'not a domain')->call('saveServerDomain')->assertHasErrors('serverDomainInput');
@@ -302,20 +300,20 @@ class Release4160Test extends TestCase
         $this->domain = '';
 
         TestableScreen::query(['tab' => 'domain'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('data-server-domain="off"')
-            ->assertSee('Not set')
-            ->assertSee('Set domain');
+            ->assertSet('serverDomain.configured', false)
+            ->assertPageSays('Not set')
+            ->assertPageSays('Set domain');
     }
 
     #[Test]
     public function the_log_tabs_are_the_logs_of_the_type_of_app(): void
     {
         $viewer = TestableScreen::open(LogViewer::class, ['app' => 'blog', 'serverId' => $this->server->id, 'isCustomApp' => true, 'appType' => 'wordpress'])
-            ->assertSee('data-log-app-type="wordpress"')
+            ->assertSet('appType', 'wordpress')
             ->assertSee('WordPress')
             ->assertDontSee('Laravel')
             ->call('loadLogs')
-            ->assertSee('data-log-own')
+            ->assertSet('ownLog', 'wordpress')
             ->assertSee('PHP-FPM')
             ->assertDontSee('Laravel');
 

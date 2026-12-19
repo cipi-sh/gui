@@ -59,10 +59,11 @@ class AppsFleetTest extends TestCase
             ->assertSet('loading', true)
             ->call('loadApps')
             ->assertSet('loading', false)
-            ->assertSee('shop.example.com')->assertSee('blog.example.com')
+            ->assertListed('rows', ['domain' => 'shop.example.com', 'server_id' => $this->production->id])
+            ->assertListed('rows', ['domain' => 'blog.example.com', 'server_id' => $this->staging->id, 'server_name' => 'staging'])
             ->assertSeeInOrder(['All servers', 'production', 'staging'])
-            ->assertSee('href="'.route('cipi-gui.apps.show', ['name' => 'blog', 'server' => $this->staging->id]).'"')
-            ->assertSee('2 of 2 apps')->assertSee('on 2 servers');
+            ->assertListed('rows', ['app' => 'blog', 'url' => route('cipi-gui.apps.show', ['name' => 'blog', 'server' => $this->staging->id])])
+            ->assertData('visibleCount', 2)->assertData('scopedCount', 2)->assertData('servers', fn (array $s) => count($s) === 2);
     }
 
     #[Test]
@@ -72,10 +73,11 @@ class AppsFleetTest extends TestCase
             ->test(Apps::class)
             ->call('loadApps')
             ->assertSet('scopeServerId', $this->staging->id)
-            ->assertSee('blog.example.com')->assertDontSee('shop.example.com')
-            ->assertSee('1 of 1 apps')->assertSee('Show every server')
+            ->assertListed('rows', ['domain' => 'blog.example.com'])->assertNotListed('rows', ['domain' => 'shop.example.com'])
+            ->assertData('visibleCount', 1)->assertData('scopedCount', 1)
+            ->assertData('scopeServer.name', 'staging')->assertPageSays("t('Show every server')")
             ->call('setScope', 0)
-            ->assertSee('shop.example.com')->assertSee('blog.example.com');
+            ->assertListed('rows', ['domain' => 'shop.example.com'])->assertListed('rows', ['domain' => 'blog.example.com']);
 
         $this->assertSame($this->staging->id, session('cipi_gui_server_id'), '?server= also selects the server for the rest of the panel');
     }
@@ -88,9 +90,9 @@ class AppsFleetTest extends TestCase
         TestableScreen::open(Apps::class)
             ->call('loadApps')
             ->assertSee('shop.example.com')
-            ->assertSee('One server did not answer')
+            ->assertPageSays('One server did not answer')
             ->assertSee('Unable to connect to server')
-            ->assertSee('1 of 1 apps');
+            ->assertData('visibleCount', 1)->assertData('scopedCount', 1);
     }
 
     #[Test]
@@ -126,7 +128,7 @@ class AppsFleetTest extends TestCase
         $form->call('openCreate')
             ->assertSet('user', 'shop')
             ->assertSet('createServerId', $this->staging->id)
-            ->assertSee('Picked up where you left off')
+            ->assertPageSays('Picked up where you left off')
             ->call('clearCreateForm')
             ->assertSet('user', '')
             ->assertSet('createDraft', false);
@@ -135,8 +137,9 @@ class AppsFleetTest extends TestCase
     #[Test]
     public function the_create_dialog_ignores_clicks_outside_it(): void
     {
+        // A dialog with a form is `persistent`: a click outside it is ignored, Close and Escape still close it.
         TestableScreen::open(Apps::class)->call('openCreate')
-            ->assertSee('class="modal-overlay"  x-data')
-            ->assertDontSee('wire:click.self="closeCreate"');
+            ->assertSet('showCreateModal', true)
+            ->assertPageSays(["title={t('Create app')}", "persistent\n            onClose={() => void s.call('closeCreate')}", 'onInteractOutside={(e) => persistent && e.preventDefault()}']);
     }
 }

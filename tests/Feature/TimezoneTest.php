@@ -77,11 +77,14 @@ class TimezoneTest extends TestCase
     {
         $this->actingAs($this->admin());
 
-        $this->get(route('cipi-gui.settings'))->assertOk()
-            ->assertSee('<optgroup label="Europe">')
-            ->assertSee('Europe/Rome')
-            ->assertSee('Use my browser', false)
-            ->assertSee('Accounts start on UTC');
+        $settings = $this->screenOf($this->get(route('cipi-gui.settings')), 'settings');
+        $this->assertSame('UTC', $settings['state']['timezone']);
+        $europe = array_values(array_filter($settings['data']['zones'], fn (array $g) => $g['region'] === 'Europe'));
+        $this->assertContains('Europe/Rome', $europe[0]['zones'] ?? []);
+        $source = \CipiGui\Screens\Testing\PageSource::of('settings');
+        foreach (['<optgroup key={group.region} label={group.region}>', 'Use my browser', 'Accounts start on UTC.'] as $said) {
+            $this->assertStringContainsString($said, $source);
+        }
 
         $zones = Clock::zones();
         $this->assertSame('UTC', array_key_first($zones));

@@ -43,17 +43,20 @@ class SsoTest extends TestCase
     #[Test]
     public function the_login_page_offers_the_button_only_when_sso_is_configured(): void
     {
-        $this->get('/login')->assertOk()
-            ->assertSee('Sign in with Microsoft Entra ID')
-            ->assertSee('href="'.route('cipi-gui.sso.redirect').'"')
-            ->assertSee('Keep me signed in');
+        $login = $this->propsOf($this->get('/login'), 'auth/login');
+        $this->assertTrue($login['sso']);
+        $this->assertSame('Microsoft Entra ID', $login['ssoLabel']);
+        $this->assertSame(route('cipi-gui.sso.redirect', [], false), $login['urls']['sso']);
+        $this->assertFalse($login['ssoOnly'], 'the password form stays, with Keep me signed in');
 
         config()->set('cipi-gui.sso.label', 'Acme SSO');
-        $this->get('/login')->assertSee('Sign in with Acme SSO');
+        $this->assertSame('Acme SSO', $this->propsOf($this->get('/login'), 'auth/login')['ssoLabel']);
 
         config()->set('cipi-gui.sso.issuer', '');
         // "Sign in with a passkey" may be there (4.8.0): no SSO button is what counts.
-        $this->get('/login')->assertOk()->assertDontSee('Sign in with Acme SSO')->assertDontSee('href="'.route('cipi-gui.sso.redirect').'"')->assertSee('Keep me signed in');
+        $login = $this->propsOf($this->get('/login'), 'auth/login');
+        $this->assertFalse($login['sso']);
+        $this->assertFalse($login['ssoOnly']);
         $this->get('/auth/sso')->assertNotFound();
         $this->get('/auth/sso/callback?code=x&state=y')->assertNotFound();
     }
@@ -82,11 +85,9 @@ class SsoTest extends TestCase
         config()->set('cipi-gui.sso.only', true);
         $this->admin();
 
-        $this->get('/login')->assertOk()
-            ->assertSee('Sign in with Microsoft Entra ID')
-            ->assertSee('Password sign-in is off on this panel.')
-            ->assertDontSee('Keep me signed in')
-            ->assertDontSee('name="password"');
+        $login = $this->propsOf($this->get('/login'), 'auth/login');
+        $this->assertTrue($login['sso']);
+        $this->assertTrue($login['ssoOnly'], 'no password form: the page says password sign-in is off');
 
         $this->from('/login')->post('/login', ['email' => 'admin@cipi.local', 'password' => 'secret-password'])
             ->assertRedirect('/login')
@@ -358,20 +359,20 @@ class SsoTest extends TestCase
         $this->member(['sso_subject' => 'sub-mario']);
         $this->actingAs($this->admin());
 
-        $this->get('/settings')->assertOk()
-            ->assertSee('Single sign-on')
-            ->assertSee('Microsoft Entra ID')
-            ->assertSee('login.microsoftonline.com')
-            ->assertSee('acme.com')
-            ->assertSee(route('cipi-gui.sso.callback'))
-            ->assertSee('cipi gui sso set');
-        $this->get('/team')->assertOk()->assertSee('>SSO<', false);
+        $sso = $this->screenOf($this->get('/settings'), 'settings')['data']['sso'];
+        $this->assertTrue($sso['enabled']);
+        $this->assertSame('Microsoft Entra ID', $sso['label']);
+        $this->assertSame('login.microsoftonline.com', $sso['host']);
+        $this->assertContains('acme.com', $sso['domains']);
+        $this->assertSame(route('cipi-gui.sso.callback'), $sso['redirect']);
+        $this->assertStringContainsString('sudo cipi gui sso set', \CipiGui\Screens\Testing\PageSource::of('settings'));
+        \CipiGui\Screens\Testing\TestableScreen::open(\CipiGui\Screens\Team::class)->assertListed('users', ['sso' => true]);
 
         config()->set('cipi-gui.sso.issuer', '');
-        $this->get('/settings')->assertOk()->assertSee('Single sign-on')->assertSee('everyone signs in with email and password');
+        $this->assertFalse($this->screenOf($this->get('/settings'), 'settings')['data']['sso']['enabled']);
 
         $this->actingAs($this->member(['email' => 'user@cipi.local']));
-        $this->get('/settings')->assertOk()->assertDontSee('Single sign-on');
+        $this->assertNull($this->screenOf($this->get('/settings'), 'settings')['data']['sso']);
     }
 
     // ── helpers ──────────────────────────────────────────────────────

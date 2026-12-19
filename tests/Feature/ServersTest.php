@@ -32,13 +32,12 @@ class ServersTest extends TestCase
         Http::fake();
         $this->server();
 
-        $this->actingAs($this->admin())->get('/servers')
-            ->assertOk()
-            ->assertSee('terminal-line prompt">$ sudo cipi api token create --name=gui --abilities=')
-            ->assertDontSee('prompt">$ cipi api</div>')
-            // What Copy and MD hand over is the terminal's data-copy (4.14.2), the command without its prompt.
-            ->assertSee('data-terminal data-copy="sudo cipi api token create --name=gui --abilities=')
-            ->assertDontSee('data-copy="$ ');
+        $data = $this->actingAs($this->admin())->screenOf($this->get('/servers'), 'servers')['data'];
+        // One command; the page shows it after its prompt, and Copy and MD hand it over without it (4.14.2).
+        $this->assertStringStartsWith('sudo cipi api token create --name=gui --abilities=', $data['tokenCommand']);
+        $source = \CipiGui\Screens\Testing\PageSource::of('servers');
+        $this->assertStringContainsString("<Terminal lines={['$ ' + tokenCommand]} title=\"cipi@your-server\" stripPrompt />", $source);
+        $this->assertStringContainsString("const toCopy = stripPrompt ? list.map((l) => l.replace(/^\\$ /, '')).join('\\n') : text;", $source);
     }
 
     #[Test]
@@ -70,7 +69,8 @@ class ServersTest extends TestCase
 
         Http::assertNotSent(fn ($r) => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/api/ip-whitelist'));
 
-        $this->get('/servers')->assertOk()->assertSee('cipi api ip-whitelist add 198.51.100.7');
+        $this->assertSame('198.51.100.7', $this->screenOf($this->get('/servers'), 'servers')['data']['panelIp']);
+        $this->assertStringContainsString('sudo cipi api ip-whitelist add {panelIp}', \CipiGui\Screens\Testing\PageSource::of('servers'));
     }
 
     #[Test]

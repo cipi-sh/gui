@@ -52,10 +52,14 @@ class DatabasesFleetTest extends TestCase
             ->assertSee('shop')->assertSee('apistg')
             ->assertSeeInOrder(['All servers', 'production', 'staging'])
             ->assertSee('MariaDB')->assertSee('PostgreSQL')
-            ->assertSee('3 of 3 databases')->assertSee('on 2 servers')
+            // 3 of 3 databases, on 2 servers: the rows shown and the databases there.
+            ->assertData('rows', fn (array $rows) => count($rows) === 3)->assertData('scopedCount', 3)->assertData('servers', fn (array $s) => count($s) === 2)
+            ->assertPageSays("t(':visible of :total databases', { visible: d.rows.length, total: d.scopedCount })")
             ->call('setScope', $this->staging->id)
-            ->assertSee('apistg')->assertDontSee('842 MB')
-            ->assertSee('port 5432');
+            ->assertListed('rows', ['name' => 'apistg'])->assertNotListed('rows', ['size' => '842 MB'])
+            // One server: its engines by port.
+            ->assertListed('engineCards', ['engine' => 'pgsql', 'port' => 5432])
+            ->assertPageSays('d.scopeId !== 0 && card.port ? ` · ${t(\'port :port\', { port: card.port })}`');
     }
 
     #[Test]

@@ -426,7 +426,7 @@ async def server_docker(page):
     # A compose file: checked first; refused, said; taken, what it runs.
     await page.get_by_role('button', name='Add a service').click()
     dialog = page.get_by_role('dialog')
-    await dialog.get_by_role('tab', name='Compose file').click()
+    await dialog.get_by_role('tab', name='Compose', exact=True).click()
     await dialog.locator('#dk-name').fill('stats')
     await dialog.locator('#dk-compose').fill('services:\n  web:\n    image: nginx:1.27\n    privileged: true\n    volumes:\n      - /etc:/host\n')
     add = dialog.get_by_role('button', name='Add', exact=True)
@@ -451,7 +451,7 @@ async def server_docker(page):
     # From Git: the deploy key of a private repository, then the project.
     await page.get_by_role('button', name='Add a service').click()
     dialog = page.get_by_role('dialog')
-    await dialog.get_by_role('tab', name='Git repository').click()
+    await dialog.get_by_role('tab', name='Git', exact=True).click()
     await dialog.locator('#dk-name').fill('stack')
     await dialog.locator('#dk-git').fill('git@github.com:acme/stack.git')
     await dialog.locator('#dk-path').fill('deploy')

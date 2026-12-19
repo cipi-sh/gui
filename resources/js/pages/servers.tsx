@@ -203,7 +203,8 @@ export default function Servers({ screen }: { screen: ScreenPayload<State, Data>
                         {t('Needs the API on that server (sudo cipi api <domain>). Restrict who can call the API with sudo cipi api ip-whitelist and keep this panel on it.')}{' '}
                         {panelIp && (
                             <>
-                                {t('It calls from')} <Copyable value={panelIp} label={t('Copy IP')} className="font-mono text-foreground" />.
+                                {t('It calls from')} <Copyable value={panelIp} label={t('Copy IP')} className="font-mono text-foreground" /> —{' '}
+                                <code className="font-mono">sudo cipi api ip-whitelist add {panelIp}</code> {t('when you restrict a list that is still open. When a list is already restricted, a successful connection test adds the panel\'s address by itself.')}
                             </>
                         )}
                     </p>

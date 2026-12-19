@@ -49,13 +49,13 @@ class AppConnectionDetailsTest extends TestCase
     {
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->assertSet('app.user', 'shop')
-            ->assertSee('<dt>User</dt>')
-            ->assertSee('data-app-user')
-            ->assertSee('<dt>Server IP</dt>')
-            ->assertSee('data-server-ip')
-            ->assertSee('<span class="copyable-text">203.0.113.24</span>')
-            ->assertSee('<dt>SSH</dt>')
-            ->assertSee('<span class="copyable-text">ssh shop@203.0.113.24</span>')
+            ->assertSee('User')
+            ->assertData('head.app_user', fn ($v) => ! empty($v))
+            ->assertPageSays('Server IP')
+            ->assertData('serverIp', fn ($v) => ! empty($v))
+            ->assertSee('203.0.113.24')
+            ->assertPageSays('SSH')
+            ->assertSee('ssh shop@203.0.113.24')
             ->assertDontSee('data-server-ip-unknown');
     }
 
@@ -65,9 +65,8 @@ class AppConnectionDetailsTest extends TestCase
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->call('setTab', 'artisan')
             ->assertSet('activeTab', 'artisan')
-            ->assertDontSee('<dt>Server IP</dt>')
-            ->assertSee('class="copyable font-mono text-xs text-soft"')
-            ->assertSee('<span class="copyable-text">203.0.113.24</span>');
+            ->assertData('serverIp', '203.0.113.24')
+            ->assertPageSays('{d.serverIp && <Copyable value={d.serverIp} label={t(\'Copy server IP\')} className="text-xs" />}');
     }
 
     #[Test]
@@ -77,7 +76,7 @@ class AppConnectionDetailsTest extends TestCase
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->assertSet('app.user', 'shop')
-            ->assertSee('<span class="copyable-text">ssh shop@203.0.113.24</span>');
+            ->assertSee('ssh shop@203.0.113.24');
     }
 
     #[Test]
@@ -86,13 +85,11 @@ class AppConnectionDetailsTest extends TestCase
         $this->server->forceFill(['ip' => null])->save();
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('data-app-user')
-            ->assertSee('data-server-ip-unknown')
-            ->assertSee('Not known yet')
-            ->assertDontSee('data-ssh-command')
-            ->assertDontSee('<dt>SSH</dt>')
+            ->assertData('head.app_user', fn ($v) => ! empty($v))
+            ->assertData('serverIp', null)
+            ->assertPageSays('Not known yet')
+            ->assertData('sshCommand', null);
             // No request is made to learn it: the page shows what the panel keeps.
-            ->assertDontSee('copyable font-mono text-xs text-soft');
 
         Http::assertNotSent(fn (Request $r) => parse_url($r->url(), PHP_URL_PATH) === '/api/status');
     }
@@ -103,7 +100,7 @@ class AppConnectionDetailsTest extends TestCase
         $this->server->forceFill(['ip' => '2001:db8::24'])->save();
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('<span class="copyable-text">ssh shop@2001:db8::24</span>');
+            ->assertSee('ssh shop@2001:db8::24');
     }
 
     #[Test]
@@ -115,8 +112,8 @@ class AppConnectionDetailsTest extends TestCase
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->assertSet('app.user', 'shop')
-            ->assertSee('data-server-ip-unknown')
-            ->assertDontSee('data-ssh-command')
+            ->assertData('serverIp', null)
+            ->assertData('sshCommand', null)
             ->assertDontSee('evil.example')
             ->assertDontSee('$(id)');
 
@@ -157,14 +154,14 @@ class AppConnectionDetailsTest extends TestCase
         $this->actingAs($member);
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('data-app-user')
-            ->assertSee('<span class="copyable-text">ssh shop@203.0.113.24</span>');
+            ->assertData('head.app_user', fn ($v) => ! empty($v))
+            ->assertSee('ssh shop@203.0.113.24');
 
         // The hint of the unknown address names Connections without linking a page the member cannot open.
         $this->server->forceFill(['ip' => null])->save();
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('data-server-ip-unknown')
-            ->assertSee('Connections by an admin')
-            ->assertDontSee('class="text-link">Connections</a>');
+            ->assertData('serverIp', null)
+            ->assertData('isAdmin', false)
+            ->assertPageSays(['{d.isAdmin ? (', 'Connections by an admin']);
     }
 }

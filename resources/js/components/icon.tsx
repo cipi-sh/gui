@@ -1,6 +1,8 @@
 import {
     Activity,
     Archive,
+    ArchiveX,
+    LifeBuoy,
     ArrowLeftRight,
     BellRing,
     Camera,
@@ -87,6 +89,8 @@ import {
 
 /** The names the screens use for icons (CipiGui\Support\Icons), as lucide draws them. */
 const ICONS: Record<string, LucideIcon> = {
+    'archive-box-x-mark': ArchiveX,
+    lifebuoy: LifeBuoy,
     dashboard: LayoutDashboard,
     server: Server,
     servers: Network,

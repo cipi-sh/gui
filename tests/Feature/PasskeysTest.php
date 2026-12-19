@@ -35,7 +35,8 @@ class PasskeysTest extends TestCase
     #[Test]
     public function the_login_page_offers_a_passkey(): void
     {
-        $this->get(route('cipi-gui.login'))->assertOk()->assertSee('data-passkey-login', false)->assertSee('username webauthn', false);
+        $this->assertTrue($this->propsOf($this->get(route('cipi-gui.login')), 'auth/login')['passkeys']);
+        $this->assertStringContainsString("autoComplete={withPasskeys ? 'username webauthn' : 'username'}", (string) file_get_contents(dirname(__DIR__, 2).'/resources/js/pages/auth/login.tsx'));
     }
 
     #[Test]
@@ -58,7 +59,7 @@ class PasskeysTest extends TestCase
         $this->assertStringContainsString('BEGIN PUBLIC KEY', $passkey->public_key);
         $this->assertTrue(Passkeys::has($user));
 
-        TestableScreen::open(PasskeyList::class)->assertSee('MacBook')->assertSee('1 passkey');
+        TestableScreen::open(PasskeyList::class)->assertSee('MacBook')->assertData('passkeys', fn (array $p) => count($p) === 1)->assertPageSays("':count passkey'");
     }
 
     #[Test]
@@ -118,7 +119,9 @@ class PasskeysTest extends TestCase
 
         $this->post(route('cipi-gui.login.submit'), ['email' => $user->email, 'password' => 'secret-password'])->assertRedirect(route('cipi-gui.2fa'));
         $this->get(route('cipi-gui.dashboard'))->assertRedirect(route('cipi-gui.2fa'));
-        $this->get(route('cipi-gui.2fa'))->assertOk()->assertSee('Use a passkey')->assertDontSee('one-time-code', false);
+        $page = $this->propsOf($this->get(route('cipi-gui.2fa')), 'auth/two-factor');
+        $this->assertTrue($page['passkey']);
+        $this->assertFalse($page['totp'], 'no code to type: a passkey is the second step');
 
         $options = $this->postJson(route('cipi-gui.2fa.passkey.options'))->assertOk()->json();
         $this->assertCount(1, $options['allowCredentials']);
@@ -143,7 +146,7 @@ class PasskeysTest extends TestCase
 
         // No second factor: the setup page, which offers a passkey too.
         $this->actingAs($user)->get(route('cipi-gui.dashboard'))->assertRedirect(route('cipi-gui.2fa.setup'));
-        $this->get(route('cipi-gui.2fa.setup'))->assertOk()->assertSee('Use a passkey instead');
+        $this->assertTrue($this->propsOf($this->get(route('cipi-gui.2fa.setup')), 'auth/two-factor-setup')['passkeys']);
 
         $device = new SoftAuthenticator;
         $options = $this->postJson(route('cipi-gui.passkeys.register.options'))->assertOk()->json();

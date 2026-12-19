@@ -57,7 +57,10 @@ class SectionNavTest extends TestCase
         $this->server();
         $app = array_merge(...array_values(AppDetail::TAB_GROUPS));
         $tabs = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->instance()->tabs();
-        $this->assertEqualsCanonicalizing(array_keys($tabs), $app);
+        // Every tab of the app is in a group; the groups have no other tab than the WordPress one (Cipi 6),
+        // which a WordPress or a custom PHP app has and this Laravel app does not.
+        $this->assertSame([], array_values(array_diff(array_keys($tabs), $app)));
+        $this->assertSame(['wordpress'], array_values(array_diff($app, array_keys($tabs))));
         $this->assertSame(count($app), count(array_unique($app)));
     }
 
@@ -68,13 +71,11 @@ class SectionNavTest extends TestCase
         session(['cipi_gui_server_id' => $server->id]);
 
         TestableScreen::query(['tab' => 'firewall'])->test(ServerManage::class, ['serverId' => $server->id])
-            ->assertSee('section-nav-column')
-            ->assertSee('section-nav-toggle')
-            ->assertSee('aria-label="Server sections"')
-            ->assertSee('<p class="nav-section">Security</p>')
-            ->assertSee('href="'.route('cipi-gui.dashboard').'" class="section-nav-back"')
-            ->assertSee("wire:click=\"setTab('zt')\"")
-            ->assertDontSee('class="tabs"')
+            ->assertData('sectionNav.ariaLabel', 'Server sections')
+            ->assertData('sectionNav.sections', fn (array $groups) => isset($groups['Security']['firewall']))
+            ->assertData('sectionNav.activeTab', 'firewall')
+            ->assertData('sectionNav.backHref', route('cipi-gui.dashboard'))
+            ->assertPageSays(['setTab', 'SectionNav'])
             ->call('setTab', 'zt')
             ->assertSet('activeTab', 'zt');
     }
@@ -83,7 +84,7 @@ class SectionNavTest extends TestCase
     public function without_a_server_there_is_no_column_so_the_sidebar_keeps_its_labels(): void
     {
         TestableScreen::open(ServerManage::class)
-            ->assertSee('No server selected')
+            ->assertPageSays('No server selected')
             ->assertDontSee('section-nav');
     }
 
@@ -94,10 +95,9 @@ class SectionNavTest extends TestCase
         session(['cipi_gui_server_id' => $server->id]);
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('aria-label="App sections"')
-            ->assertSee('<p class="nav-section">Tools</p>')
-            ->assertSee("wire:click=\"setTab('octane')\"")
-            ->assertSee('<span class="nav-meta">2</span>')
-            ->assertSee('href="'.route('cipi-gui.apps', ['server' => $server->id]).'" class="section-nav-back"');
+            ->assertData('sectionNav.ariaLabel', 'App sections')
+            ->assertPageSays(['Tools', 'setTab'])
+            ->assertData('sectionNav.counts.domains', 2)
+            ->assertData('sectionNav.backHref', route('cipi-gui.apps', ['server' => $server->id]));
     }
 }

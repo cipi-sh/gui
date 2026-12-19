@@ -9,22 +9,23 @@
 
 # Cipi GUI
 
-The optional web control panel for [Cipi](https://cipi.sh): manage one or many Cipi servers from the browser through the [Cipi REST API](https://github.com/cipi-sh/api) — apps, deploys, domains, routing, databases, PHP and Node runtimes, monitoring and API access.
+The optional web control panel for [Cipi](https://cipi.sh): manage one or many Cipi servers from the browser through the [Cipi REST API](https://github.com/cipi-sh/api) — apps, deploys, domains, routing, databases, PHP and Node runtimes, monitoring and API access, and with Cipi 6 the security of every app (Shield, the WAF, the Security Scanner), balancers, the Optimizer, traffic and analytics, Docker services, mail and S3 storage.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/dashboard-light.webp">
   <img alt="Cipi GUI dashboard with three connected servers" src="docs/screenshots/dashboard.webp">
 </picture>
 
-Cipi stays CLI-first. The panel is a thin Laravel + Livewire client of the API: everything it does can still be done with `cipi` over SSH, it keeps no state about your servers besides an encrypted API token, and removing it leaves every server untouched.
+Cipi stays CLI-first. The panel is a thin Laravel client of the API, its pages in React (Inertia + shadcn/ui): everything it does can still be done with `cipi` over SSH, it keeps no state about your servers besides an encrypted API token, and removing it leaves every server untouched.
 
-> Screenshots in this README come from the bundled demo environment (`./dev/demo.sh`) — a stand-in for `cipi api` 1.36 with three fictional servers. See [Local development & demo](#local-development--demo).
+> Screenshots in this README come from the bundled demo environment (`./dev/demo.sh`) — a stand-in for the Cipi API with three fictional servers. See [Local development & demo](#local-development--demo).
 
 ## Requirements
 
 - A Cipi server to host the panel — `cipi gui <domain>` provisions everything
 - **Cipi API** on every server you manage (`cipi api`), ideally API **1.36+** (environment labels — production, staging, … — and `cipi-<env>.yml`); 1.35 / 5.6.4 for cipi.yml plan, apply and auto-apply; 1.34 / 5.6.0 for the build command at creation and the repository access check; 1.33 / 5.5.2 for disk usage; 1.31 / 5.4.1 for everything else
-- PHP 8.3+, Laravel 12 or 13, Livewire 3.6+ or 4 (only relevant for manual installs)
+- What Cipi 6 adds needs **Cipi 6.0.0+ (cipi/api 1.63+)** on that server; a server with an older Cipi keeps the rest, and each new section says what to update
+- PHP 8.3+, Laravel 12 or 13 (only relevant for manual installs). The pages ship built in `dist/`: a server needs no Node
 
 ## Installation
 
@@ -87,7 +88,7 @@ Sections a server's API or token does not support are shown as "not available" o
 | ![Server](docs/screenshots/server-overview.webp) | **Server** — overview, **disk usage** (the filesystem, every app with files, database, total and soft limit, every database per engine), PHP versions, **Node runtimes** (install a major, upgrade to the latest patch with a no-downtime restart of the SSR apps, choose the server default, remove — Cipi 5.9.0+), **backups** (a matrix of every app and database against the backup profiles: what is taken, by which profile, where it goes, when it last ran, what nobody backs up; create, edit, pause, run and verify profiles — Cipi 5.9.0+; set up, S3 buckets, SFTP servers, the encryption key and the retention — Cipi 5.19.0+), database engines, services, healthchecks, monitor, email notifications, SSH keys, Meilisearch, **optional packages** (install, update and remove entries of the server's closed catalog — browsershot, ffmpeg, LibreOffice, Tesseract, CJK fonts, the security scanners Hackly runs… — Cipi 5.14.0+), **certificates** (where they come from — Let's Encrypt or the ACME server of your own CA — and the CAs of your own the server trusts, for a server on a private network — Cipi 5.33.0+), Cloudflare Zero Trust and the API IP whitelist. |
 | ![Connections](docs/screenshots/connections.webp) | **Connections** (admins) — add, edit, rotate tokens, disable or test servers. IPs copy on click, here and on the Dashboard and Server pages. |
 | ![Team](docs/screenshots/team.webp) | **Team** (admins) — every account with its role and access. An **admin** sees and does everything; a **user** gets what an admin grants: **View** or **Manage** on whole servers, and **View, Deploy, Edit, Environment, Logs, Commands, Delete** on single apps. Invite people with a **copyable link** that carries the role and the grants — no email is sent; links work once and expire after 7 days. **Two-factor authentication can be required for every account** (off by default): whoever signs in with a password and has none is taken to its setup before anything else — at sign-in, or at the next page of a session already open — and cannot turn it off; sign-ins through SSO rely on the identity provider's MFA. An admin turns it on once their own 2FA is on, and resets another account's 2FA after a lost phone. `cipi compliance` reports the policy (control `gui_2fa`). |
-| ![Settings](docs/screenshots/settings-2fa.webp) | **Settings** — profile, password (12+ characters, mixed case, number, symbol), TOTP two-factor authentication, passkeys and the account's **time zone** (UTC until chosen; every time the panel shows follows it). Admins also set the **panel** for everyone: fleet view on or off, and whether the Server page is reached from one sidebar entry per server or a picker on the page. |
+| ![Settings](docs/screenshots/settings-2fa.webp) | **Settings** — profile, the account's **language** (English, or one of 38 European languages as their catalogs are filled — see [Translations](#translations)), password (12+ characters, mixed case, number, symbol), TOTP two-factor authentication, passkeys and the account's **time zone** (UTC until chosen; every time the panel shows follows it). Admins also set the **panel** for everyone: fleet view on or off, and whether the Server page is reached from one sidebar entry per server or a picker on the page. |
 | ![Cloudflare: DNS records pointed at the panel's servers](docs/screenshots/infra-cloudflare-dns.webp) | **Infrastructure** (admins) — 28 providers around the servers, from the panel. **Clouds and VPS**: DigitalOcean, Hetzner, AWS (EC2, Lightsail, RDS, Route 53, CloudFront, the cost of the month), Google Cloud, Microsoft Azure, OVHcloud, Vultr, Akamai, Scaleway, Contabo, UpCloud. **Domains and DNS**: Cloudflare (zones, records, proxy, cache, SSL, IP access rules, Workers, Pages, tunnels), Porkbun, Gandi, Namecheap — each can **point a domain to its Cloudflare zone**. **Object storage**: Johnny, Backblaze B2, Wasabi, R2, Spaces, S3 — objects, links that expire, CORS, **keys for one bucket with the app's `.env`**. **Email**: Postmark, Mailgun, Resend, SES — **their DNS published on the Cloudflare zone** in one click. **Monitoring**: Boogle, Oh Dear, Better Stack, Sentry, Datadog, CloudWatch. **Security**: Aikido, Hackly. A DNS record's value can be **a server of the panel by its name** — `mozart` is saved as its IP, A or AAAA by its family — and every list says which server an address is. Any number of accounts per provider. |
 | ![Integrations, grouped: clouds, domains, storage, email, monitoring, security](docs/screenshots/infra-connectors.webp) | **Integrations** (admins) — reached from **Connections**, the sidebar's one entry for what the panel is connected to, whose section column the two pages share: the servers on one side, every provider the panel can drive on the other, whole or one group at a time (clouds and servers, domains and DNS, object storage, email, monitoring, security). A provider's accounts come with **where to make the credentials and the permissions they need**, step by step. An account is checked with the provider before it is saved and kept encrypted; secrets are never sent back (an empty one keeps the stored value). A provider with an account gets an entry of its own in the sidebar, under **Infrastructure**, and a page whose lists are in a section column like a server's. |
 | ![Mailgun: a domain's DNS published on its Cloudflare zone](docs/screenshots/infra-publish-dns.webp) | **Publish DNS on Cloudflare** — a mail domain (Postmark, Mailgun, Resend, SES) or a Hackly target asks for DNS records: one click writes them into the domain's Cloudflare zone, on whichever account of the panel has it. Records already there are kept; a CNAME pointing elsewhere is reported, never overwritten. Registrars (Porkbun, Gandi, Namecheap) **point a domain to its Cloudflare zone** the same way. |
@@ -110,6 +111,25 @@ Sections a server's API or token does not support are shown as "not available" o
 | | **Valkey per app** (Cipi 5.17.0+, cipi/api 1.47+) — Server → Services: every Laravel app with the Valkey it uses — its own instance or the server's shared one, whose password every app on it holds. **Isolate** one app or all of them (keys copied, workers restarted), share again, restart an instance, and **empty the shared instance** once nobody uses it. No password travels through the panel. |
 | | **The server's own name** — next to the name a server has in the panel (`production`), its hostname (`vmi12334`): a column of its own in Connections, on the server page, the dashboard and the server switcher. It is what a notification calls the server — unless Notifications → **Written as** gives it the panel's name in one click, and sets the **time zone** of every notification's `Time:` line. |
 | | **Single sign-on** (opt-in) — "Sign in with Microsoft Entra ID" (Google Workspace, Okta, Keycloak… anything that speaks OpenID Connect) next to the password form, or instead of it with `CIPI_GUI_SSO_ONLY`. Existing accounts are matched by email and linked; people from the allowed domains get a user account with no access on first sign-in; everyone else needs an invite link. The provider's MFA replaces the panel's 2FA step. Set up on the server: `cipi gui sso set --issuer=… --client-id=… --client-secret=…` (Cipi 5.8.2+). |
+
+### With Cipi 6
+
+| | |
+|---|---|
+| ![App → Shield](docs/screenshots/app-shield.webp) | **Shield and the WAF** (an app's Security group) — rate limits per path, addresses allowed and blocked, paths no one may open, bad bots, and Coraza with the OWASP rules in **detect** or **block**: its events, the paths and addresses it stops most, and a **test** of a request before a rule goes live. **Harden** gives an app a sensible start: the rules that fit its type. The server's WAF engine (install, upgrade, what happens if it fails) is under Server → Shield. |
+| ![App → Security Scanner](docs/screenshots/app-scanner.webp) | **Security Scanner** — scans of the app by profile (quick, standard, deep — checks that fit Laravel, Symfony, WordPress, Node, Rust, Go or plain PHP), now or on a schedule, with notifications from a severity up. Each report as JSON, or as a page to print or save as PDF; a **register of issues** (open, acknowledged, fixed, false positive, with a note), the errors found in the app's logs, and the scanners installed on the server. A penetration test (the pentest profile) is only ever run by hand, asks first, and probes only the server's own apps. |
+| ![Server → Balancers](docs/screenshots/server-balancers.webp) | **Balancers** — an HTTP or TCP balancer on a Cipi server in front of apps on others: backends with weights, round robin, least connections or by address, health checks, **drain** a backend before a deploy, **maintenance**, a **canary** share, its domain and HTTPS, the live state of every backend. |
+| ![App → Optimizer](docs/screenshots/app-optimizer.webp) | **Optimizer** — rules that change what nginx sends: text and HTML (with selectors), redirects and URLs, SEO tags, **translations** of whole pages by path, images as WebP/AVIF, deferred scripts and critical CSS. Edited in the page, rule by rule, with a **preview** of a page before and after; every save is a version, and any version comes back. |
+| ![App → Analytics](docs/screenshots/app-analytics.webp) | **Traffic and analytics** — per app, turned on one by one: requests, statuses, unique and returning visitors, top paths, addresses, referrers, countries and agents, over a range you choose, kept up to 24 months in a store of their own. |
+| ![App → WordPress](docs/screenshots/app-wordpress.webp) | **WordPress** — core, plugins and themes with their updates, applied with a **snapshot** first and a way back; a one-time login link for the admin; the commands of WP-CLI. |
+| ![Server → Docker](docs/screenshots/server-docker.webp) | **Docker services** — a preset (Mailpit, Gotenberg, RabbitMQ, MongoDB); **any image**, from Docker Hub or a private registry the server signs in to (the token typed once); or a **Compose project of your own**, from a Git repository (its deploy key shown for a private one) or a compose file pasted or loaded. The server checks a project before it runs it, and says what it will not take (privileged, the host's network, a folder of the server…). Containers, their state and their logs, together or one by one; start, stop, restart, pull, update from the repository. |
+| ![Server → Docker → Compose](docs/screenshots/server-docker-compose.webp) | **A Compose project** — the file is read and checked on the server before anything runs: **Check** says what it would start; its `${VARIABLES}` take the values given beside it; its ports are the server's on 127.0.0.1, for an app to proxy. |
+| ![Server → Point-in-time recovery](docs/screenshots/server-pitr.webp) | **Point-in-time recovery and the slow query log** — a MariaDB or MySQL database as it was at any second of the last days, recovered into a new database (its user and password shown once), from a nightly base and the binary log; the slow queries, grouped by shape, with how often and how long. |
+| ![Server → Mailer](docs/screenshots/server-mailer.webp) | **Cipi Mailer** — authenticated SMTP on the server, for N domains: DKIM, SPF, DMARC and the reverse DNS checked, a port of your own where a provider blocks 25/587, users per domain, a relay, the queue and the log. A password or a DKIM key made now is shown once. |
+| ![Server → Storage](docs/screenshots/server-storage.webp) | **Cipi Storage** — S3 on the server, shared by its apps: buckets with access policies, lifecycle and CORS, public buckets, keys with scopes (the secret shown once), apps linked to a bucket, the endpoint from outside, and a backup profile that keeps the buckets. |
+| | **And on every server** — its **encryption at rest** (the state; unlocking stays on the server), the **SSH port** moved in two steps (moved, then confirmed from a new connection, or put back), **swap** and swappiness, where the **logs are forwarded** (the state and a test), the **visitor's real address** behind a proxy, a CDN, a tunnel or a mesh, and per app the tracking parameters the page cache ignores and the paths it **warms**. |
+
+What Cipi 6 keeps on the server's shell, by design: a disk's key, removing the WAF, the SSH port moved in one step, where the logs are forwarded, a compose file or folder of the server for a Docker project, deleting the recovery bases, removing the mail service or the storage, and a storage key's secret after the answer that made it.
 
 Light and dark themes follow the system preference (toggle in the header), and the layout adapts to phones:
 
@@ -156,6 +176,7 @@ The panel targets **Cipi API 1.36** and degrades per section on older APIs or na
 | Audit trail | `GET /api/audit-log`, `GET /api/audit-log/verify` — ability `audit-view` (API 1.57+); with API 1.58+ and Cipi 5.30.0+ the changes made over SSH, by cron and timers too (`source=all`). Every call carries `X-Cipi-Actor`, the e-mail of who is signed in, and `X-Cipi-Actor-Ip`, the address of their browser |
 | Server domain, webhooks, previews | `GET /api/server/domain`, `PUT/DELETE /api/server/domain` (jobs `server-domain-set`, `server-domain-remove`), `POST /api/server/domain/sync` — abilities `apps-view`, `nginx-manage`; `GET /api/apps/{name}/webhook`, `PUT …/webhook/auto`, `POST …/webhook/rotate` — `apps-edit`; `GET/POST /api/apps/{name}/previews` (job `preview-create`), `PUT /api/previews/{name}/keep`, `DELETE /api/previews/{name}` (job `preview-delete`) — `apps-view`, `apps-create`, `apps-edit`, `apps-delete`; `public` on app create and edit (API 1.53+, Cipi 5.24.0+) |
 | PHP settings, cache cookies | `GET /api/php/ini`, `PUT/DELETE /api/php/ini` (jobs `php-ini-set`, `php-ini-unset`) — abilities `php-view`, `php-manage`; `GET /api/apps/{name}/ini`, `PUT/DELETE /api/apps/{name}/ini` (jobs `app-ini-set`, `app-ini-unset`) — abilities `apps-view`, `apps-edit`; `PUT /api/apps/{name}/cache/cookies` — ability `nginx-manage` (API 1.63+, Cipi 5.35.0+) |
+| Cipi 6 (API 1.63+, Cipi 6.0.0+) | One table, `src/Support/Ops.php`, generated from the API's own (174 operations): `/shield`, `/apps/{name}/shield`, `/waf`, `/apps/{name}/waf`; `/secscan`, `/apps/{name}/secscan`; `/balancers`; `/optimizer`, `/apps/{name}/optimizer`; `/traffic`, `/analytics` and their `/apps/{name}/…`; `/wordpress`, `/apps/{name}/wordpress`; `/docker` (presets, services, `staged/{service}` for a compose file, `keys/{service}`, `registries/{registry}`); `/dbs/pitr`, `/dbs/{name}/pitr`, `/dbs/slowlog`; `/mailer`; `/storage`; `/encryption` (status only); `/ssh/port`; `/swap`; `/logs/forward`; `/firewall/real-ip/…`; `/apps/{name}/cache/params` and `/cache/warm`. Each entry says whether it needs View or Manage, whether it is a job, and which input is a secret (sent once, kept by no screen) |
 | Jobs | `GET /api/jobs/{id}`; reads `repository_access` and `build` from app create / app edit results (API 1.34+, Cipi 5.6.0+) and the outcome of a cipi.yml apply (API 1.35+, Cipi 5.6.4+) |
 
 `cipi disk` is in the panel since API 1.33 (**Server → Disk**). What is not in the panel yet — per-app disk limits and Cloudflare DNS accounts (API 1.32), `cipi ssh apps` — is pointed to with the command where it matters. On purpose never in the panel: Cloudflare's side of Zero Trust (`cipi zt enable`, hostnames, Access, its locks), opening the SSH port, 80 or 443 from the Firewall tab while a lock holds them (the mesh network's locks are in the Zero Trust tab), CrowdSec's rescue listener.
@@ -186,13 +207,35 @@ Artisan commands: `cipi:seed-gui-user` (create or `--reset` the admin), `cipi:gu
 ./dev/demo.sh       # demo API + panel on http://127.0.0.1:8000 (admin@cipi.local / admin)
 ```
 
-`dev/demo/api` is a stateful stand-in for `cipi api` 1.36: three fictional servers (production, client hosting, staging) with Laravel, Node and custom apps, databases, monitor checks, a deploy ledger and logs. Async jobs go from pending to completed with CLI-like output, and changes persist until `./dev/demo.sh --reset`. Domains and IPs are reserved documentation ranges. Details in [`dev/README.md`](dev/README.md).
+`dev/demo/api` is a stateful stand-in for `cipi api`: three fictional servers (production, client hosting, staging) with Laravel, Node and custom apps, databases, monitor checks, a deploy ledger and logs, and everything Cipi 6 adds (`--providers` adds the integrations' accounts, `--shots` what the screenshots show). Async jobs go from pending to completed with CLI-like output, and changes persist until `./dev/demo.sh --reset`. Domains and IPs are reserved documentation ranges. Details in [`dev/README.md`](dev/README.md).
 
-Tests (Orchestra Testbench + PHPUnit) and the CI matrix (PHP 8.3–8.6 × Laravel 12/13 × Livewire 3/4; PHP 8.6 with Laravel 13 only, as Laravel 12 does not support PHP 8.6 upstream):
+The pages are React (TypeScript, Inertia 3, shadcn/ui, Tailwind 4) in `resources/js`, built by Vite into `dist/`, which is committed: a release ships it and a server never runs Node.
+
+```bash
+npm ci
+npm run dev         # rebuilds dist/ on every change
+npm run typecheck
+npm run build       # what is committed
+```
+
+Tests (Orchestra Testbench + PHPUnit; the screens are tested through their data and the React source of their pages) and the checks that need no framework:
 
 ```bash
 composer install
 composer test
+php tests/standalone.php && php tests/standalone-infrastructure.php && php tests/standalone-passkeys.php
+DEMO=http://127.0.0.1 python3 dev/smoke/six.py    # the pages in a browser, against the demo (dev/smoke/)
+```
+
+CI runs PHPUnit on PHP 8.3–8.6 × Laravel 12/13 (PHP 8.6 with Laravel 13 only, as Laravel 12 does not support PHP 8.6 upstream), the standalone checks, and a front-end job: the type check, the catalogs, the build, and that `dist/` is the build of the sources.
+
+### Translations
+
+English is the source: a text in the pages is its own key. A language is `resources/lang/<code>.json` — English text → translation — and what it does not have is shown in English. The panel offers English and 38 European languages (`src/Support/Lang.php`); their catalogs are to be filled.
+
+```bash
+npm run lang              # how many texts there are, and how many each catalog has translated
+npm run lang -- it        # writes resources/lang/it.json: every text, the translations already there kept
 ```
 
 ## Architecture
@@ -202,17 +245,22 @@ cipi/gui
 ├── config/cipi-gui.php
 ├── database/migrations/        # cipi_servers, cipi_settings, grants, invites; users columns (2FA, role, sso_subject)
 ├── resources/
-│   ├── css/cipi-gui.css         # theme, inlined — no build step
-│   └── views/                   # layouts, partials, <x-cipi::…> components, Livewire views
+│   ├── js/                      # the pages (React + TypeScript): pages/, sections/ (an app's and a server's), components/ (ui/ is shadcn/ui), layouts/, lib/
+│   ├── css/app.css              # Tailwind 4 and the theme
+│   ├── lang/                    # <code>.json catalogs (npm run lang)
+│   └── views/app.blade.php      # the one Blade view: Inertia's root
+├── dist/                        # the built pages, committed
 ├── routes/web.php
 ├── src/
 │   ├── CipiGuiServiceProvider.php
-│   ├── Livewire/                # Dashboard, Servers, Apps, AppDetail, Databases, ServerManage, Settings, LogViewer
-│   ├── Services/                # CipiApiClient, JobOutputParser, TwoFactorService, OidcClient (single sign-on)
-│   ├── Support/                 # Theme, Icons, BuildCommand (the CLI's build-command rule), AppEnv (environment labels), AppGroups (previews under their app)
+│   ├── Screens/                 # a page's state and actions in PHP (Dashboard, Apps, AppDetail, ServerManage, Settings…), drawn by React through Inertia
+│   ├── Http/Controllers/        # ScreenController (a page, its actions at POST /_screen), auth, assets
+│   ├── Services/                # CipiApiClient, JobOutputParser, TwoFactorService, OidcClient (single sign-on), Passkeys
+│   ├── Support/                 # Ops (Cipi 6's operations), Lang, Theme, Assets, BuildCommand, AppEnv, AppGroups…
 │   └── Models/CipiServer.php
 ├── packages/connectors/         # cipi/connectors — the 28 infrastructure connectors, shared with Cipi Desktop
-├── dev/                         # host bootstrap + demo API
+├── scripts/lang.mjs             # the language catalogs
+├── dev/                         # host bootstrap, demo API, smoke tests, screenshots
 └── tests/
 ```
 

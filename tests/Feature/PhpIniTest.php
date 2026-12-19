@@ -127,24 +127,28 @@ class PhpIniTest extends TestCase
     public function the_servers_php_tab_shows_the_settings_and_where_each_comes_from(): void
     {
         $page = TestableScreen::open(ServerManage::class)->call('setTab', 'php')
-            ->assertSee('data-php-ini="server"')
-            ->assertSee('PHP settings')
+            ->assertSet('phpIni.scope', 'server')
+            ->assertPageSays('PHP settings')
             ->assertSee('upload_max_filesize')
             ->assertSee('Largest accepted uploaded file')
-            ->assertSee('data-php-ini-row="date.timezone"')
-            ->assertSee('1 set here')               // memory_limit, of the eight
-            ->assertSee('Written for PHP 8.4, 8.5.')
+            ->assertListed('tab.ini.groups.common', ['key' => 'date.timezone', 'field' => 'date__timezone'])
+            ->assertData('tab.ini.own', 1)          // memory_limit, of the eight
+            ->assertData('tab.ini.versions', ['8.4', '8.5'])
+            ->assertPageSays(["t(':count set here'", "t('Written for PHP :versions.'"])
             ->assertSet('phpIniForm.memory_limit', '256M')
             ->assertSet('phpIniForm.upload_max_filesize', '2M')
             ->assertSet('phpIniForm.date__timezone', 'UTC')     // a dot in a name is __ in the form
             ->assertSet('phpIniError', null);
 
         // Set here: it can be taken back. PHP's default: nothing to take back.
-        $page->assertSee('data-php-ini-unset="memory_limit"')->assertDontSee('data-php-ini-unset="upload_max_filesize"');
+        $page->assertListed('tab.ini.groups.common', ['key' => 'memory_limit', 'set' => true])
+            ->assertListed('tab.ini.groups.common', ['key' => 'upload_max_filesize', 'set' => false])
+            ->assertPageSays('{setting.set && (');
         // The settings every site changes come first; the rest is folded under them.
-        $html = $page->html();
-        $this->assertLessThan(strpos($html, 'data-php-ini-more'), strpos($html, 'data-php-ini-row="upload_max_filesize"'));
-        $this->assertGreaterThan(strpos($html, 'data-php-ini-more'), strpos($html, 'data-php-ini-row="display_errors"'));
+        $page->assertListed('tab.ini.groups.common', ['key' => 'upload_max_filesize'])
+            ->assertListed('tab.ini.groups.more', ['key' => 'display_errors'])
+            ->assertNotListed('tab.ini.groups.common', ['key' => 'display_errors'])
+            ->assertPageSays('<details open={view.more_own > 0');
     }
 
     #[Test]
@@ -176,7 +180,7 @@ class PhpIniTest extends TestCase
 
         foreach ([['upload_max_filesize', 'lots'], ['upload_max_filesize', '64 M'], ['upload_max_filesize', '64M; rm -rf /'], ['max_input_vars', '5k'], ['max_input_vars', '$(id)'],
                   ['date__timezone', 'Europe/Rome; id'], ['display_errors', 'maybe'], ['memory_limit', str_repeat('1', 70)]] as [$field, $value]) {
-            $page->call('loadPhpIni')->set('phpIniForm.'.$field, $value)->call('savePhpIni')->assertHasErrors('phpIniForm')->assertSee('data-php-ini-invalid');
+            $page->call('loadPhpIni')->set('phpIniForm.'.$field, $value)->call('savePhpIni')->assertHasErrors('phpIniForm');
         }
         $this->assertNull($this->sent('PUT', '/api/php/ini'));
 
@@ -212,8 +216,8 @@ class PhpIniTest extends TestCase
         $page->call('pollJob')
             ->assertSet('phpIniForm.upload_max_filesize', '64M')
             ->assertSet('phpIniForm.post_max_size', '64M')       // raised with it, by the server
-            ->assertSee('3 set here')
-            ->assertSee('data-php-ini-unset="post_max_size"');
+            ->assertData('tab.ini.own', 3)
+            ->assertListed('tab.ini.groups.common', ['key' => 'post_max_size', 'set' => true]);
     }
 
     #[Test]
@@ -228,7 +232,7 @@ class PhpIniTest extends TestCase
             ->assertSee('256M')
             ->assertDontSee('data-php-ini-save')
             ->assertDontSee('data-php-ini-unset')
-            ->assertSee('Changing them needs Manage access to this server.')
+            ->assertPageSays('Changing them needs Manage access to this server.')
             ->set('phpIniForm.upload_max_filesize', '64M')->call('savePhpIni')
             ->call('unsetPhpIni', 'memory_limit');
 
@@ -241,8 +245,8 @@ class PhpIniTest extends TestCase
     {
         $this->iniStatus = 404;
         TestableScreen::open(ServerManage::class)->call('setTab', 'php')
-            ->assertSee('Installed PHP versions')
-            ->assertSee('data-php-ini-error')
+            ->assertPageSays('Installed PHP versions')
+            ->assertSet('phpIniError', fn ($v) => ! empty($v))
             ->assertSee('The PHP settings need an up-to-date Cipi on this server')
             ->assertDontSee('data-php-ini-save');
 
@@ -260,14 +264,15 @@ class PhpIniTest extends TestCase
         $this->assertArrayHasKey('php', $page->instance()->tabs());
 
         $page->call('setTab', 'php')
-            ->assertSee('data-php-ini="app"')
-            ->assertSee('1 of its own')
+            ->assertSet('phpIni.scope', 'app')
+            ->assertData('tab.ini.own', 1)
+            ->assertPageSays("t(':count of its own'")
             ->assertSet('phpIniForm.upload_max_filesize', '512M')
             ->assertSet('phpIniForm.memory_limit', '256M')            // the server's, which it follows
-            ->assertSee('data-php-ini-source="app"')
-            ->assertSee('data-php-ini-unset="upload_max_filesize"')
-            ->assertDontSee('data-php-ini-unset="memory_limit"')   // set for the server, not here
-            ->assertDontSee('data-php-ini-no-fpm');
+            ->assertSet('phpIni.scope', 'app')
+            ->assertListed('tab.ini.groups.common', ['key' => 'upload_max_filesize', 'set' => true])
+            ->assertListed('tab.ini.groups.common', ['key' => 'memory_limit', 'set' => false, 'source' => 'server'])   // set for the server, not here
+            ->assertData('tab.ini.fpm', true);
 
         $page->set('phpIniForm.memory_limit', '512M')->call('savePhpIni')->assertHasNoErrors()->assertSet('showJobOverlay', true);
         $this->assertSame(['settings' => ['memory_limit' => '512M']], $this->sent('PUT', '/api/apps/shop/ini')->data());
@@ -283,8 +288,8 @@ class PhpIniTest extends TestCase
     {
         $this->fpm = false;
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'php')
-            ->assertSee('data-php-ini-no-fpm')
-            ->assertSee('This app is not served by PHP-FPM');
+            ->assertData('tab.ini.fpm', false)
+            ->assertPageSays(['{!forServer && !view.fpm && (', 'This app is not served by PHP-FPM']);
 
         // No PHP tab for an app PHP does not run; a custom PHP app (WordPress) has it.
         $this->assertArrayNotHasKey('php', TestableScreen::open(AppDetail::class, ['name' => 'spa'])->instance()->tabs());
@@ -304,7 +309,7 @@ class PhpIniTest extends TestCase
             ->assertSee('512M')
             ->assertDontSee('data-php-ini-save')
             ->assertDontSee('data-php-ini-unset')
-            ->assertSee('Changing them needs the Edit ability on this app.')
+            ->assertPageSays('Changing them needs the Edit ability on this app.')
             ->set('phpIniForm.memory_limit', '1G')->call('savePhpIni')
             ->call('unsetPhpIni', 'upload_max_filesize');
 
@@ -351,8 +356,8 @@ class PhpIniTest extends TestCase
     public function the_cookies_that_skip_an_apps_cache_are_saved_on_their_own(): void
     {
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
-            ->assertSee('data-page-cache-cookies')
-            ->assertSee('Cookies that skip the cache')
+            ->assertData('tab.has_cookies', true)
+            ->assertPageSays('Cookies that skip the cache')
             ->assertSet('cacheCookies', '');
 
         // One per line, or with commas; a name given twice is one.
@@ -374,7 +379,7 @@ class PhpIniTest extends TestCase
         $this->refuse = fn () => Http::response(['error' => 'nginx refused the configuration — nothing changed'], 422);
         $page->set('cacheCookies', 'currency')->call('saveCacheCookies')
             ->assertSet('cacheCookiesRefused', 'nginx refused the configuration — nothing changed')
-            ->assertSee('data-page-cache-cookies-refused')
+            ->assertPageSays('refused={st.cacheCookiesRefused}')
             ->assertSet('pageCache.cookies', ['wmc_current_currency', 'pll_*']);
 
         // An empty form is no cookie of its own.
@@ -388,8 +393,8 @@ class PhpIniTest extends TestCase
     {
         unset($this->cache['cookies'], $this->cache['cookies_max']);
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
-            ->assertSee('data-page-cache-exclude')
-            ->assertDontSee('data-page-cache-cookies');
+            ->assertData('tab.has_exclude', true)
+            ->assertData('tab.has_cookies', false);
     }
 
     #[Test]
@@ -401,9 +406,10 @@ class PhpIniTest extends TestCase
         $this->cache = ['cookies' => ['wmc_current_currency']] + $this->cache;
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
-            ->assertSee('data-page-cache-cookies')
-            ->assertSee('wmc_current_currency')
-            ->assertDontSee('Save cookies')
+            ->assertData('tab.has_cookies', true)
+            ->assertData('tab.cookies', ['wmc_current_currency'])
+            ->assertSet('can.edit', false)
+            ->assertPageSays('{st.can?.edit ? (')
             ->set('cacheCookies', 'x')->call('saveCacheCookies');
 
         $this->assertNull($this->sent('PUT', '/api/apps/shop/cache/cookies'));

@@ -10,6 +10,18 @@
 - **The sign-in pages fit the window**, without scrolling, on a phone too, beside an abstract picture in Cipi's colours that moves slowly (and stands still for who asked their system for less motion).
 - **Layouts that hold at every width**: cards and tables answer to the width of their card, not of the window; rows keep the page's rhythm; a phone never scrolls sideways. An alignment check of every page at eleven widths is in `dev/smoke/align.py`.
 - **The job overlay** says what a job left behind in its words — "The dump is on the server", with its path, for a database dump (#642: it said the opposite). Downloading a dump from the panel is not in this release.
+- **Livewire and the Blade views are gone**: `livewire/livewire` is no longer a dependency, and the one Blade view left is Inertia's root. The pages ship built in `dist/`, so a server needs no Node. `cipi-gui:refresh-theme` and the cache of the compiled views follow the built pages.
+- **Filter menus with many entries** (servers, types, databases) have a search field again, as in 4.x.
+
+### Fixed — found while moving the tests to the new pages
+
+- A guest who opened a page of the panel was sent to the host app's `/login`, not the panel's, when the host app set its own redirect later.
+- A form sent a second time kept the errors of the first one beside the new ones.
+- Settings gave a member's page the panel's single sign-on and address settings, which only an admin sees (the page did not show them, but the browser had them).
+- Server → Overview showed an IPv6 address the server sent without checking it was one.
+- The page of an app linked to pages of its server (PHP, packages, the domain, AWS) for a person who cannot open that server: the links are plain text for them, as in 4.x.
+- Connections no longer said which command opens a restricted API whitelist to the panel (`sudo cipi api ip-whitelist add <panel IP>`).
+- Three actions of Integrations — "Disable backups" (DigitalOcean, Hetzner) and Hetzner's rescue mode — were drawn without their icon.
 
 ### Added — Cipi 6
 
@@ -24,6 +36,8 @@
 
 ### For developers
 
+- **The tests follow the pages**: the PHPUnit suite (610 tests) checks a screen through the data its page is given, the React source of the page (`assertPageSays`), the lists it shows (`assertListed`) and what it refuses (`assertForbidden`); the Livewire dimension of the CI matrix is gone. A front-end job type-checks the pages, builds them and fails when `dist/` is not the build of the sources.
+- **`npm run lang`** keeps the language catalogs: `npm run lang -- it` writes `resources/lang/it.json` with every text of the pages and the screens (4,000-odd), the translations already there kept. The same catalogs translate `__()` on the server (sign-in errors, the connectors' labels); a catalog in the host app's own `lang/` wins. CI checks that an existing catalog lacks no text.
 - `dev/demo.sh` runs the panel against a demo API of three servers that answers every page, Cipi 6 included (`--providers`: the integrations; `--shots`: what the screenshots show). `dev/smoke/` checks the pages in a browser; `dev/screenshots.py` takes the screenshots of the docs, light and dark, at twice the resolution.
 
 ### Not in the panel

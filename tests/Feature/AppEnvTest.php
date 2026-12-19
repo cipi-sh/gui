@@ -66,18 +66,20 @@ class AppEnvTest extends TestCase
     public function the_fleet_list_shows_every_app_with_its_environment_and_only_production_is_muted(): void
     {
         $list = TestableScreen::open(Apps::class)->call('loadApps')
-            ->assertSee('class="badge badge-gray" title="Environment: production" data-app-env="production">production</span>')
-            ->assertSee('class="badge badge-env" title="Environment: staging" data-app-env="staging">staging</span>')
+            // Production muted, every other label highlighted.
+            ->assertListed('rows', ['app' => 'shop', 'env' => 'production'])
+            ->assertListed('rows', ['app' => 'shopstg', 'env' => 'staging'])
+            ->assertPageSays("<Badge variant={env === 'production' ? 'muted' : 'brand'} title={t('Environment: :env', { env })}")
             // An app a pre-1.36 server lists without `env` is production.
-            ->assertSee('legacy')
-            ->assertDontSee('data-app-env=""');
+            ->assertListed('rows', ['app' => 'legacy', 'env' => 'production'])
+            ->assertNotListed('rows', ['env' => '']);
 
         // The label is searchable (a word no name, domain or server carries).
         $this->shopstg['env'] = 'qa';
         $list->call('loadApps')->set('search', 'qa')
-            ->assertSee('shopstg')
-            ->assertDontSee('legacy.example.com')
-            ->assertDontSee('shop.example.com');
+            ->assertListed('rows', ['app' => 'shopstg'])
+            ->assertNotListed('rows', ['domain' => 'legacy.example.com'])
+            ->assertNotListed('rows', ['domain' => 'shop.example.com']);
     }
 
     #[Test]
@@ -86,10 +88,8 @@ class AppEnvTest extends TestCase
         TestableScreen::open(AppDetail::class, ['name' => 'shopstg'])
             ->assertSet('app.env', 'staging')
             ->assertSet('editEnv', 'staging')
-            ->assertSee('class="badge badge-env" title="Environment" data-app-env="staging">staging</span>')
-            ->assertSee('deploys read <code>cipi-staging.yml</code>, then <code>cipi.yml</code>')
-            ->assertSee('wire:model="editEnv" list="edit-env-options"')
-            ->assertSee('<option value="development"></option>');
+            ->assertPageSays(["<Badge variant={app.env === 'production' ? 'muted' : 'brand'}", '<code>cipi-{app.env}.yml</code>', 'list="edit-env-options"'])
+            ->assertData('envSuggestions', fn (array $s) => in_array('development', $s, true));
     }
 
     #[Test]
@@ -121,11 +121,10 @@ class AppEnvTest extends TestCase
         TestableScreen::open(AppDetail::class, ['name' => 'shopstg'])
             ->assertSet('app.env', 'production')
             ->assertSet('editEnv', 'production')
-            ->assertSee('data-app-env="production">production</span>')
             ->call('setTab', 'yml')
             ->assertSet('yml.env', null)
-            ->assertSee('data-yml-env="production"')
-            ->assertSee('reads <code>cipi-production.yml</code> first, then <code>cipi.yml</code>');
+            ->assertData('tab.env', 'production')
+            ->assertData('tab.files', ['cipi-production.yml', 'cipi.yml']);
     }
 
     #[Test]
@@ -133,17 +132,18 @@ class AppEnvTest extends TestCase
     {
         TestableScreen::open(AppDetail::class, ['name' => 'shopstg'])->call('setTab', 'yml')
             ->assertSet('yml.env', 'staging')
-            ->assertSee('data-yml-env="staging"')
-            ->assertSee('reads <code>cipi-staging.yml</code> first, then <code>cipi.yml</code>')
+            ->assertSet('yml.env', 'staging')
+            ->assertData('tab.files', ['cipi-staging.yml', 'cipi.yml'])
+            ->assertPageSays("{t('reads')} <code className=\"font-mono\">{view.files[0]}</code> {t('first, then')}")
             ->assertSee('/home/shopstg/current/cipi-staging.yml')
-            ->assertSee('In sync — the server already matches cipi.yml.')
-            ->assertSee('the deploy branch (<code>deploy.branch</code>) and recipe');
+            ->assertPageSays(['In sync — the server already matches cipi.yml.', 'the deploy branch (deploy.branch) and recipe']);
 
         // Without a file, the hint offers the environment's own file too.
         $this->plan = ['app' => 'shopstg', 'env' => 'staging', 'file' => null, 'auto' => false, 'valid' => null, 'in_sync' => null, 'changes' => [], 'errors' => [], 'warnings' => [], 'blockers' => [], 'notes' => []];
 
         TestableScreen::open(AppDetail::class, ['name' => 'shopstg'])->call('setTab', 'yml')
-            ->assertSee('No cipi.yml in the current release')
-            ->assertSee('or a <code>cipi-staging.yml</code> for this environment only');
+            ->assertPageSays('No cipi.yml in the current release')
+            ->assertData('tab.files.0', 'cipi-staging.yml')
+            ->assertPageSays("t('Commit a cipi.yml — or a :file for this environment only");
     }
 }

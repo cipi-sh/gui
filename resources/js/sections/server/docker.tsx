@@ -168,12 +168,18 @@ function AddService({ s, onClose }: SectionProps & { onClose: () => void }) {
                 <Segmented
                     label={t('What it runs')}
                     value={kind}
-                    onChange={(value) => setKind(value as Kind)}
+                    onChange={(value) => {
+                        const next = value as Kind;
+                        setKind(next);
+                        // A name the preset filled in is the preset's: another kind starts without one, and back to a preset it is filled in again.
+                        if (next !== 'preset' && presets.some((p) => p.name === name)) setName('');
+                        if (next === 'preset' && name === '') setName(preset);
+                    }}
                     options={[
-                        { value: 'preset', label: 'Preset' },
-                        { value: 'image', label: 'Image' },
-                        { value: 'compose', label: 'Compose file' },
-                        { value: 'git', label: 'Git repository' },
+                        { value: 'preset', label: 'Preset', title: t('One of the presets') },
+                        { value: 'image', label: 'Image', title: t('Any image, a private registry’s too') },
+                        { value: 'compose', label: 'Compose', title: t('A compose file') },
+                        { value: 'git', label: 'Git', title: t('A Git repository') },
                     ]}
                 />
 
@@ -239,7 +245,8 @@ function AddService({ s, onClose }: SectionProps & { onClose: () => void }) {
                             <Textarea
                                 id="dk-compose"
                                 rows={12}
-                                className="font-mono text-[0.8125rem] leading-5"
+                                wrap="off"
+                                className="scrollbar-thin overflow-x-auto font-mono text-[0.8125rem] leading-5 whitespace-pre"
                                 placeholder={COMPOSE_EXAMPLE}
                                 spellCheck={false}
                                 value={compose}
@@ -597,7 +604,7 @@ export function ServerDocker(props: SectionProps) {
 
                                                 return (
                                                     <TableRow key={row.name}>
-                                                        <TableCell className="align-top">
+                                                        <TableCell className="min-w-[11rem] align-top whitespace-normal">
                                                             <span className="flex items-center gap-1.5">
                                                                 {project && <Boxes className="size-3.5 shrink-0 text-muted-foreground" aria-label={t('Compose project')} />}
                                                                 <span className="font-mono text-[0.8125rem] leading-5 font-medium">{row.name}</span>
@@ -613,6 +620,19 @@ export function ServerDocker(props: SectionProps) {
                                                                         <span key={c.service} className="inline-flex items-center gap-1 [overflow-wrap:anywhere]" title={c.build ? t('built here') : (c.image ?? '')}>
                                                                             <span className={c.status === 'running' ? 'size-1.5 rounded-full bg-signal' : 'size-1.5 rounded-full bg-muted-foreground/50'} aria-hidden />
                                                                             <span className="font-mono">{c.service}</span>
+                                                                        </span>
+                                                                    ))}
+                                                                </span>
+                                                            )}
+                                                            {row.ports.length > 0 && (
+                                                                <span className="mt-0.5 block font-mono text-xs leading-5 @3xl:hidden">
+                                                                    {row.ports.map((p) => (
+                                                                        <span key={p.host} className="mr-3 inline">
+                                                                            <span className="whitespace-nowrap">{p.address}</span>{' '}
+                                                                            <span className="whitespace-nowrap text-muted-foreground">
+                                                                                → {p.service ? `${p.service}:` : ''}
+                                                                                {p.container}
+                                                                            </span>{' '}
                                                                         </span>
                                                                     ))}
                                                                 </span>

@@ -41,9 +41,9 @@ class DeployAuditByTest extends TestCase
             ->assertSee('root')
             ->assertSee('203.0.113.9')
             ->assertSee('jane-doe')
-            ->assertSee('via webhook')
             ->assertSee('140.82.115.1')
-            ->assertDontSee('claimed by')
-            ->assertSee('not checked by the server">jane-doe');
+            // What the app reported is said as that: its source, and that the server did not check it.
+            ->assertListed('tab.rows', ['operator' => '', 'claimed_actor' => 'jane-doe', 'claimed_source' => 'webhook', 'claimed_ip' => '140.82.115.1'])
+            ->assertPageSays("t(\"Reported by the app's own code (:source), not checked by the server\"");
     }
 }

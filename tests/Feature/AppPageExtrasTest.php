@@ -105,11 +105,11 @@ class AppPageExtrasTest extends TestCase
     public function a_pasted_block_is_split_into_the_list_and_saved_with_it(): void
     {
         $page = $this->envTab()
-            ->assertSee('wire:click="openEnvText(\'paste\')"')
+            ->assertPageSays('openEnvText')
             ->call('openEnvText', 'paste')
             ->assertSet('envTextMode', 'paste')
             ->assertSet('envText', '')
-            ->assertSee('data-env-text="paste"')
+            ->assertSet('envTextMode', 'paste')
             ->set('envText', "# from the README\nexport APP_NAME=\"My shop\"\n\nMAIL_MAILER=smtp   # the relay\nMAIL_PASSWORD='p@ss #1'\n")
             ->call('applyEnvText')
             ->assertHasNoErrors()
@@ -142,9 +142,7 @@ class AppPageExtrasTest extends TestCase
             ->assertSet('envTextMode', 'edit')
             ->assertSet('envTextRaw', true)
             ->assertSet('envText', $this->rawEnv)
-            ->assertSee('data-env-text="file"')
-            ->assertSee('wire:submit="saveEnvText"')
-            ->assertDontSee('wire:model="envNewKey"')
+            ->assertPageSays('saveEnvText')
             ->call('saveEnvText')
             ->assertSet('envTextMode', 'edit'); // nothing changed: nothing sent
 
@@ -182,14 +180,14 @@ class AppPageExtrasTest extends TestCase
             ->call('openEnvText', 'edit')
             ->assertSet('envTextMode', 'edit')
             ->assertSet('envText', "APP_NAME=Shop\nAPP_ENV=production\nDB_PASSWORD=s3cret")
-            ->assertSee('data-env-text="edit"')
+            ->assertSet('envTextMode', 'edit')
             // The rows are hidden while the text is what is being edited.
             ->assertDontSee('wire:model="envNewKey"')
             ->set('envText', "APP_ENV=staging\nAPP_NAME=Shop\nQUEUE_CONNECTION=redis\n")
             ->call('applyEnvText')
             ->assertHasNoErrors()
             ->assertSet('envTextMode', null)
-            ->assertSee('wire:model="envNewKey"');
+            ->assertPageSays('envNewKey');
 
         $this->assertSame(['APP_ENV', 'APP_NAME', 'QUEUE_CONNECTION'], array_column($page->get('envRows'), 'key'));
 
@@ -224,74 +222,64 @@ class AppPageExtrasTest extends TestCase
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->call('deploy')
             ->assertSet('showJobOverlay', true)
-            ->assertDontSee('data-job-live')
-            ->assertSee('its output shows here as the command prints it');
+            ->assertData('job.live_lines', [])
+            ->assertPageSays("t('Waiting for the server…')");
 
         // cipi/api 1.44: a running job says what its command has printed so far.
         $this->job['output'] = "\e[0;36m→\e[0m Deploying shop…\ntask deploy:vendors\n";
         $page->call('pollJob')
             ->assertSet('jobRunning', true)
             ->assertSet('activeJobOutput', "→ Deploying shop…\ntask deploy:vendors")
-            ->assertSee('data-job-live')
-            ->assertSee('task deploy:vendors')
-            ->assertDontSee('its output shows here as the command prints it');
+            ->assertData('job.live_lines', ['→ Deploying shop…', 'task deploy:vendors']);
 
         // Finished: the whole output, no longer "live".
         $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => "→ Deploying shop…\ntask deploy:vendors\ntask deploy:symlink\n✓ Deployed", 'result' => null];
         $page->call('pollJob')
             ->assertSet('jobRunning', false)
-            ->assertDontSee('data-job-live')
-            ->assertSee('task deploy:symlink');
+            ->assertData('job.live_lines', [])
+            ->assertSet('activeJobOutput', fn (?string $o) => str_contains((string) $o, 'task deploy:symlink'));
     }
 
     #[Test]
     public function the_copy_buttons_of_a_job_copy_what_it_printed_last(): void
     {
-        // The report: Copy and MD in the summary of a finished job did nothing ("raw is not defined")
-        // after its output had been followed live. What they copy is an attribute of the terminal,
-        // drawn again with every update — and the terminal of each stage has a key of its own.
+        // The report (4.x): Copy and MD in the summary of a finished job did nothing after its output had been
+        // followed live. The terminal copies the lines it shows, and each stage is a terminal of its own: the
+        // lines it is given are the job's — live while it runs, its whole output once it has ended.
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->call('deploy')
-            ->assertSee('wire:key="job-terminal-waiting"');
+            ->assertSet('activeJobOutput', null)
+            ->assertData('job.live_lines', []);
 
         $this->job['output'] = "→ Deploying shop…\n";
-        $page->call('pollJob')
-            ->assertSee('<div data-job-live wire:key="job-terminal-live">')
-            ->assertSee('data-terminal data-copy="→ Deploying shop…">')
-            ->assertSee('data-terminal-copy="text"')
-            ->assertSee('data-terminal-copy="markdown"')
-            ->assertDontSee('job-terminal-waiting');
+        $page->call('pollJob')->assertData('job.live_lines', ['→ Deploying shop…']);
 
         $this->job['output'] = "→ Deploying shop…\ntask deploy:vendors\n";
-        $page->call('pollJob')
-            ->assertSee("data-terminal data-copy=\"→ Deploying shop…\ntask deploy:vendors\">");
+        $page->call('pollJob')->assertData('job.live_lines', ['→ Deploying shop…', 'task deploy:vendors']);
 
         $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => "→ Deploying shop…\ntask deploy:vendors\n  It's \"live\" & <done>\n✓ Deployed", 'result' => null];
         $page->call('pollJob')
             ->assertSet('jobRunning', false)
-            ->assertSee("data-terminal data-copy=\"→ Deploying shop…\ntask deploy:vendors\n  It&#039;s &quot;live&quot; &amp; &lt;done&gt;\n✓ Deployed\" wire:key=\"job-terminal-output\">")
-            ->assertDontSee('job-terminal-live')
-            // Nothing of the output is Alpine state: the buttons ask the terminal they are in.
-            ->assertSee('x-on:click="window.cipiCopy(window.cipiTerminalText($el))')
-            ->assertSee('x-on:click="window.cipiCopy(window.cipiCodeBlock(window.cipiTerminalText($el)))"')
-            ->assertDontSee('window.cipiCopy(raw)')
-            ->assertDontSee('window.cipiCopy(md)');
+            ->assertData('job.live_lines', [])
+            // As it was printed: the page writes it as text, nothing of it is markup.
+            ->assertSet('activeJobOutput', "→ Deploying shop…\ntask deploy:vendors\n  It's \"live\" & <done>\n✓ Deployed")
+            ->assertPageSays(['<Terminal key="live" lines={live}', '<Terminal key="output" lines={output}', "t('Copy as a Markdown code block')"]);
     }
 
     #[Test]
     public function the_clock_of_a_job_reads_its_end_from_the_page(): void
     {
-        // On Livewire 3 the clock of a finished job kept counting: its end was Alpine state, set once.
+        // On Livewire 3 the clock of a finished job kept counting: its end was Alpine state, set once. Here the
+        // start and the end are the screen's, and the clock stops when the end is there.
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->call('deploy')
-            ->assertSee('data-job-clock')
-            ->assertSee('data-end=""');
+            ->assertSet('activeJobStartedAt', fn ($v) => is_int($v) && $v > 1_700_000_000_000)
+            ->assertSet('activeJobFinishedAt', null);
 
         $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => '✓ Deployed', 'result' => null];
-        $page->call('pollJob');
-
-        $this->assertMatchesRegularExpression('/data-job-clock\s+data-start="\d{13}" data-end="\d{13}"/', $page->html());
-        $page->assertDontSee('end: null');
+        $page->call('pollJob')
+            ->assertSet('activeJobFinishedAt', fn ($v) => is_int($v) && $v >= $page->get('activeJobStartedAt'))
+            ->assertPageSays(['function Elapsed({ start, end }', 'if (end) {']);
     }
 
     #[Test]
@@ -312,8 +300,7 @@ class AppPageExtrasTest extends TestCase
             ->call('pollDeployStatus')
             ->assertSet('jobRunning', true)
             ->assertSet('activeJobOutput', null)
-            ->assertSee('data-job-live')
-            ->assertSee('task deploy:vendors');
+            ->assertData('job.live_lines', ['[2026-11-25 18:32:50] task deploy:update_code', '[2026-11-25 18:33:10] task deploy:vendors']);
     }
 
     #[Test]
@@ -325,14 +312,12 @@ class AppPageExtrasTest extends TestCase
             ['seq' => 2, 'ts' => '2026-11-21T08:00:00Z', 'event' => 'published', 'release' => '29', 'commit' => 'a71d0c94e2f35b8c61d7e0a9b3f4c2d1e8a7b6c5', 'origin' => 'webhook', 'trigger' => 'push', 'operator' => '', 'ip' => '', 'claimed' => []],
         ];
 
-        $html = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
+        // As text: React writes it, and a subject is never markup. The deploy without one has none.
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSee('9d1f3a5')
-            ->assertSee('data-commit-subject')
-            ->assertSee('Fix checkout <b>tax</b> rounding')
-            ->assertDontSee('<b>tax</b>')
-            ->html();
-
-        $this->assertSame(1, substr_count($html, 'data-commit-subject'));
+            ->assertListed('tab.rows', ['subject' => 'Fix checkout <b>tax</b> rounding'])
+            ->assertListed('tab.rows', ['subject' => null])
+            ->assertPageSays('{row.subject}');
     }
 
     #[Test]
@@ -340,47 +325,35 @@ class AppPageExtrasTest extends TestCase
     {
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSet('app.horizon', false)
-            ->assertSee('data-worker-hooks="workers"')
-            ->assertSee('This app does not run Horizon')
-            ->assertSee('Skipped: no Horizon here');
+            ->assertData('tab.runs_horizon', false)
+            ->assertPageSays('This app does not run Horizon')
+            ->assertPageSays('Skipped: no Horizon here');
 
         $this->shop['horizon'] = 'true';
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
             ->assertSet('app.horizon', true)
-            ->assertSee('data-worker-hooks="horizon"')
-            ->assertSee('Restart Horizon')
-            ->assertDontSee('Skipped: no Horizon here');
+            ->assertData('tab.runs_horizon', true)
+            ->assertPageSays('Restart Horizon');
 
         // A server that does not say: neither claim.
         unset($this->shop['horizon']);
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
-            ->assertSee('data-worker-hooks="unknown"')
-            ->assertSee('can both stay on');
+            ->assertData('tab.runs_horizon', null)
+            ->assertPageSays('can both stay on');
     }
 
     #[Test]
     public function the_server_page_shows_its_ipv6_address_when_it_has_one(): void
     {
         TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('Public IPv6')
-            ->assertSee('data-server-ipv6')
-            ->assertSee('2001:db8:24::1');
+            ->assertPageSays('Public IPv6')
+            ->assertSet('status.system.ipv6', '2001:db8:24::1');
 
         // An API before 1.44, a server without IPv6, or something that is not an address: no row.
         foreach ([null, '', 'fe80::1%eth0; id', '203.0.113.24'] as $value) {
             $this->system['ipv6'] = $value;
             TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-                ->assertDontSee('Public IPv6')
-                ->assertDontSee('data-server-ipv6');
+                ->assertSet('status.system.ipv6', null);
         }
-    }
-
-    #[Test]
-    public function fields_side_by_side_line_up_on_their_labels(): void
-    {
-        // The healthcheck form: a hint under the URL must not push "Expected status" down.
-        TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('<form wire:submit="saveHealth" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-start">')
-            ->assertDontSee('items-end');
     }
 }

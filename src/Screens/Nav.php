@@ -20,8 +20,8 @@ class Nav extends Screen
     public bool $mobile = false;
 
     /**
-     * The page this nav was rendered on, kept from mount(): in a later Livewire
-     * update, request() is the update request, not the page.
+     * The page this nav was rendered on, kept from mount(): in a later action of
+     * the page, request() is that action's request, not the page.
      */
     public string $routeName = '';
 

@@ -20,9 +20,16 @@ class Theme
         return dirname(__DIR__, 2);
     }
 
+    /** The stylesheet of the pages, as built into dist/ (Vite's manifest names it). */
     public static function cssPath(): string
     {
-        return self::packageRoot().'/resources/css/cipi-gui.css';
+        foreach (Assets::manifest() as $chunk) {
+            if (($chunk['isEntry'] ?? false) && isset($chunk['css'][0])) {
+                return Assets::dir().'/'.$chunk['css'][0];
+            }
+        }
+
+        return Assets::dir().'/.vite/manifest.json';
     }
 
     public static function faviconPath(): string
@@ -41,9 +48,10 @@ class Theme
         return (string) file_get_contents($path);
     }
 
+    /** Changes when the built pages do (dist/): what was compiled from the old ones is cleared then. */
     public static function fingerprint(): string
     {
-        $path = self::cssPath();
+        $path = Assets::dir().'/.vite/manifest.json';
 
         return is_readable($path) ? (string) md5_file($path) : 'missing';
     }

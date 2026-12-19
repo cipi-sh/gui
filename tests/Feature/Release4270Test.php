@@ -151,15 +151,14 @@ class Release4270Test extends TestCase
     public function the_deploy_tab_shows_the_key_its_fingerprint_and_that_cipi_put_it_on_the_forge(): void
     {
         $this->deployTab()
-            ->assertSee('data-deploy-key="registered"')
+            ->assertSet('deployKey.registered', true)
             ->assertSee('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOldKeyOldKeyOldKey shop@cipi')
             ->assertSee('SHA256:oldOLDoldOLD')
             ->assertSee('ed25519')
             ->assertSee('git@github.com:acme/shop.git')
-            ->assertSee('Added to the repository on GitHub by Cipi')
-            ->assertSee('Copy the deploy key')
-            ->assertSee('data-deploy-key-regenerate')
-            ->assertSee('If GitHub refuses, nothing changes.');
+            ->assertData('tab.key_forge', 'GitHub')
+            ->assertPageSays(["t('Added to the repository on :forge by Cipi'", 'Copy the deploy key', '{canDeploy && !st.deployKeyRefused && ('])
+            ->assertData('tab.key_confirm', fn (string $c) => str_contains($c, 'If GitHub refuses, nothing changes.'));
     }
 
     #[Test]
@@ -168,10 +167,10 @@ class Release4270Test extends TestCase
         $this->key = ['registered' => false, 'token' => false, 'key_id' => null] + $this->key;
 
         $this->deployTab()
-            ->assertSee('data-deploy-key="by-hand"')
-            ->assertSee('the server has no token for GitHub')
+            ->assertSet('deployKey.registered', false)->assertSet('deployKey.token', false)
+            ->assertPageSays("t(': the server has no token for :forge'")
             ->assertSee('GitHub: repository → Settings → Deploy keys → Add deploy key')
-            ->assertSee('deploys of shop fail until you add the new key there yourself');
+            ->assertData('tab.key_confirm', fn (string $c) => str_contains($c, 'deploys of shop fail until you add the new key there yourself'));
     }
 
     #[Test]
@@ -180,10 +179,10 @@ class Release4270Test extends TestCase
         $this->deployTab()
             ->call('regenerateDeployKey')
             ->assertDispatched('notify', type: 'success')
-            ->assertSee('data-deploy-key-changed="registered"')
+            ->assertSet('deployKeyChanged.registered', true)
             ->assertSee('SHA256:newNEWnewNEW')
-            ->assertSee('The old key was taken off the repository.')
-            ->assertSee('The server reads the repository with the new one.');
+            ->assertPageSays('The old key was taken off the repository.')
+            ->assertPageSays('The server reads the repository with the new one.');
 
         $this->assertSame([['manual' => false]], $this->sent('POST', '/api/apps/shop/deploy-key/regenerate'));
     }
@@ -194,24 +193,23 @@ class Release4270Test extends TestCase
         $this->forge = 'refuse';
         $page = $this->deployTab()
             ->call('regenerateDeployKey')
-            ->assertSee('data-deploy-key-refused')
-            ->assertSee('GitHub did not take the new key — nothing changed')
+            ->assertSet('deployKeyRefused', fn ($v) => ! empty($v))
+            ->assertPageSays("t(':forge did not take the new key — nothing changed'")
             ->assertSee("'acme/shop' is not visible to the saved token")
-            ->assertSee('Make it anyway — I add it to the repository by hand')
+            ->assertPageSays('Make it anyway — I add it to the repository by hand')
             // Nothing changed: the key is the one it was.
             ->assertSee('SHA256:oldOLDoldOLD')
-            ->assertDontSee('data-deploy-key-changed');
+            ->assertSet('deployKeyChanged', null);
 
         $page->call('regenerateDeployKey', true)
-            ->assertDontSee('data-deploy-key-refused')
-            ->assertSee('data-deploy-key-changed="by-hand"')
-            ->assertSee('data-deploy-key="by-hand"')
+            ->assertSet('deployKeyRefused', null)
+            ->assertSet('deployKeyChanged.registered', false)
+            ->assertSet('deployKey.registered', false)
             ->assertSee('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINewKeyNewKeyNewKey shop@cipi')
-            ->assertSee('Deploys of shop fail until the key below is on the repository')
+            ->assertPageSays("t('Deploys of :app fail until the key below is on the repository, as a read-only deploy key.'")
             ->assertSee('GitHub: repository → Settings → Deploy keys → Add deploy key')
             // The key to take off the repository afterwards.
-            ->assertSee('data-deploy-key-previous')
-            ->assertSee('SHA256:oldOLDoldOLD')
+            ->assertSet('deployKeyChanged.previous', 'SHA256:oldOLDoldOLD')
             ->assertDispatched('notify', type: 'info');
 
         $this->assertSame([['manual' => false], ['manual' => true]], $this->sent('POST', '/api/apps/shop/deploy-key/regenerate'));
@@ -224,7 +222,7 @@ class Release4270Test extends TestCase
 
         $this->deployTab()
             ->call('regenerateDeployKey')
-            ->assertSee('data-deploy-key-error')
+            ->assertSet('deployKeyError', fn ($v) => ! empty($v))
             ->assertSee("A deploy of 'shop' is running")
             ->assertDontSee('data-deploy-key-refused')
             ->assertDontSee('data-deploy-key-manual');
@@ -252,10 +250,8 @@ class Release4270Test extends TestCase
         $this->current = false;
 
         $this->deployTab()
-            ->assertSee('data-deploy-key="unavailable"')
-            ->assertSee('needs an up-to-date Cipi on this server')
-            ->assertDontSee('data-deploy-key-regenerate')
-            ->assertDontSee('data-deploy-verbosity')
+            ->assertSet('deployKeyUnavailable', fn (?string $v) => str_contains((string) $v, 'needs an up-to-date Cipi on this server'))
+            ->assertSet('deployVerbosityKnown', false)
             // What such a server would not read is not sent to it.
             ->set('deployVerbose', 3)
             ->call('deploy');
@@ -269,9 +265,9 @@ class Release4270Test extends TestCase
     public function a_deploy_and_a_rollback_take_the_verbosity_chosen(): void
     {
         $page = $this->deployTab()
-            ->assertSee('data-deploy-verbosity')
-            ->assertSee('-vv — the commands and their output')
-            ->assertSee('To find where a deploy waits')
+            ->assertSet('deployVerbosityKnown', true)
+            ->assertListed('tab.verbosity', ['value' => 2, 'option' => '-vv'])
+            ->assertPageSays('To find where a deploy waits')
             ->call('deploy');
         $this->assertSame([[]], $this->sent('POST', '/api/apps/shop/deploy'));
 
@@ -292,9 +288,12 @@ class Release4270Test extends TestCase
     public function an_installed_engine_can_be_uninstalled_and_one_that_is_not_cannot(): void
     {
         $this->enginesTab()
-            ->assertSee('data-engine-uninstall="mariadb"')
-            ->assertDontSee('data-engine-uninstall="pgsql"')
-            ->assertDontSee('data-no-local-db');
+            // The page offers it for an installed server, and only where the server says it can (its `local` key).
+            ->assertPageSays("const canUninstall = ready && d.canManage && replaceable && ['mariadb', 'pgsql'].includes(key);")
+            ->assertData('tab.replaceable', true)
+            ->assertListed('enginesData.engines', ['engine' => 'mariadb', 'status' => 'installed'])
+            ->assertListed('enginesData.engines', ['engine' => 'pgsql', 'status' => 'not_installed'])
+            ->assertSet('enginesData.local', true);
     }
 
     #[Test]
@@ -305,7 +304,7 @@ class Release4270Test extends TestCase
         $this->enginesTab()
             ->assertDontSee('data-engine-uninstall=')
             ->assertDontSee('data-no-local-db')
-            ->assertSee('sudo cipi db switch mysql');
+            ->assertPageSays('sudo cipi db switch mysql');
     }
 
     #[Test]
@@ -314,20 +313,21 @@ class Release4270Test extends TestCase
         $this->enginesTab()
             ->call('openUninstall', 'mariadb')
             ->assertSet('uninstallEngine', 'mariadb')
-            ->assertSee('Uninstall MariaDB')
-            ->assertSee('data-uninstall-switch="not-possible"')
-            ->assertSee('Replace it with MySQL')
-            ->assertSee('the data is not converted')
-            ->assertSee('Here it has 2 databases and 1 app reading it.')
+            ->assertData('tab.uninstall.label', 'MariaDB')
+            ->assertData('tab.uninstall.canSwitch', false)
+            ->assertData('tab.uninstall.switch', 'MySQL')
+            ->assertPageSays(["t('Uninstall :engine'", "t('Replace it with :engine'", 'the data is not converted'])
+            ->assertData('tab.uninstall.databases', fn (array $d) => count($d) === 2)
+            ->assertData('tab.uninstall.local', fn (array $l) => count($l) === 1)
             // Nothing else to choose: the removal is shown at once.
             ->assertSet('uninstallAction', 'remove')
             ->assertSee('wpdb')
-            ->assertSee('A last dump of each is kept on the server')
-            ->assertSee('the data directory is moved aside, not deleted')
-            ->assertSee('No last dump')
-            ->assertSee('One app still reads this server')
-            ->assertSee('Remove it although this app still reads it')
-            ->assertSee('ext, lite')
+            ->assertPageSays('A last dump of each is kept on the server')
+            ->assertPageSays('the data directory is moved aside, not deleted')
+            ->assertPageSays('No last dump')
+            ->assertPageSays('One app still reads this server')
+            ->assertPageSays('Remove it although this app still reads it')
+            ->assertData('tab.uninstall.elsewhere', ['ext', 'lite'])
             ->assertSee('No database server is left on this machine');
 
         $this->assertSame([], $this->sent('POST', '/api/dbs/engines/mariadb/uninstall'));
@@ -362,11 +362,12 @@ class Release4270Test extends TestCase
             ->assertSet('jobRunning', true)
             ->call('pollJob')
             ->assertSet('activeJobStatus', 'completed')
-            ->assertSee('data-engine-uninstall-result="removed"')
-            ->assertSee('MariaDB was removed from this server')
+            ->assertData('job.engine_gone.action', 'removed')
+            ->assertData('job.engine_gone.label', 'MariaDB')
+            ->assertPageSays("t(':label was removed from this server'")
             ->assertSee('/var/backups/cipi-db-uninstall/mariadb-20261217120000')
             ->assertSee('/var/lib/mysql.mariadb-removed-20261217120000')
-            ->assertSee('none — no database server on this machine');
+            ->assertPageSays('none — no database server on this machine');
 
         $this->assertSame([['action' => 'remove', 'force' => true, 'no_dump' => true]], $this->sent('POST', '/api/dbs/engines/mariadb/uninstall'));
     }
@@ -381,9 +382,9 @@ class Release4270Test extends TestCase
         $this->enginesTab()
             ->call('openUninstall', 'mariadb')
             ->assertSet('uninstallEngine', 'mysql')
-            ->assertSee('data-uninstall-switch="possible"')
+            ->assertData('tab.uninstall.canSwitch', true)
             ->assertSet('uninstallAction', '')
-            ->assertSee('Choose one')
+            ->assertPageSays('Choose one')
             ->call('uninstallEngineNow')
             ->assertHasErrors('uninstallAction')
             ->set('uninstallAction', 'switch')
@@ -402,7 +403,7 @@ class Release4270Test extends TestCase
 
         $this->enginesTab()
             ->call('openUninstall', 'mariadb')
-            ->assertSee('data-uninstall-silent')
+            ->assertData('tab.uninstall.answers', false)
             ->assertSee('PostgreSQL becomes the default engine')
             ->set('uninstallConfirmation', 'mariadb')
             ->call('uninstallEngineNow')
@@ -438,16 +439,16 @@ class Release4270Test extends TestCase
         ]];
 
         $this->enginesTab()
-            ->assertSee('data-no-local-db')
-            ->assertSee('No database server on this machine')
-            ->assertSee('read their database elsewhere')
-            ->assertDontSee('data-engine-uninstall=');
+            ->assertSet('enginesData.local', false)
+            ->assertNotListed('enginesData.engines', ['status' => 'installed'])
+            ->assertPageSays('No database server on this machine')
+            ->assertPageSays('read their database elsewhere');
 
         TestableScreen::open(Databases::class)->call('loadDatabases')
-            ->assertSee('data-no-local-db')
-            ->assertSee('No database server on this machine')
-            ->assertSee('Server → Databases')
-            ->assertSee('No database server here');
+            ->assertData('nothingLocal', true)
+            ->assertPageSays('No database server on this machine')
+            ->assertPageSays('Server → Databases')
+            ->assertPageSays('No database server here');
     }
 
     // ── The API client ────────────────────────────────────────────────

@@ -35,12 +35,15 @@ class PanelSettingsTest extends TestCase
         $staging = $this->server(['name' => 'staging', 'url' => 'https://staging.example.com']);
         $this->actingAs($this->admin());
 
-        $this->get('/apps')->assertOk()
-            ->assertSee('Fleet')->assertDontSee('Switch server')
-            ->assertSee('href="'.route('cipi-gui.server-manage', ['serverId' => $prod->id]).'"')
-            ->assertSee('href="'.route('cipi-gui.server-manage', ['serverId' => $staging->id]).'"');
+        $layout = $this->propsOf($this->get('/apps'), 'apps')['layout'];
+        $links = $layout['nav']['data']['links'];
+        $this->assertContains(['section' => 'Fleet'], $links);
+        $hrefs = array_column($links, 'href');
+        $this->assertContains(route('cipi-gui.server-manage', ['serverId' => $prod->id]), $hrefs);
+        $this->assertContains(route('cipi-gui.server-manage', ['serverId' => $staging->id]), $hrefs);
+        $this->assertTrue($layout['header']['data']['fleetView'], 'no switcher in the header');
 
-        TestableScreen::open(Apps::class)->call('loadApps')->assertSee('All servers')->assertSee('shop')->assertSee('blog');
+        TestableScreen::open(Apps::class)->call('loadApps')->assertSee('All servers')->assertListed('rows', ['app' => 'shop'])->assertListed('rows', ['app' => 'blog']);
     }
 
     #[Test]
@@ -51,9 +54,10 @@ class PanelSettingsTest extends TestCase
         Panel::set(Panel::SERVER_NAV, 'picker');
         $this->actingAs($this->admin());
 
-        $this->get('/server/'.$prod->id)->assertOk()
-            ->assertSee('wire:change="switchServer($event.target.value)"')
-            ->assertSee('staging');
+        $screen = $this->screenOf($this->get('/server/'.$prod->id), 'server-manage');
+        $this->assertSame(['production', 'staging'], array_column($screen['data']['picker'], 'name'));
+        $this->assertStringContainsString("s.call('switchServer', Number(e.target.value))", \CipiGui\Screens\Testing\PageSource::of('server-manage'));
+        $this->assertNotContains(['section' => 'Server'], $this->propsOf($this->get('/server/'.$prod->id), 'server-manage')['layout']['nav']['data']['links'], 'one Server entry, not one per server');
     }
 
     #[Test]
@@ -65,12 +69,15 @@ class PanelSettingsTest extends TestCase
         $this->actingAs($this->admin());
         session(['cipi_gui_server_id' => $prod->id]);
 
-        $this->get('/apps')->assertOk()->assertSee('Switch server')->assertSee('Current server')->assertDontSee('Fleet');
+        $layout = $this->propsOf($this->get('/apps'), 'apps')['layout'];
+        $this->assertFalse($layout['header']['data']['fleetView']);
+        $this->assertSame([$prod->id, $staging->id], array_column($layout['header']['data']['switcherServers'], 'id'));
+        $this->assertNotContains(['section' => 'Fleet'], $layout['nav']['data']['links']);
 
         TestableScreen::open(Apps::class)->call('loadApps')
             ->assertSet('fleet', false)
             ->assertSet('scopeServerId', $prod->id)
-            ->assertSee('shop')->assertDontSee('blog')->assertDontSee('All servers');
+            ->assertListed('rows', ['app' => 'shop'])->assertNotListed('rows', ['app' => 'blog'])->assertData('fleet', false);
 
         $this->from('/apps')->post('/servers/switch', ['server_id' => $staging->id])->assertRedirect('/apps');
     }

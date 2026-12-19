@@ -56,8 +56,8 @@ class InfrastructureTest extends TestCase
         $this->fakeCloudflare();
         $this->actingAs($this->admin());
 
-        $this->get(route('cipi-gui.integrations'))->assertOk()
-            ->assertSee('data-connectors', false)
+        $this->assertArrayHasKey('connector-accounts', $this->screenOf($this->get(route('cipi-gui.integrations')), 'integrations')['children']);
+        TestableScreen::open(ConnectorAccounts::class, ['category' => 'all'])
             ->assertSee('Cloudflare')->assertSee('DigitalOcean')->assertSee('Google Cloud')->assertSee('Microsoft Azure')->assertSee('OVHcloud');
     }
 
@@ -203,7 +203,8 @@ class InfrastructureTest extends TestCase
         $this->fakeCloudflare();
         $this->actingAs($this->admin());
 
-        $this->get(route('cipi-gui.integrations'))->assertOk()
+        $this->screenOf($this->get(route('cipi-gui.integrations')), 'integrations');
+        TestableScreen::open(ConnectorAccounts::class, ['category' => 'all'])
             ->assertSeeInOrder(['Clouds and servers', 'Domains and DNS', 'Object storage', 'Email', 'Monitoring and errors', 'Security'])
             ->assertSee('Johnny')->assertSee('Backblaze B2')->assertSee('Postmark')->assertSee('Oh Dear')->assertSee('Aikido')->assertSee('Hackly')->assertSee('Porkbun')
             ->assertSee('R2: buckets');

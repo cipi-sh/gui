@@ -341,6 +341,11 @@ class ServerManage extends Screen
                 $this->client()->prefetch(['/status', '/services', '/monitor', '/health']);
                 try {
                     $this->status = $this->client()->getStatus();
+                    // An IPv6 address the page shows is one: anything else the server says there (a zone, a note) is none.
+                    if (isset($this->status['system']) && is_array($this->status['system']) && array_key_exists('ipv6', $this->status['system'])) {
+                        $ipv6 = $this->status['system']['ipv6'];
+                        $this->status['system']['ipv6'] = is_string($ipv6) && filter_var($ipv6, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? $ipv6 : null;
+                    }
                     $this->currentServer()?->rememberHostname($this->status);
                     $this->guard('services', fn () => $this->services = $this->client()->listServices());
                     $this->guard('monitor', fn () => $this->monitor = $this->client()->monitorStatus());
@@ -409,11 +414,11 @@ class ServerManage extends Screen
             },
             'health' => fn () => $this->healthChecks = $this->client()->listHealth(),
             'monitor' => fn () => $this->monitor = $this->client()->monitorStatus(),
-            // A component of its own (Livewire\Metrics) reads, polls and draws it.
+            // A screen of its own (Metrics) reads, polls and draws it.
             'metrics' => fn () => null,
-            // So does the firewall (Livewire\Firewall, API 1.44+ / Cipi 5.14.0): UFW, fail2ban, CrowdSec.
+            // So does the firewall (Firewall, API 1.44+ / Cipi 5.14.0): UFW, fail2ban, CrowdSec.
             'firewall' => fn () => null,
-            // Every channel and trigger (Livewire\Notifications, API 1.42+); the SMTP form of before otherwise.
+            // Every channel and trigger (Notifications, API 1.42+); the SMTP form of before otherwise.
             'smtp' => function () {
                 $this->notificationsLegacy = false;
                 try {

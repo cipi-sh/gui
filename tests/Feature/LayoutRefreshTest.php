@@ -38,8 +38,8 @@ class LayoutRefreshTest extends TestCase
         session(['cipi_gui_server_id' => $prod->id]);
 
         $header = TestableScreen::open(Header::class)
-            ->assertSee('class="server-switch"')
-            ->assertSee('production')->assertDontSee('staging');
+            ->assertData('fleetView', false)
+            ->assertListed('switcherServers', ['name' => 'production'])->assertNotListed('switcherServers', ['name' => 'staging']);
 
         TestableScreen::open(Servers::class)
             ->call('openAdd')
@@ -48,7 +48,7 @@ class LayoutRefreshTest extends TestCase
             ->assertHasNoErrors()
             ->assertDispatched('servers-changed');
 
-        $header->dispatch('servers-changed')->assertSee('production')->assertSee('staging');
+        $header->dispatch('servers-changed')->assertListed('switcherServers', ['name' => 'production'])->assertListed('switcherServers', ['name' => 'staging']);
     }
 
     #[Test]
@@ -89,16 +89,15 @@ class LayoutRefreshTest extends TestCase
         $this->actingAs($this->admin());
 
         $nav = TestableScreen::open(Nav::class)
-            ->assertSee('Fleet')->assertSee('production')
-            ->assertSee('href="'.route('cipi-gui.server-manage', ['serverId' => $prod->id]).'"');
+            ->assertListed('links', ['section' => 'Fleet'])
+            ->assertListed('links', ['label' => 'production', 'href' => route('cipi-gui.server-manage', ['serverId' => $prod->id])]);
 
         $staging = $this->server(['name' => 'staging', 'url' => 'https://staging.example.com']);
         $nav->dispatch('servers-changed')
-            ->assertSee('staging')
-            ->assertSee('href="'.route('cipi-gui.server-manage', ['serverId' => $staging->id]).'"');
+            ->assertListed('links', ['label' => 'staging', 'href' => route('cipi-gui.server-manage', ['serverId' => $staging->id])]);
 
         $staging->delete();
-        $nav->dispatch('servers-changed')->assertDontSee('staging');
+        $nav->dispatch('servers-changed')->assertNotListed('links', ['label' => 'staging']);
     }
 
     #[Test]
@@ -107,16 +106,18 @@ class LayoutRefreshTest extends TestCase
         $prod = $this->server();
         $this->actingAs($this->admin());
 
-        // In a Livewire update request() is /livewire/update: the page is kept from mount().
-        TestableScreen::open(Nav::class)->assertDontSee('aria-current="page"')
+        // On a later request the page is the one the nav was opened on (its routeName), not the request's.
+        TestableScreen::open(Nav::class)->assertNotListed('links', ['active' => true])
             ->set('routeName', 'cipi-gui.apps.show')
             ->dispatch('servers-changed')
-            ->assertSee('aria-current="page"');
+            ->assertListed('links', ['label' => 'Apps', 'active' => true])
+            ->assertPageSays("aria-current={link.active ? 'page' : undefined}");
 
-        $this->get('/server/'.$prod->id)->assertOk()->assertSee('aria-current="page"');
+        $nav = $this->propsOf($this->get('/server/'.$prod->id), 'server-manage')['layout']['nav']['data']['links'];
+        $this->assertContains(['label' => 'production', 'active' => true], array_map(fn (array $l) => ['label' => $l['label'] ?? null, 'active' => $l['active'] ?? null], $nav));
 
-        TestableScreen::open(Nav::class, ['mobile' => true])->assertSee('x-on:click="mobileNavOpen = false"');
-        TestableScreen::open(Nav::class)->assertDontSee('x-on:click="mobileNavOpen = false"');
+        // On a phone a link closes the drawer it is in.
+        $this->assertStringContainsString('onClick={onNavigate}', \CipiGui\Screens\Testing\PageSource::of('nav'));
     }
 
     #[Test]
@@ -125,10 +126,10 @@ class LayoutRefreshTest extends TestCase
         $this->server();
         $this->actingAs($this->admin());
 
-        $header = TestableScreen::open(Header::class)->assertSee('Admin')->assertSee('<span class="avatar">A</span>');
+        $header = TestableScreen::open(Header::class)->assertData('displayName', 'Admin')->assertData('initials', 'A');
 
         TestableScreen::open(Settings::class)->set('name', 'Andrea Pollastri')->call('saveProfile')->assertHasNoErrors()->assertDispatched('profile-changed');
 
-        $header->dispatch('profile-changed')->assertSee('Andrea Pollastri')->assertSee('<span class="avatar">AP</span>');
+        $header->dispatch('profile-changed')->assertData('displayName', 'Andrea Pollastri')->assertData('initials', 'AP');
     }
 }

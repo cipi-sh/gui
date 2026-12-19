@@ -143,18 +143,18 @@ class Release4120Test extends TestCase
     {
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
             ->assertSet('cacheStorage', 'disk')
-            ->assertSee('data-page-cache-storage')
-            ->assertSee('Keep the pages')
-            ->assertSee('On disk');
+            ->assertListed('tab.storages', ['value' => 'disk', 'label' => 'On disk'])
+            ->assertListed('tab.storages', ['value' => 'memory', 'label' => 'In memory'])
+            ->assertPageSays('Keep the pages');
 
         $page->set('cacheStorage', 'memory')
-            ->assertSee('A tmpfs of its own on the same folder')
-            ->assertSee('1,024 MB together')
+            ->assertPageSays('A tmpfs of its own on the same folder')
+            ->assertSet('pageCache.memory.limit_mb', 1024)
+            ->assertPageSays("t('Every cache in memory may take :limit MB together")
             ->call('savePageCache')
             ->assertSet('pageCache.storage', 'memory')
             ->assertSet('pageCacheRefused', null)
-            ->assertDispatched('notify')
-            ->assertSee('In memory');
+            ->assertDispatched('notify');
         $this->assertSame('memory', $this->sent('PUT', '/api/apps/shop/cache')->data()['storage']);
 
         $page->set('cacheStorage', 'disk')->call('savePageCache')->assertSet('pageCache.storage', 'disk');
@@ -167,7 +167,7 @@ class Release4120Test extends TestCase
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache');
         $this->refuse = fn () => Http::response(['error' => 'In memory, the caches of this server would take 1300 MB of its 4096 MB of RAM — more than the 25% (1024 MB) Cipi lets them have.'], 422);
         $page->set('cacheStorage', 'memory')->call('savePageCache')
-            ->assertSee('data-page-cache-refused')
+            ->assertSet('pageCacheRefused', fn ($v) => ! empty($v))
             ->assertSee('more than the 25%')
             ->assertSet('pageCache.storage', 'disk');
     }
@@ -189,16 +189,15 @@ class Release4120Test extends TestCase
     {
         $page = TestableScreen::open(AppDetail::class, ['name' => 'blog'])->call('setTab', 'cache')
             ->assertSet('objectCacheLoaded', true)
-            ->assertSee('data-object-cache')
-            ->assertSee('Object cache · WordPress')
-            ->assertSee('Turn the object cache on')
-            ->assertDontSee('data-app-valkey');
+            // A WordPress (a custom PHP app) has the object cache; a Laravel app its Valkey.
+            ->assertData('head.kind', 'custom')
+            ->assertPageSays(["{head.kind === 'custom' ? <ObjectCache s={s} ask={ask} /> : head.is_laravel ? <AppValkey", 'Object cache · WordPress', 'Turn the object cache on']);
 
         $page->set('objectCacheMemory', '128MB')->call('saveObjectCache')
             ->assertSet('objectCache.enabled', true)
             ->assertDispatched('notify')
-            ->assertSee('data-object-cache-next-step')
-            ->assertSee('Enable Object Cache')
+            ->assertData('tab.oc.state', 'plugin')
+            ->assertPageSays(["{view.state === 'plugin' && (", 'Enable Object Cache'])
             ->assertSee('94.7%')
             ->assertDontSee('WP_REDIS_PASSWORD');
         $this->assertSame(['enabled' => true, 'memory' => '128mb'], $this->sent('PUT', '/api/apps/blog/cache/object')->data());
@@ -207,7 +206,7 @@ class Release4120Test extends TestCase
         $this->assertNotNull($this->sent('POST', '/api/apps/blog/cache/object/flush'));
 
         $this->object['dropin'] = 'redis-cache';
-        $page->call('loadObjectCache')->assertSee('On — WordPress uses it')->assertDontSee('data-object-cache-next-step');
+        $page->call('loadObjectCache')->assertSee('On — WordPress uses it')->assertData('tab.oc.state', fn (string $state) => $state !== 'plugin');
 
         $page->call('disableObjectCache')->assertSet('objectCache.enabled', false);
         $this->assertSame(['enabled' => false], $this->sent('PUT', '/api/apps/blog/cache/object')->data());
@@ -223,7 +222,7 @@ class Release4120Test extends TestCase
 
         $this->refuse = fn () => Http::response(['error' => "/home/blog/htdocs/wp-config.php defines WP_REDIS_HOST itself — it would win over Cipi's lines."], 422);
         $page->set('objectCacheMemory', '64mb')->call('saveObjectCache')
-            ->assertSee('data-object-cache-refused')
+            ->assertSet('objectCacheRefused', fn ($v) => ! empty($v))
             ->assertSee('defines WP_REDIS_HOST itself')
             ->assertSet('objectCache.enabled', false);
     }
@@ -235,18 +234,17 @@ class Release4120Test extends TestCase
     {
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
             ->assertSet('appValkeyLoaded', true)
-            ->assertSee('data-app-valkey')
-            ->assertSee('Shared')
-            ->assertSee('Give it a Valkey of its own')
-            ->assertDontSee('data-object-cache');
+            ->assertData('head.is_laravel', true)
+            ->assertSet('appValkey.uses', 'shared')
+            ->assertPageSays('Give it a Valkey of its own');
 
         $page->call('isolateAppValkey')->assertSet('showJobOverlay', true);
         $this->assertSame(['app' => 'shop'], $this->sent('POST', '/api/valkey/isolate')->data());
 
         $this->valkey['shop'] = 'own';
         $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
-            ->assertSee('Its own')
-            ->assertSee('127.0.0.1:6401')
+            ->assertPageSays(['Its own', "127.0.0.1:{vk.port ?? '—'}"])
+            ->assertSet('appValkey.uses', 'own')->assertSet('appValkey.port', 6401)
             ->call('restartAppValkey')
             ->assertDispatched('notify');
         $this->assertNotNull($this->sent('POST', '/api/valkey/shop/restart'));

@@ -59,7 +59,7 @@ class LogViewerEmptyTest extends TestCase
         $this->viewer('laravel')
             ->assertSet('hint', null)
             ->assertSee('/home/shop/shared/storage/logs/laravel.log')
-            ->assertSee('Empty — nothing has been written to it since it was created or last rotated.')
+            ->assertPageSays('Empty — nothing has been written to it since it was created or last rotated.')
             ->assertSee('empty')
             ->assertDontSee('not returned by the server API')
             ->assertDontSee('self-update');
@@ -110,7 +110,7 @@ class LogViewerEmptyTest extends TestCase
         $this->viewer('all')
             ->assertSet('hint', null)
             ->assertSee('/home/shop/logs/nginx-access.log')
-            ->assertSee('No older lines in this file.')
-            ->assertSee('30 lines');
+            ->assertPageSays(['No older lines in this file.', "t(':lines lines · page :page/:pages'"])
+            ->assertSet('files.0.total_lines', 30);
     }
 }

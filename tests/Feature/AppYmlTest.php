@@ -104,15 +104,16 @@ class AppYmlTest extends TestCase
         $this->ymlTab()
             ->assertSet('activeTab', 'yml')
             ->assertSee('/home/shop/current/cipi.yml')
-            ->assertSee('2 changes to apply')
+            ->assertSet('yml.changes', fn (array $c) => count($c) === 2)
+            ->assertPageSays("':count changes to apply'")
             ->assertSee('PHP 8.3 → 8.4')
             ->assertSee('add domain alias www.shop.example.com')
             ->assertSee('alias-add')
             ->assertSee('node settings change on the next deploy, before the build:')
-            ->assertSee('data-yml-auto>Off</span>')
-            ->assertSee('Runs <code>sudo cipi yml apply shop</code> on the server.')
-            ->assertDontSee('data-yml-blockers')
-            ->assertDontSee('data-yml-in-sync');
+            ->assertSet('yml.auto', false)
+            ->assertPageSays("{t('Runs')} <code className=\"font-mono\">sudo cipi yml apply {app}</code>")
+            ->assertSet('yml.blockers', fn ($b) => empty($b))
+            ->assertSet('yml.in_sync', fn ($v) => $v !== true);
     }
 
     #[Test]
@@ -120,23 +121,24 @@ class AppYmlTest extends TestCase
     {
         $this->plan = $this->pendingPlan(['file' => null, 'valid' => null, 'in_sync' => null, 'changes' => [], 'notes' => []]);
         $this->ymlTab()
-            ->assertSee('No cipi.yml in the current release')
-            ->assertSee('cipi yml generate shop > cipi.yml')
-            ->assertSee('Nothing to apply without a cipi.yml.')
+            ->assertPageSays('No cipi.yml in the current release')
+            ->assertSet('yml.file', null)
+            ->assertPageSays('sudo cipi yml generate {app} &gt; cipi.yml')
+            ->assertPageSays('Nothing to apply without a cipi.yml.')
             ->call('applyYml');
 
         $this->plan = $this->pendingPlan(['valid' => false, 'in_sync' => null, 'changes' => [], 'errors' => ['line 4: limits.memory: expected a size like 512M or 1G']]);
         $this->ymlTab()
-            ->assertSee('Invalid')
-            ->assertSee('data-yml-errors')
+            ->assertPageSays('Invalid')
+            ->assertSet('yml.valid', false)
             ->assertSee('line 4: limits.memory: expected a size like 512M or 1G')
-            ->assertSee('Fix the errors before applying.')
+            ->assertPageSays('Fix the errors before applying.')
             ->call('applyYml');
 
         $this->plan = $this->pendingPlan(['in_sync' => true, 'changes' => []]);
         $this->ymlTab()
-            ->assertSee('data-yml-in-sync')
-            ->assertSee('In sync — the server already matches cipi.yml.')
+            ->assertSet('yml.in_sync', true)
+            ->assertPageSays('In sync — the server already matches cipi.yml.')
             ->call('applyYml');
 
         $this->assertFalse($this->sent('/api/apps/shop/yml/apply'));
@@ -148,11 +150,11 @@ class AppYmlTest extends TestCase
         $this->plan = $this->pendingPlan(['blockers' => ['PHP 8.5 is not installed — run: cipi php install 8.5']]);
 
         $this->ymlTab()
-            ->assertSee('Blocked')
-            ->assertSee('data-yml-blockers')
-            ->assertSee('Apply is blocked until these are resolved')
+            ->assertPageSays('Blocked')
+            ->assertSet('yml.blockers', ['PHP 8.5 is not installed — run: cipi php install 8.5'])
+            ->assertPageSays('Apply is blocked until these are resolved')
             ->assertSee('PHP 8.5 is not installed — run: cipi php install 8.5')
-            ->assertSee('Resolve the blockers before applying.')
+            ->assertPageSays('Resolve the blockers before applying.')
             ->call('applyYml')
             ->assertSet('showJobOverlay', false);
 
@@ -171,11 +173,11 @@ class AppYmlTest extends TestCase
             ->assertSet('jobLabel', 'Apply cipi.yml')
             ->call('pollJob')
             ->assertSet('activeJobStatus', 'completed')
-            ->assertSee('data-yml-outcome="applied"')
-            ->assertSee('cipi.yml applied — 2 changes.')
-            ->assertSee('data-yml-last-apply')
+            ->assertData('job.yml.outcome', 'applied')->assertData('job.yml.applied', 2)
+            ->assertPageSays("{yml.outcome === 'applied' && (")
+            ->assertSet('ymlLastApply.outcome', 'applied')
             ->assertSet('yml.in_sync', true)
-            ->assertSee('In sync — the server already matches cipi.yml.');
+            ->assertPageSays('In sync — the server already matches cipi.yml.');
 
         $this->assertTrue($this->sent('/api/apps/shop/yml/apply'));
     }
@@ -191,7 +193,7 @@ class AppYmlTest extends TestCase
         $this->ymlTab()->call('applyYml')->call('pollJob')
             ->assertSet('activeJobStatus', 'failed')
             ->assertSet('activeJobError', 'cipi.yml applied in part: 1 change failed, 1 applied.')
-            ->assertSee('data-yml-outcome="partial"')
+            ->assertData('job.yml.outcome', 'partial')
             ->assertSee('add domain alias www.shop.example.com')
             ->assertSet('ymlLastApply.outcome', 'partial');
 
@@ -202,7 +204,7 @@ class AppYmlTest extends TestCase
 
         $this->ymlTab()->call('applyYml')->call('pollJob')
             ->assertSet('activeJobError', 'cipi.yml not applied: 1 blocker to resolve first.')
-            ->assertSee('data-yml-outcome="blocked"')
+            ->assertData('job.yml.outcome', 'blocked')
             ->assertSee('run: cipi db install pgsql');
     }
 
@@ -210,16 +212,15 @@ class AppYmlTest extends TestCase
     public function turning_auto_apply_on_asks_for_confirmation_with_the_warning(): void
     {
         $component = $this->ymlTab()
-            ->assertSee('wire:click="enableYmlAuto" data-confirm="Turn on auto-apply for shop?')
-            ->assertSee('anyone who can commit to the repository can then change this app')
-            ->assertSee('deploy branch and recipe, scheduled commands, databases and backup schedule');
+            // A confirmation first, with the warning.
+            ->assertPageSays(["title: t('Turn on auto-apply for :app?', { app })", 'anyone who can commit to the repository can then change', "s.call('enableYmlAuto')"])
+            ->assertPageSays('deploy branch and recipe, scheduled commands, databases and backup schedule');
 
         $this->plan = $this->pendingPlan(['auto' => true]);
         $component->call('enableYmlAuto')
             ->assertSet('ymlSudoers', true)
             ->assertSet('yml.auto', true)
-            ->assertSee('data-yml-auto>On</span>')
-            ->assertSee('wire:click="disableYmlAuto"');
+            ->assertPageSays('disableYmlAuto');
 
         $this->assertTrue($this->sent('/api/apps/shop/yml/auto/enable'));
 
@@ -236,9 +237,9 @@ class AppYmlTest extends TestCase
 
         $this->ymlTab()
             ->assertSet('ymlUnsupported', 'ability')
-            ->assertSee('This token cannot read cipi.yml')
-            ->assertSee('yml-view')
-            ->assertSee('yml-manage')
+            ->assertPageSays('This token cannot read cipi.yml')
+            ->assertPageSays('yml-view')
+            ->assertPageSays('yml-manage')
             ->assertDontSee('Apply now');
     }
 
@@ -249,16 +250,15 @@ class AppYmlTest extends TestCase
 
         $this->ymlTab()
             ->assertSet('ymlUnsupported', 'server')
-            ->assertSee('Requires an up-to-date Cipi')
-            ->assertSee('cipi yml plan shop')
-            ->assertDontSee('Apply now');
+            ->assertPageSays('Requires an up-to-date Cipi')
+            ->assertPageSays('sudo cipi yml plan {app}');
 
         $this->plan = Http::response(['error' => "Unknown option '--json'"], 503);
 
         $this->ymlTab()
             ->assertSet('ymlUnsupported', 'server')
-            ->assertSee('Requires an up-to-date Cipi')
-            ->assertSee('The server said:')
+            ->assertPageSays('Requires an up-to-date Cipi')
+            ->assertPageSays('The server said:')
             ->assertSee("Unknown option '--json'");
     }
 

@@ -78,16 +78,16 @@ class ZeroTrustTest extends TestCase
         ];
 
         $this->tab()
-            ->assertSee('data-zt-details', false)
+            ->assertData('tab.zt.enabled', true)
             ->assertSee('Tunnel healthy')
-            ->assertSee('198.51.100.9')->assertSee('this server')
+            ->assertSee('198.51.100.9')->assertPageSays('this server')
             ->assertSee('Closed — every site comes through the tunnel')
             ->assertSee('on /admin, /horizon · @acme.io')
             ->assertSee('purges Cloudflare')
             ->assertSee('service tokens only')
             ->assertSee('db.example.com')->assertSee('127.0.0.1:3306')
             ->assertSee('short-lived certificates')
-            ->assertSee('Not on the tunnel: blog');
+            ->assertData('tab.zt.missing', ['blog'])->assertPageSays("'Not on the tunnel: :apps");
     }
 
     /** `cipi zt status --json` of a server with no tunnel: Cloudflare off, and whatever mesh is given. */
@@ -114,16 +114,16 @@ class ZeroTrustTest extends TestCase
         $this->details = $this->withoutTunnel($this->tailscale());
 
         $this->tab()
-            ->assertSee('data-zt-mesh', false)
+            ->assertData('tab.zt.mesh.on', true)
             ->assertSee('Tailscale connected')
             ->assertSee('100.101.102.103')->assertSee('web1.tail1234.ts.net')->assertSee('example.com')
-            ->assertSee('4 of 6 peers online')
+            ->assertData('tab.zt.mesh.online', 4)->assertData('tab.zt.mesh.total', 6)->assertPageSays("t(':online of :total peers online'")
             ->assertSee('Does not expire')
             ->assertSee('ssh cipi@100.101.102.103')->assertSee('OpenSSH, with the server')
-            ->assertSee('Closed to the world — from the network only')
+            ->assertPageSays('Closed to the world — from the network only')
             // Cloudflare's card says its own: off.
-            ->assertSee('cipi zt token set')
-            ->assertDontSee('data-zt-hostnames', false);
+            ->assertPageSays('cipi zt token set')
+            ->assertData('tab.zt.hostnames', []);
     }
 
     #[Test]
@@ -138,7 +138,7 @@ class ZeroTrustTest extends TestCase
         $this->tab()
             ->assertSee('Expires on 2027-01-06 — in 40 days')
             ->assertSee('disable key expiry for this machine')
-            ->assertSee('the sites, the panel and the API answer on the network only')
+            ->assertPageSays('the sites, the panel and the API answer on the network only')
             ->assertDontSee('Closed to the world — from the network only');
     }
 
@@ -151,21 +151,19 @@ class ZeroTrustTest extends TestCase
             'warnings' => ['NetBird is not connected (NeedsLogin)']]);
 
         $this->tab()
-            ->assertSee('NetBird disconnected')->assertSee('badge-red', false)
+            ->assertSee('NetBird disconnected')->assertData('tab.zt.mesh.tone', 'red')
             ->assertSee('NeedsLogin')->assertSee('https://nb.example.com:443')
-            ->assertDontSee('Node key');
+            ->assertData('tab.zt.mesh.key', null)->assertPageSays('{mesh.key !== null && <Detail');
     }
 
     #[Test]
     public function a_server_with_no_mesh_offers_to_join_one_and_an_older_server_says_to_update(): void
     {
         $this->details = $this->withoutTunnel(['enabled' => false, 'provider' => null, 'active' => null]);
-        $this->tab()->assertSee('data-zt-mesh-join', false)->assertSee('Join the network')->assertSee('Auth key')->assertSee('In three steps')
-            ->assertDontSee('data-zt-mesh-update', false);
+        $this->tab()->assertData('tab.zt.mesh.on', false)->assertPageSays(['Join the network', "'Auth key'", 'In three steps']);
 
         $this->details = $this->withoutTunnel(null);
-        $this->tab()->assertSee('data-zt-details', false)->assertSee('data-zt-mesh-update', false)->assertSee('cipi self-update')
-            ->assertDontSee('data-zt-mesh-join', false)->assertDontSee('data-zt-mesh-actions', false);
+        $this->tab()->assertData('tab.zt.mesh', null)->assertPageSays(['{d.mesh === null ? (', 'cipi self-update']);
     }
 
     #[Test]

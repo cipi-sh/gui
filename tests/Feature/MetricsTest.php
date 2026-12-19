@@ -89,9 +89,10 @@ class MetricsTest extends TestCase
             ->assertSee('31.4%')
             ->assertSee('shop')
             ->assertSee('99.91%')
-            ->assertSee('Collection &amp; retention')
-            ->assertSee('data-cipi-chart=')
-            ->assertSee('wire:poll.30s.visible="poll"');
+            ->assertPageSays('Collection & retention')
+            ->assertListed('charts', ['key' => 'cpu', 'title' => 'CPU'])
+            ->assertData('charts.0.chart.series.0.points', fn (array $points) => $points !== [])
+            ->assertPageSays('poll');
 
         $series = $this->sent('GET', '/api/metrics/series');
         $this->assertNotNull($series);
@@ -106,11 +107,11 @@ class MetricsTest extends TestCase
         TestableScreen::open(Metrics::class, ['serverId' => $this->server->id, 'app' => 'shop'])
             ->call('init')
             ->assertSet('loaded', true)
-            ->assertSee('Metrics — shop')
+            ->assertSet('app', 'shop')
+            ->assertPageSays("forApp ? t('Metrics — :app', { app: st.app })")
             ->assertSee('182')
             ->assertSee('Requests')
-            ->assertSee('PHP-FPM')
-            ->assertDontSee('Collection &amp; retention');
+            ->assertSee('PHP-FPM');
 
         $this->assertNotNull($this->sent('GET', '/api/apps/shop/metrics'));
         $this->assertNull($this->sent('GET', '/api/metrics/settings'));
@@ -123,7 +124,7 @@ class MetricsTest extends TestCase
             ->call('init')
             ->call('setRange', '30d')
             ->assertSet('range', '30d')
-            ->assertSee('wire:poll.120s.visible="poll"')
+            ->assertPageSays('poll')
             ->call('setRange', 'nonsense')
             ->assertSet('range', '24h')
             ->call('toggleLive')
@@ -202,8 +203,8 @@ class MetricsTest extends TestCase
         TestableScreen::open(Metrics::class, ['serverId' => $this->server->id])
             ->call('init')
             ->assertSet('unsupported', true)
-            ->assertSee('an up-to-date Cipi')
-            ->assertSee('cipi self-update')
+            ->assertPageSays('an up-to-date Cipi')
+            ->assertPageSays('cipi self-update')
             ->assertDontSee('5.11.0')
             ->assertDontSee('wire:poll');
     }

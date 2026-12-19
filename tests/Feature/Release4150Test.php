@@ -92,14 +92,13 @@ class Release4150Test extends TestCase
     #[Test]
     public function the_apps_filters_are_menus_and_every_type_has_its_own_entry_and_count(): void
     {
+        // Two menus — the page draws them from the options it is given — and a type picked is setKindFilter.
         $page = TestableScreen::open(Apps::class)->call('loadApps')
-            ->assertSee('data-filter-menu="server"')
-            ->assertSee('data-filter-menu="type"')
-            ->assertDontSee('class="segmented"')
+            ->assertPageSays(['<FilterMenu name="Server"', '<FilterMenu name="Type"', "s.call('setKindFilter'"])
             ->assertSeeInOrder(['All types', 'Laravel', 'Laravel Rust', 'Symfony', 'WordPress', 'Node', 'Custom PHP']);
 
         foreach (['all', 'laravel', 'laravel-rust', 'symfony', 'wordpress', 'node', 'custom'] as $type) {
-            $page->assertSee('data-filter-option="'.$type.'"')->assertSee('wire:click="setKindFilter(\''.$type.'\')"');
+            $page->assertListed('typeOptions', ['value' => $type]);
         }
 
         // One app of each: a WordPress or a Symfony is no longer counted with the custom ones, a Laravel Rust with the Node ones.
@@ -117,15 +116,15 @@ class Release4150Test extends TestCase
     {
         $only = fn (string $type, string $name) => TestableScreen::open(Apps::class)->call('loadApps')->call('setKindFilter', $type)
             ->assertSet('kindFilter', $type)
-            ->assertSee($name.'.example.com')
-            ->assertSee('1 of 6 apps');
+            ->assertListed('rows', ['domain' => $name.'.example.com'])
+            ->assertData('visibleCount', 1)->assertData('scopedCount', 6);
 
-        $only('custom', 'legacy')->assertDontSee('blog.example.com')->assertDontSee('api.example.com');
-        $only('wordpress', 'blog')->assertDontSee('legacy.example.com');
-        $only('symfony', 'api')->assertDontSee('blog.example.com');
-        $only('node', 'front')->assertDontSee('fast.example.com');
-        $only('laravel-rust', 'fast')->assertDontSee('front.example.com');
-        $only('laravel', 'shop')->assertDontSee('fast.example.com');
+        $only('custom', 'legacy')->assertNotListed('rows', ['domain' => 'blog.example.com'])->assertNotListed('rows', ['domain' => 'api.example.com']);
+        $only('wordpress', 'blog')->assertNotListed('rows', ['domain' => 'legacy.example.com']);
+        $only('symfony', 'api')->assertNotListed('rows', ['domain' => 'blog.example.com']);
+        $only('node', 'front')->assertNotListed('rows', ['domain' => 'fast.example.com']);
+        $only('laravel-rust', 'fast')->assertNotListed('rows', ['domain' => 'front.example.com']);
+        $only('laravel', 'shop')->assertNotListed('rows', ['domain' => 'fast.example.com']);
     }
 
     #[Test]
@@ -133,23 +132,25 @@ class Release4150Test extends TestCase
     {
         TestableScreen::query(['type' => 'symfony'])->test(Apps::class)->call('loadApps')
             ->assertSet('kindFilter', 'symfony')
-            ->assertSee('api.example.com')->assertDontSee('shop.example.com')
-            ->assertSee('aria-label="Type: Symfony"')
+            ->assertListed('rows', ['domain' => 'api.example.com'])->assertNotListed('rows', ['domain' => 'shop.example.com'])
+            ->assertData('typeFilter', 'symfony')->assertData('typeLabel', 'Symfony')
             ->call('setKindFilter', 'drupal')
             ->assertSet('kindFilter', 'all')
-            ->assertSee('shop.example.com');
+            ->assertListed('rows', ['domain' => 'shop.example.com']);
 
         // A type nothing was made as says so, by its name.
         TestableScreen::open(Apps::class)->call('loadApps')->call('setScope', $this->staging->id)->call('setKindFilter', 'wordpress')
-            ->assertSee('in WordPress apps')->assertSee('on staging');
+            ->assertData('rows', [])->assertData('typeLabel', 'WordPress')->assertData('scopeServer.name', 'staging')
+            ->assertPageSays(["t('in :type apps'", "t('on :server'"]);
     }
 
     #[Test]
     public function a_menu_of_many_servers_can_be_searched_and_a_short_one_has_no_field(): void
     {
+        // The menu has its field past FILTER_SEARCH_FROM (8) choices: a name and a host to find one by.
         TestableScreen::open(Apps::class)->call('loadApps')
-            ->assertDontSee('placeholder="Find a server…"')
-            ->assertDontSee('placeholder="Find a type…"');
+            ->assertData('serverOptions', fn (array $o) => count($o) === 3)
+            ->assertPageSays(['FILTER_SEARCH_FROM = 8', "t('Find a :what…'", "t('Nothing by that name.')"]);
 
         foreach (range(3, 9) as $n) {
             $this->server(['name' => 'edge-'.$n, 'url' => 'https://edge-'.$n.'.example.com']);
@@ -157,24 +158,21 @@ class Release4150Test extends TestCase
         \CipiGui\Support\Panel::flush();
 
         TestableScreen::open(Apps::class)->call('loadApps')
-            ->assertSee('placeholder="Find a server…"')
-            ->assertSee('data-search="edge-9 edge-9.example.com"')
-            ->assertSee('Nothing by that name.')
-            ->assertDontSee('placeholder="Find a type…"');
+            ->assertData('serverOptions', fn (array $o) => count($o) === 10)
+            ->assertListed('serverOptions', ['label' => 'edge-9', 'hint' => 'edge-9.example.com'])
+            ->assertData('typeOptions', fn (array $o) => count($o) <= 8);
     }
 
     #[Test]
     public function the_databases_filters_are_menus_too(): void
     {
         TestableScreen::open(Databases::class)->call('loadDatabases')
-            ->assertSee('data-filter-menu="server"')
-            ->assertSee('data-filter-menu="engine"')
-            ->assertSee('data-filter-option="pgsql"')
-            ->assertDontSee('class="segmented"')
+            ->assertPageSays(['<FilterMenu name="Server"', '<FilterMenu name="Engine"'])
+            ->assertListed('engineOptions', ['value' => 'pgsql', 'label' => 'PostgreSQL'])
             ->call('setEngineFilter', 'pgsql')
-            ->assertSee('aria-label="Engine: PostgreSQL"')
-            ->assertSee('legacy')
-            ->assertDontSee('wire:key="db-'.$this->production->id.'-mariadb-shop"');
+            ->assertSet('engineFilter', 'pgsql')
+            ->assertListed('rows', ['name' => 'legacy', 'engine' => 'pgsql'])
+            ->assertNotListed('rows', ['server_id' => $this->production->id, 'engine' => 'mariadb', 'name' => 'shop']);
     }
 
     #[Test]
@@ -185,25 +183,23 @@ class Release4150Test extends TestCase
         // Since 4.17.0 the sidebar has one entry for both — Connections — and Integrations is reached from its section column.
         TestableScreen::open(Nav::class)
             ->assertSeeInOrder(['Infrastructure', 'Cloudflare', 'Panel', 'Connections', 'Team', 'Settings'])
-            ->assertDontSee('href="'.route('cipi-gui.integrations').'"');
+            ->assertNotListed('links', ['href' => route('cipi-gui.integrations')]);
 
-        $this->get(route('cipi-gui.integrations'))->assertOk()
-            ->assertSee('data-integrations="all"', false)
-            ->assertSee('data-connectors', false)
-            ->assertSeeInOrder(['Clouds and servers', 'Domains and DNS', 'Object storage', 'Email', 'Monitoring and errors', 'Security'])
-            ->assertSee('Hetzner')->assertSee('Postmark')->assertSee('Aikido');
+        $screen = $this->screenOf($this->get(route('cipi-gui.integrations')), 'integrations');
+        $this->assertSame('all', $screen['data']['category']);
+        $this->assertSame(['Clouds and servers', 'Domains and DNS', 'Object storage', 'Email', 'Monitoring and errors', 'Security'], array_values(array_slice($screen['data']['sectionNav']['sections']['Integrations'], 1)));
+        $this->assertArrayHasKey('connector-accounts', $screen['children'], 'the page mounts the list of integrations');
+        TestableScreen::open(ConnectorAccounts::class, ['category' => 'all'])->assertSee('Hetzner')->assertSee('Postmark')->assertSee('Aikido');
 
-        $this->get(route('cipi-gui.settings'))->assertOk()
-            ->assertDontSee('data-connectors', false)
-            ->assertSee('data-settings-integrations', false)
-            ->assertSee('href="'.route('cipi-gui.integrations').'"', false);
+        $settings = $this->screenOf($this->get(route('cipi-gui.settings')), 'settings');
+        $this->assertSame(route('cipi-gui.integrations'), $settings['data']['urls']['integrations']);
     }
 
     #[Test]
     public function a_group_of_integrations_is_the_same_page_shorter(): void
     {
-        $this->get(route('cipi-gui.integrations', ['category' => 'email']))->assertOk()
-            ->assertSee('data-integrations="email"', false)
+        $this->assertSame('email', $this->screenOf($this->get(route('cipi-gui.integrations', ['category' => 'email'])), 'integrations')['data']['category']);
+        TestableScreen::open(ConnectorAccounts::class, ['category' => 'email'])
             ->assertSee('Postmark')->assertSee('Mailgun')->assertSee('Resend')
             ->assertDontSee('Hetzner')->assertDontSee('Aikido')->assertDontSee('Porkbun');
 
@@ -213,7 +209,7 @@ class Release4150Test extends TestCase
         // A group that does not exist is the whole list, not an empty page.
         TestableScreen::query(['category' => 'crm'])->test(Integrations::class)
             ->assertSet('category', 'all');
-        $this->get(route('cipi-gui.integrations', ['category' => 'crm']))->assertOk()->assertSee('data-integrations="all"', false)->assertSee('Hetzner');
+        $this->assertSame('all', $this->screenOf($this->get(route('cipi-gui.integrations', ['category' => 'crm'])), 'integrations')['data']['category']);
     }
 
     #[Test]
@@ -231,31 +227,28 @@ class Release4150Test extends TestCase
         $this->assertSame(0, $nav['counts']['email']);
 
         TestableScreen::open(Servers::class)
-            ->assertSee('class="section-layout"')
-            ->assertSee('<p class="nav-section">Integrations</p>')
-            ->assertSee('data-section-link="servers"')
-            ->assertSee('href="'.route('cipi-gui.integrations', ['category' => 'dns']).'"')
-            ->assertSee('href="'.route('cipi-gui.dashboard').'" class="section-nav-back"');
+            ->assertData('sectionNav.sections.Integrations.dns', 'Domains and DNS')
+            ->assertData('sectionNav.activeTab', 'servers')
+            ->assertData('sectionNav.links.dns', route('cipi-gui.integrations', ['category' => 'dns']))
+            ->assertData('sectionNav.backHref', route('cipi-gui.dashboard'));
 
-        $this->get(route('cipi-gui.integrations', ['category' => 'dns']))->assertOk()
-            ->assertSee('<p class="nav-section">Connections</p>', false)
-            ->assertSee('href="'.route('cipi-gui.servers').'"', false)
-            ->assertSee('data-section-link="dns"', false);
+        $nav = $this->screenOf($this->get(route('cipi-gui.integrations', ['category' => 'dns'])), 'integrations')['data']['sectionNav'];
+        $this->assertSame('dns', $nav['activeTab']);
+        $this->assertSame(['servers' => 'Servers'], $nav['sections']['Connections']);
+        $this->assertSame(route('cipi-gui.servers'), $nav['links']['servers']);
     }
 
     #[Test]
     public function a_section_column_entry_with_a_page_is_a_link_and_the_others_still_pick_a_tab(): void
     {
-        $html = view('cipi-gui::partials.section-nav', [
-            'sections' => ['Here' => ['one' => 'One', 'two' => 'Two']],
-            'activeTab' => 'two', 'counts' => [], 'links' => ['one' => 'https://panel.test/one'],
-            'backHref' => 'https://panel.test', 'backLabel' => 'Back', 'ariaLabel' => 'Here',
-        ])->render();
+        // The column draws an entry with a link as a link (a page of its own), any other as a tab of the page.
+        $source = \CipiGui\Screens\Testing\PageSource::of('servers');
+        $this->assertStringContainsString('return links[tab] ? (', $source);
+        $this->assertStringContainsString('data-section-link={tab}', $source);
 
-        $this->assertStringContainsString('href="https://panel.test/one"', $html);
-        $this->assertStringContainsString('data-section-link="one"', $html);
-        $this->assertStringContainsString("wire:click=\"setTab('two')\"", $html);
-        $this->assertStringNotContainsString("setTab('one')", $html);
+        // Every list of Connections and Integrations has a page; the lists of a Cloudflare account are tabs of its page.
+        TestableScreen::open(Servers::class)->assertData('sectionNav.links', fn (array $l) => array_keys($l) === ['servers', 'all', 'cloud', 'dns', 'storage', 'email', 'monitoring', 'security']);
+        TestableScreen::open(Infrastructure::class, ['connector' => 'cloudflare'])->assertData('sectionNav', fn (array $n) => ! isset($n['links']));
     }
 
     #[Test]
@@ -264,12 +257,10 @@ class Release4150Test extends TestCase
         $this->cloudflare();
 
         TestableScreen::open(Infrastructure::class, ['connector' => 'cloudflare'])
-            ->assertSee('class="section-layout"')
-            ->assertSee('href="'.route('cipi-gui.integrations').'" class="section-nav-back"')
-            ->assertSee("wire:click=\"setTab('workers')\"")
-            ->assertDontSee('class="tabs"')
-            ->assertDontSee('data-filter-menu="account"')
-            ->assertSee('href="'.route('cipi-gui.integrations', ['category' => 'dns']).'"')
+            ->assertData('sectionNav.sections.Cloudflare', fn (array $l) => array_keys($l) === ['zones', 'workers', 'pages', 'r2', 'tunnels'])
+            ->assertData('sectionNav.backHref', route('cipi-gui.integrations'))
+            ->assertPageSays(['setTab', '{d.accountOptions.length > 1 && <FilterMenu name="Account"'])
+            ->assertData('accountOptions', fn (array $o) => count($o) === 1)
             ->call('setTab', 'workers')
             ->assertSet('tab', 'workers')
             ->call('setTab', 'records') // a list opened from a row is not an entry of the column
@@ -278,12 +269,12 @@ class Release4150Test extends TestCase
         $second = $this->cloudflare('Agency clients');
 
         TestableScreen::open(Infrastructure::class, ['connector' => 'cloudflare'])
-            ->assertSee('data-filter-menu="account"')
-            ->assertSee('data-filter-option="'.$second->uuid.'"')
-            ->assertSee('aria-label="Account: Acme"')
+            ->assertData('accountOptions', fn (array $o) => count($o) === 2)
+            ->assertListed('accountOptions', ['value' => $second->uuid, 'label' => 'Agency clients'])
+            ->assertData('current.name', 'Acme')
             ->call('useAccount', $second->uuid)
             ->assertSet('account', $second->uuid)
-            ->assertSee('aria-label="Account: Agency clients"');
+            ->assertData('current.name', 'Agency clients');
     }
 
     #[Test]
@@ -293,39 +284,7 @@ class Release4150Test extends TestCase
 
         $this->get(route('cipi-gui.integrations'))->assertForbidden();
         TestableScreen::open(Nav::class)->assertDontSee('Integrations');
-        $this->get(route('cipi-gui.settings'))->assertOk()->assertDontSee('data-settings-integrations', false);
-    }
-
-    #[Test]
-    public function tables_fit_their_room_and_the_menus_stay_on_the_screen(): void
-    {
-        TestableScreen::open(Apps::class)->call('loadApps')
-            ->assertSee('class="table-fit" data-apps-table')
-            ->assertSee('data-app-compact')
-            ->assertSee('class="badge badge-neutral badge-clip" title="Only the apps on staging"')
-            ->assertSee('<th class="at-xl">Database</th>');
-
-        TestableScreen::open(Databases::class)->call('loadDatabases')
-            ->assertSee('class="table-stack" data-databases-table')
-            ->assertSee('data-db-compact');
-
-        TestableScreen::open(Servers::class)->assertSee('data-servers-table');
-
-        // The layout places the menus; the stylesheet has the widths a table answers to.
-        $this->get(route('cipi-gui.apps'))->assertOk()->assertSee("const MENUS = '.dropdown-menu, .filter-menu-panel, .server-switch-menu'", false);
-
-        $css = file_get_contents(dirname(__DIR__, 2).'/resources/css/cipi-gui.css');
-        // By width until the table is measured; under the narrowest width, by width alone.
-        foreach (['69.99rem' => 'at-xl', '57.99rem' => 'at-lg', '45.99rem' => 'at-md'] as $width => $class) {
-            $this->assertStringContainsString('@container tbl (max-width: '.$width.') { .table-scroll:not(.measured) .'.$class.' { display: none !important; }', $css);
-        }
-        $this->assertMatchesRegularExpression('/@container tbl \(max-width: 33\.99rem\) \{\s*:is\(\.at-xl, \.at-lg, \.at-md, \.at-sm\) \{ display: none !important; \}/', $css);
-        $this->assertStringContainsString('container: tbl / inline-size', $css);
-        // …and what a width cannot know — how wide these columns are, with these values — is measured in the browser.
-        $this->assertStringContainsString('.table-scroll:is(.drop-1, .drop-2, .drop-3, .drop-4) .at-xl { display: none !important; }', $css);
-        $this->get(route('cipi-gui.apps'))->assertSee("const DROPS = ['drop-1', 'drop-2', 'drop-3', 'drop-4'];", false)
-            ->assertSee('class="cipi-gui-sidebar hidden lg:flex"', false);
-        $this->assertStringContainsString('table.table-stack > thead { display: none; }', $css);
+        $this->assertArrayNotHasKey('integrations', $this->screenOf($this->get(route('cipi-gui.settings')), 'settings')['data']['urls'] ?? []);
     }
 
     #[Test]

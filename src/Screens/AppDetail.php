@@ -95,8 +95,8 @@ class AppDetail extends Screen
     protected const SIX_ENGINE_READS = ['waf.status', 'secscan.tools', 'optimizer.engine', 'traffic.timing', 'analytics.geo'];
 
     /**
-     * The app this page is about, from the route. Locked: Livewire applies what
-     * the browser sends to every public property, and with this one writable a
+     * The app this page is about, from the route. Locked: the screen takes what
+     * the browser sends for its public properties, and with this one writable a
      * request could point an open page at another app of the server (4.2.0).
      */
     #[Locked]
@@ -658,7 +658,7 @@ class AppDetail extends Screen
         if ($can('view')) {
             // How the app is doing inside: scheduler, processes, databases, Valkey, the .env.
             $tabs['health'] = 'Health';
-            // A component of its own (Livewire\Metrics) reads, polls and draws it.
+            // A screen of its own (Metrics) reads, polls and draws it.
             $tabs['metrics'] = 'Metrics';
         }
         $tabs += [
@@ -3882,7 +3882,7 @@ class AppDetail extends Screen
             'fix_why' => $fix && ! empty($fix['why']) ? (string) $fix['why'] : null,
             'fix_command' => $fix && ! empty($fix['command']) ? (string) $fix['command'] : null,
             'fix_version' => $fix && preg_match('/^cipi frankenphp php \S+ (\d\.\d)$/', (string) ($fix['command'] ?? ''), $m) ? $m[1] : null,
-            'server_php_url' => route('cipi-gui.server-manage', ['serverId' => $server?->id, 'tab' => 'php']),
+            'server_php_url' => $this->serverPageUrl('php'),
         ];
     }
 
@@ -3982,7 +3982,7 @@ class AppDetail extends Screen
             'can' => $this->canManagePreviews(),
             'rows' => $rows,
             'db_modes' => self::options($this->previewDbModes()),
-            'domain_url' => $server ? route('cipi-gui.server-manage', ['serverId' => $server->id, 'tab' => 'domain']) : null,
+            'domain_url' => $this->serverPageUrl('domain'),
         ];
     }
 
@@ -4031,7 +4031,7 @@ class AppDetail extends Screen
         $server = $this->currentServer();
 
         return $this->presetView($this->runPresetKind()) + [
-            'packages_url' => route('cipi-gui.server-manage', ($server ? ['serverId' => $server->id] : []) + ['tab' => 'packages']),
+            'packages_url' => $this->serverPageUrl('packages'),
         ];
     }
 
@@ -4164,7 +4164,7 @@ class AppDetail extends Screen
 
         return [
             'target_label' => is_array($aa) ? $this->awsTargetLabel((string) ($aa['target'] ?? '')) : '',
-            'server_url' => $this->serverId ? route('cipi-gui.server-manage', ['serverId' => $this->serverId, 'tab' => 'aws']) : null,
+            'server_url' => $this->serverPageUrl('aws'),
             'db_engine' => $db ? \CipiGui\Support\AwsData::engineLabel($db['engine'] ?? null, $db['version'] ?? null) : '',
             'db_since' => $db && ! empty($db['since']) ? (Clock::local($db['since'])?->toIso8601String() ?? (string) $db['since']) : null,
             'cache_engine' => $cache ? \CipiGui\Support\AwsData::engineLabel('valkey', $cache['version'] ?? null) : '',
@@ -4180,7 +4180,7 @@ class AppDetail extends Screen
         $iso = fn ($value) => Clock::local($value ?: null)?->toIso8601String();
 
         return [
-            'server_url' => $this->serverId ? route('cipi-gui.server-manage', ['serverId' => $this->serverId, 'tab' => 'serverless']) : null,
+            'server_url' => $this->serverPageUrl('serverless'),
             'deployed_at' => $iso($as['deployed_at'] ?? null),
             'synced_at' => $iso($env['synced_at'] ?? null),
             'cutover_at' => $iso($primary['cutover_at'] ?? null),
@@ -4275,6 +4275,21 @@ class AppDetail extends Screen
         return $user !== '' && $ip !== null ? "ssh {$user}@{$ip}" : null;
     }
 
+    /**
+     * The server page — or one of its tabs — for a link from this app's page:
+     * only for whoever may open it. An app granted alone does not open its
+     * server, and a link to a page that answers 403 is no link (4.x hid it too).
+     */
+    private function serverPageUrl(?string $tab = null): ?string
+    {
+        $serverId = (int) ($this->serverId ?? 0);
+        if ($serverId === 0 || ! Access::canViewServer($this->panelUser(), $serverId)) {
+            return null;
+        }
+
+        return route('cipi-gui.server-manage', ['serverId' => $serverId] + ($tab !== null ? ['tab' => $tab] : []));
+    }
+
     public function render(): ScreenView
     {
         $server = $this->currentServer();
@@ -4342,7 +4357,7 @@ class AppDetail extends Screen
             'urls' => [
                 'apps' => route('cipi-gui.apps'),
                 'server_apps' => $server ? route('cipi-gui.apps', ['server' => $server->id]) : route('cipi-gui.apps'),
-                'server' => $server ? route('cipi-gui.server-manage', ['serverId' => $server->id]) : null,
+                'server' => $this->serverPageUrl(),
                 'server_php' => route('cipi-gui.server-manage').'?tab=php',
                 'servers' => route('cipi-gui.servers'),
             ],

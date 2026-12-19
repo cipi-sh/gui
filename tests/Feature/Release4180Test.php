@@ -115,27 +115,24 @@ class Release4180Test extends TestCase
     {
         $page = $this->domainsTab()
             ->assertSet('customCertLoaded', true)
-            ->assertSee('data-ssl-card="letsencrypt"')
-            ->assertSee('data-custom-cert="none"')
-            ->assertSee('Issue / renew certificate')
-            ->assertSee('Install a certificate')
-            ->assertDontSee('data-custom-cert-form');
+            // Let's Encrypt's card, and none of its own yet.
+            ->assertData('tab.cert_served', false)->assertSet('customCert.installed', false)
+            ->assertPageSays(['view.cert_served', 'Issue / renew certificate', 'Install a certificate'])
+            ->assertSet('customCertForm', false);
 
         $page->call('openCustomCertForm')
-            ->assertSee('data-custom-cert-form')
+            ->assertSet('customCertForm', fn ($v) => ! empty($v))
             ->set('customCertPem', self::CERT)
             ->call('installCustomCert', self::KEY)
             ->assertHasNoErrors()
             ->assertSet('customCertForm', false)
             ->assertSet('customCertPem', '')
-            ->assertSee('data-ssl-card="custom"')
-            ->assertSee('data-custom-cert="served"')
-            ->assertSee('data-custom-cert-expiry="amber"')
+            ->assertData('tab.cert_served', true)->assertSet('customCert.installed', true)
+            ->assertData('tab.cert_expiry.variant', 'amber')
             ->assertSee('Expires in 20 days')
             ->assertSee('CN=Example CA')
-            ->assertSee('data-custom-cert-note')
-            ->assertSee('Not covered by this certificate: www.shop.example.com')
-            ->assertSee('Install the next one')
+            ->assertSet('customCertNotes', ['Not covered by this certificate: www.shop.example.com'])
+            ->assertPageSays('Install the next one')
             ->assertDontSee('Issue / renew certificate')
             ->assertDontSee('MIIEsecret');
 
@@ -149,11 +146,11 @@ class Release4180Test extends TestCase
             ->call('openCustomCertForm')
             ->set('customCertPem', self::CERT)
             ->call('installCustomCert', self::WRONG_KEY)
-            ->assertSee('data-custom-cert-form')
-            ->assertSee('data-custom-cert-error')
+            ->assertSet('customCertForm', fn ($v) => ! empty($v))
+            ->assertSet('customCertError', fn ($v) => ! empty($v))
             ->assertSee('The private key is not the key of this certificate')
             ->assertSet('customCertPem', self::CERT)
-            ->assertSee('data-custom-cert="none"')
+            ->assertSet('customCert.installed', false)
             ->assertDontSee('MIIEwrong');
     }
 
@@ -176,8 +173,8 @@ class Release4180Test extends TestCase
         $this->fakeInstall(['private_key' => self::KEY]);
 
         $page = $this->domainsTab()
-            ->assertSee('data-ssl-card="custom"')
-            ->assertSee('Replace with Let\'s Encrypt', false);   // the view's own text: not escaped
+            ->assertData('tab.cert_served', true)
+            ->assertPageSays('Replace with Let\'s Encrypt');   // the view's own text: not escaped
 
         // "Issue / renew" is not on the page; called anyway, it sends nothing.
         $page->call('installSsl');
@@ -193,11 +190,11 @@ class Release4180Test extends TestCase
         $this->fakeInstall(['private_key' => self::KEY]);
 
         $this->domainsTab()
-            ->assertSee('data-custom-cert="served"')
+            ->assertData('tab.cert_served', true)
             ->call('removeCustomCert')
-            ->assertSee('data-custom-cert="none"')
-            ->assertSee('data-ssl-card="letsencrypt"')
-            ->assertSee('Issue / renew certificate');
+            ->assertSet('customCert.installed', false)
+            ->assertData('tab.cert_served', false)
+            ->assertPageSays('Issue / renew certificate');
 
         Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && parse_url($r->url(), PHP_URL_PATH) === '/api/apps/shop/ssl/custom');
     }
@@ -208,11 +205,9 @@ class Release4180Test extends TestCase
         $this->knowsCustom = false;
 
         $this->domainsTab()
-            ->assertSee('data-custom-cert="unavailable"')
-            ->assertSee('data-custom-cert-unavailable')
+            ->assertSet('customCertUnavailable', fn ($v) => ! empty($v))
             ->assertSee('needs an up-to-date Cipi on this server')
-            ->assertSee('data-ssl-card="letsencrypt"')
-            ->assertSee('Issue / renew certificate')
-            ->assertDontSee('Install a certificate');
+            ->assertData('tab.cert_served', false)
+            ->assertPageSays(['st.customCertUnavailable ? (', 'Issue / renew certificate']);
     }
 }

@@ -86,15 +86,10 @@ class LegacyPhpTest extends TestCase
     public function the_server_page_lists_a_legacy_version_marks_it_and_does_not_offer_to_install_one(): void
     {
         TestableScreen::query(['tab' => 'php'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('data-php-legacy="8.1">legacy</span>')
-            ->assertSee('data-php-legacy="8.2">legacy</span>')
-            ->assertDontSee('data-php-legacy="8.4"')
-            ->assertDontSee('data-php-legacy="8.5"')
-            ->assertSee('PHP 8.1, 8.2: legacy, installed by an older Cipi')
-            ->assertSee('<option value="8.3">PHP 8.3</option>')
-            ->assertSee('<option value="8.6">PHP 8.6</option>')
-            ->assertDontSee('<option value="8.1">')
-            ->assertDontSee('<option value="8.2">');
+            // 8.1 and 8.2 are marked; only the versions not installed and not legacy are offered to install.
+            ->assertData('tab.legacy', ['8.1', '8.2'])
+            ->assertData('tab.installable', ['8.3', '8.6'])
+            ->assertPageSays(['{legacy.includes(String(row.version)) && (', "'PHP :versions: legacy, installed by an older Cipi."]);
     }
 
     #[Test]
@@ -103,8 +98,7 @@ class LegacyPhpTest extends TestCase
         $this->php['versions'] = [['version' => '8.5', 'status' => 'running', 'apps' => 2, 'default' => true]];
 
         TestableScreen::query(['tab' => 'php'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertDontSee('data-php-legacy')
-            ->assertDontSee('legacy');
+            ->assertData('tab.legacy', []);
     }
 
     #[Test]
@@ -112,12 +106,9 @@ class LegacyPhpTest extends TestCase
     {
         $form = TestableScreen::open(Apps::class)->call('openCreate')
             ->assertSet('php', '8.5')
-            ->assertSee('<option value="8.4">PHP 8.4</option>')
-            ->assertSee('<option value="8.5">PHP 8.5</option>')
-            ->assertDontSee('<option value="8.1">')
-            ->assertDontSee('<option value="8.2">')
-            ->assertSee('data-php-legacy')
-            ->assertSee('PHP 8.1, 8.2 are installed too, but legacy');
+            ->assertData('phpVersions', ['8.4', '8.5'])
+            ->assertSet('legacyPhpVersions', ['8.1', '8.2'])
+            ->assertPageSays("'PHP :list are installed too, but legacy: not available to a new app.'");
 
         $form->set('user', 'shop')->set('domain', 'shop.example.com')->set('repository', 'git@github.com:acme/shop.git')
             ->call('createApp')
@@ -131,11 +122,12 @@ class LegacyPhpTest extends TestCase
     {
         $page = TestableScreen::open(AppDetail::class, ['name' => 'old'])
             ->assertSet('editPhp', '8.1')
-            ->assertSee('<option value="8.1">PHP 8.1 (legacy)</option>')
-            ->assertSee('<option value="8.5">PHP 8.5</option>')
-            ->assertDontSee('<option value="8.2">')
-            ->assertSee('data-php-legacy')
-            ->assertSee('PHP 8.1 is a legacy version');
+            // Its own version is kept as a choice, marked legacy; the other legacy one is not offered.
+            ->assertData('phpVersions', ['8.4', '8.5'])
+            ->assertData('head.extra_php', ['8.1'])
+            ->assertData('legacyPhpVersions', ['8.1', '8.2'])
+            ->assertData('head.on_legacy_php', true)
+            ->assertPageSays(["t('(legacy)')", "t('PHP :version is a legacy version."]);
 
         $page->set('editBranch', 'release')->call('saveApp')->assertHasNoErrors()->assertSet('showJobOverlay', true);
 
@@ -164,10 +156,9 @@ class LegacyPhpTest extends TestCase
 
         TestableScreen::open(AppDetail::class, ['name' => 'old'])
             ->assertSet('editPhp', '8.5')
-            ->assertSee('<option value="8.4">PHP 8.4</option>')
-            ->assertDontSee('<option value="8.1">')
-            ->assertDontSee('<option value="8.2">')
-            ->assertDontSee('data-php-legacy');
+            ->assertData('phpVersions', ['8.4', '8.5'])
+            ->assertData('head.extra_php', [])
+            ->assertData('head.on_legacy_php', false);
     }
 
     #[Test]
@@ -176,8 +167,8 @@ class LegacyPhpTest extends TestCase
         unset($this->php['installable']);
 
         TestableScreen::open(AppDetail::class, ['name' => 'old'])
-            ->assertSee('<option value="8.1">PHP 8.1</option>')
-            ->assertSee('<option value="8.2">PHP 8.2</option>')
-            ->assertDontSee('data-php-legacy');
+            ->assertData('phpVersions', ['8.1', '8.2', '8.4', '8.5'])
+            ->assertData('legacyPhpVersions', [])
+            ->assertData('head.on_legacy_php', false);
     }
 }

@@ -30,7 +30,9 @@ class TeamTest extends TestCase
 
         $this->get('/team')->assertForbidden();
         $this->get('/servers')->assertForbidden();
-        $this->get('/')->assertOk()->assertSee('No access yet')->assertDontSee('Connections');
+        $props = $this->propsOf($this->get('/'), 'dashboard');
+        $this->assertSame([], $props['screen']['data']['servers'], 'no server: the page says there is no access yet');
+        $this->assertNotContains('Connections', array_column($props['layout']['nav']['data']['links'], 'label'));
     }
 
     #[Test]
@@ -49,7 +51,7 @@ class TeamTest extends TestCase
             ->set("appGrants.{$server->id}.shop", ['deploy', 'logs'])
             ->call('createInvite')
             ->assertHasNoErrors()
-            ->assertSee('Invite link ready');
+            ->assertPageSays('Invite link ready');
 
         $invite = CipiInvite::query()->first();
         $link = $component->get('inviteLink');
@@ -59,7 +61,9 @@ class TeamTest extends TestCase
 
         auth()->logout();
 
-        $this->get('/invite/'.$invite->token)->assertOk()->assertSee('Join this Cipi panel')->assertSee('Mario — Acme');
+        $page = $this->propsOf($this->get('/invite/'.$invite->token), 'auth/invite');
+        $this->assertTrue($page['usable']);
+        $this->assertSame('Mario — Acme', $page['invite']['label']);
 
         $this->post('/invite/'.$invite->token, [
             'name' => 'Mario', 'email' => 'mario@example.com', 'password' => 'Str0ng-Passw0rd!', 'password_confirmation' => 'Str0ng-Passw0rd!',
@@ -71,7 +75,9 @@ class TeamTest extends TestCase
         $this->assertNotNull($invite->fresh()->accepted_at);
 
         auth()->logout();
-        $this->get('/invite/'.$invite->token)->assertOk()->assertSee('already used');
+        $page = $this->propsOf($this->get('/invite/'.$invite->token), 'auth/invite');
+        $this->assertFalse($page['usable']);
+        $this->assertTrue($page['invite']['accepted']);
     }
 
     #[Test]
@@ -79,12 +85,17 @@ class TeamTest extends TestCase
     {
         $invite = CipiInvite::create(['token' => str_repeat('x', 48), 'role' => 'user', 'expires_at' => now()->subDay()]);
 
-        $this->get('/invite/'.$invite->token)->assertOk()->assertSee('expired');
+        $page = $this->propsOf($this->get('/invite/'.$invite->token), 'auth/invite');
+        $this->assertFalse($page['usable']);
+        $this->assertFalse($page['invite']['accepted']);
+        $this->assertTrue(now()->greaterThan($page['invite']['expires_at']));
         $this->post('/invite/'.$invite->token, ['name' => 'A', 'email' => 'a@example.com', 'password' => 'Str0ng-Passw0rd!', 'password_confirmation' => 'Str0ng-Passw0rd!'])
             ->assertRedirect('/invite/'.$invite->token);
         $this->assertNull(User::where('email', 'a@example.com')->first());
 
-        $this->get('/invite/nope')->assertOk()->assertSee('does not match any invite');
+        $page = $this->propsOf($this->get('/invite/nope'), 'auth/invite');
+        $this->assertNull($page['invite']);
+        $this->assertFalse($page['usable']);
     }
 
     #[Test]

@@ -63,8 +63,7 @@ class Php86Test extends TestCase
     public function the_server_page_offers_and_installs_what_the_server_lists(): void
     {
         $this->phpTab()
-            ->assertSee('<option value="8.6">PHP 8.6</option>')
-            ->assertDontSee('<option value="8.5">')
+            ->assertData('tab.installable', fn (array $v) => in_array('8.6', $v, true) && ! in_array('8.5', $v, true))
             ->set('phpInstallVersion', '8.6')
             ->call('installPhp')
             ->assertHasNoErrors()
@@ -81,7 +80,7 @@ class Php86Test extends TestCase
         foreach ([['8.3', '8.4', '8.5'], []] as $installable) {
             $this->php['installable'] = $installable;
 
-            $this->phpTab()->assertSee('<option value="8.4">PHP 8.4</option>')->assertDontSee('<option value="8.6">');
+            $this->phpTab()->assertData('tab.installable', fn (array $v) => in_array('8.4', $v, true) && ! in_array('8.6', $v, true));
         }
     }
 
@@ -103,8 +102,9 @@ class Php86Test extends TestCase
 
         $form = TestableScreen::open(Apps::class)->call('openCreate')
             ->assertSet('php', '8.5')
-            ->assertSee('<option value="8.5">PHP 8.5 · default</option>')
-            ->assertSee('<option value="8.6">PHP 8.6</option>')
+            ->assertSet('defaultPhpVersion', '8.5')
+            ->assertData('phpVersions', ['8.5', '8.6'])
+            ->assertPageSays('{version === st.defaultPhpVersion ? ` · ${t(\'default\')}` : \'\'}')
             ->set('user', 'shop')->set('domain', 'shop.example.com')->set('repository', 'git@github.com:acme/shop.git')
             ->set('php', '8.6')
             ->call('createApp')

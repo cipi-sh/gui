@@ -42,7 +42,9 @@ class TwoFactorEnforcementTest extends TestCase
         $this->actingAs($this->member());
 
         $this->get('/')->assertOk();
-        $this->get('/settings')->assertOk()->assertSee('Set up 2FA');
+        $settings = $this->screenOf($this->get('/settings'), 'settings');
+        $this->assertFalse($settings['state']['twoFactorEnabled']);
+        $this->assertFalse($settings['data']['twoFactorRequired']);
         // Not required: 2FA is set up from Settings, as before.
         $this->get('/2fa/setup')->assertRedirect(route('cipi-gui.settings'));
     }
@@ -57,13 +59,12 @@ class TwoFactorEnforcementTest extends TestCase
         $this->post('/login', ['email' => 'mario@cipi.local', 'password' => 'secret-password'])
             ->assertRedirect(route('cipi-gui.2fa.setup'));
 
-        $this->get('/2fa/setup')->assertOk()
-            ->assertSee('Set up two-factor authentication')
-            ->assertSee('An admin of this panel requires it')
-            ->assertSee('<svg', false);
+        $setup = $this->propsOf($this->get('/2fa/setup'), 'auth/two-factor-setup');
+        $this->assertStringStartsWith('<svg', ltrim((string) preg_replace('/^<\?xml[^>]*>/', '', trim($setup['qrCodeSvg']))));
+        $this->assertSame('mario@cipi.local', $setup['email']);
         $secret = session(TwoFactorService::SETUP_SECRET);
         $this->assertIsString($secret);
-        $this->get('/2fa/setup')->assertOk()->assertSee(trim(chunk_split($secret, 4, ' ')));
+        $this->assertSame($secret, $this->propsOf($this->get('/2fa/setup'), 'auth/two-factor-setup')['secret']);
         $this->assertSame($secret, session(TwoFactorService::SETUP_SECRET), 'a reload shows the same secret');
 
         [$valid] = $this->codes($secret);
@@ -154,7 +155,7 @@ class TwoFactorEnforcementTest extends TestCase
 
         $this->withSession([TwoFactorService::SSO_SESSION => true, 'cipi_gui_2fa_verified' => true])
             ->get('/')->assertOk();
-        $this->get('/settings')->assertOk()->assertSee('single sign-on, whose MFA counts');
+        $this->assertTrue($this->screenOf($this->get('/settings'), 'settings')['data']['twoFactorRequired']);
     }
 
     #[Test]
@@ -188,7 +189,7 @@ class TwoFactorEnforcementTest extends TestCase
         $this->actingAs($admin);
 
         TestableScreen::open(Team::class)
-            ->assertSee('Two-factor authentication')->assertSee('Optional')->assertSee('Require for everyone')
+            ->assertPageSays('Two-factor authentication')->assertPageSays('Optional')->assertPageSays('Require for everyone')
             ->call('setTwoFactorRequired', true)
             ->assertHasErrors('twoFactor');
         Panel::flush();
@@ -204,7 +205,7 @@ class TwoFactorEnforcementTest extends TestCase
         $this->assertTrue(Panel::enforceTwoFactor());
 
         TestableScreen::open(Team::class)
-            ->assertSee('Required for everyone')->assertSee('Setup pending')->assertSee('Make it optional')
+            ->assertPageSays('Required for everyone')->assertPageSays('Setup pending')->assertPageSays('Make it optional')
             ->call('setTwoFactorRequired', false);
         Panel::flush();
         $this->assertFalse(Panel::enforceTwoFactor());
@@ -218,13 +219,13 @@ class TwoFactorEnforcementTest extends TestCase
         $this->actingAs($user);
 
         TestableScreen::open(Settings::class)
-            ->assertSee('Required')->assertSee('Move to a new device')->assertDontSee('Disable 2FA')
+            ->assertSee('Required')->assertPageSays('Move to a new device')->assertDontSee('Disable 2FA')
             ->set('disablePassword', 'secret-password')
             ->call('disableTwoFactor')
             ->assertHasErrors('disablePassword');
         $this->assertTrue((bool) $user->fresh()->two_factor_enabled);
 
-        $component = TestableScreen::open(Settings::class)->call('startTwoFactorSetup')->assertSee('Use the new device');
+        $component = TestableScreen::open(Settings::class)->call('startTwoFactorSetup')->assertPageSays('Use the new device');
         $secret = $component->get('setupSecret');
         [$valid] = $this->codes($secret);
         $component->set('verificationCode', $valid)->call('confirmTwoFactor')->assertHasNoErrors();
@@ -239,7 +240,7 @@ class TwoFactorEnforcementTest extends TestCase
         $this->actingAs($user);
 
         TestableScreen::open(Settings::class)
-            ->assertSee('Disable 2FA')
+            ->assertPageSays('Disable 2FA')
             ->set('disablePassword', 'secret-password')
             ->call('disableTwoFactor')
             ->assertHasNoErrors();
@@ -255,9 +256,9 @@ class TwoFactorEnforcementTest extends TestCase
         $this->actingAs($admin);
 
         TestableScreen::open(Team::class)
-            ->assertSee('Reset 2FA')
+            ->assertPageSays('Reset 2FA')
             ->call('confirmResetTwoFactor', $member->id)
-            ->assertSee('Reset two-factor authentication')
+            ->assertPageSays('Reset two-factor authentication')
             ->call('resetTwoFactor')
             ->assertSet('resetTwoFactorUserId', null)
             ->assertDispatched('notify');
@@ -270,13 +271,14 @@ class TwoFactorEnforcementTest extends TestCase
     }
 
     #[Test]
-    public function livewire_actions_go_through_the_2fa_check_too(): void
+    public function the_actions_of_a_page_go_through_the_2fa_check_too(): void
     {
-        $livewire = Livewire::getFacadeRoot();
-        if (! method_exists($livewire, 'getPersistentMiddleware')) {
-            $this->markTestSkipped('This Livewire does not list its persistent middleware.');
+        // What a page does after it is open — an action, a screen mounted in it — is a request of its own: the
+        // second factor is checked there too, not only when the page is opened.
+        foreach (['cipi-gui.screen.act', 'cipi-gui.screen.mount'] as $name) {
+            $route = app('router')->getRoutes()->getByName($name);
+            $this->assertNotNull($route, $name);
+            $this->assertContains('cipi-gui.2fa', $route->gatherMiddleware(), $name.' skips the 2FA check');
         }
-
-        $this->assertContains(EnsureTwoFactorVerified::class, $livewire->getPersistentMiddleware());
     }
 }

@@ -127,17 +127,16 @@ class AwsDataTest extends TestCase
     {
         $this->awsTab()
             ->assertSet('activeTab', 'aws')
-            ->assertSee('Database on RDS')
+            ->assertPageSays('Database on RDS')
             ->assertSee('cipi-0abc12345def67890-db')
             ->assertSee('MariaDB 11.4.5')
-            ->assertSee('shared by the server', false)
-            ->assertSee('Cache on ElastiCache')
-            ->assertSee('Waiting for the instance')
-            ->assertSee('Jobs on SQS')
+            ->assertPageSays('shared by the server')
+            ->assertPageSays('Cache on ElastiCache')
+            ->assertPageSays('Waiting for the instance')
+            ->assertPageSays('Jobs on SQS')
             ->assertSee('default-cipi-shop')
             ->assertSee('pdf-cipi-shop')
-            ->assertSee('sudo cipi aws database shop destroy --confirm=shop')
-            ->assertSee('sudo cipi aws queues shop destroy --confirm=shop')
+            ->assertPageSays(['<code>sudo cipi aws database {app} destroy --confirm={app}</code>', 'sudo cipi aws queues {app} destroy --confirm={app}'])
             ->assertSet('awsQueueNames', 'default, pdf')
             ->assertSet('awsCacheDedicated', true);
     }
@@ -148,7 +147,7 @@ class AwsDataTest extends TestCase
         $this->aws = $this->appAws(['database' => null]);
 
         $this->awsTab()
-            ->assertSee('Move to RDS')
+            ->assertPageSays('Move to RDS')
             ->set('awsDbDedicated', true)
             ->set('awsDbClass', 'db.t4g.small')
             ->set('awsDbStorage', '50')
@@ -165,7 +164,7 @@ class AwsDataTest extends TestCase
         $this->aws = $this->appAws(['database' => array_merge($this->appAws()['database'], ['attached' => false])]);
 
         $this->awsTab()
-            ->assertSee('Turn on again')
+            ->assertPageSays('Turn on again')
             ->set('awsDbCopy', 'replace')
             ->call('awsDatabaseOn');
 
@@ -217,8 +216,8 @@ class AwsDataTest extends TestCase
         $this->aws = $this->appAws(['target' => 'wp-config', 'database' => null, 'cache' => null, 'queues' => null]);
 
         $this->awsTab()
-            ->assertSee('Database on RDS')
-            ->assertSee('Copy without a maintenance mode')
+            ->assertPageSays('Database on RDS')
+            ->assertPageSays('Copy without a maintenance mode')
             ->assertDontSee('Cache on ElastiCache')
             ->assertDontSee('Jobs on SQS');
     }
@@ -229,7 +228,7 @@ class AwsDataTest extends TestCase
         $this->aws = array_diff_key($this->appAws(), array_flip(['database', 'cache', 'queues']));
 
         $this->awsTab()
-            ->assertSee('need an up-to-date Cipi on this server')
+            ->assertPageSays('need an up-to-date Cipi on this server')
             ->assertDontSee('Database on RDS')
             ->assertDontSee('Jobs on SQS');
     }
@@ -239,15 +238,15 @@ class AwsDataTest extends TestCase
     {
         TestableScreen::query(['tab' => 'aws'])->test(ServerManage::class, ['serverId' => $this->server->id])
             ->call('init')
-            ->assertSee('RDS and ElastiCache')
+            ->assertPageSays('RDS and ElastiCache')
             ->assertSee('cipi-0abc12345def67890-db')
-            ->assertSee('shop, blog')
-            ->assertSee('of shop')
+            ->assertListed('tab.aws.instances', ['id' => 'cipi-0abc12345def67890-db', 'shared' => true, 'apps' => ['shop', 'blog']])
+            ->assertListed('tab.aws.instances', ['id' => 'cipi-shop-1a2b', 'shared' => false, 'app' => 'shop'])
+            ->assertPageSays(["instance.apps.join(', ')", "t('of :app', { app: instance.app"])
             ->assertSee('172.31.200.0/27')
             ->assertDontSee('cipi-server-data')
             ->call('loadAwsPolicy')
             ->assertSee('cipi-server-data')
-            ->assertSee('RdsInstances')
-            ->assertDontSee('wire:click="destroy', false);
+            ->assertSee('RdsInstances');
     }
 }

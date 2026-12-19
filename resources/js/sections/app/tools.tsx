@@ -200,7 +200,7 @@ export function Commands({ s, ask }: SectionProps) {
                     <Prompt s={s} prefix="$" field="runCommand" run="runAppCommand" placeholder={presets[0] ?? 'ls -al'} label={t('Command')} />
                     {type === 'wordpress' && (
                         <Hint className="mt-3">
-                            {t('wp is WP-CLI: where it is not on the server yet, install it from')} <Link href={d.tab.packages_url}>{t('Server → Packages')}</Link>.{' '}
+                            {t('wp is WP-CLI: where it is not on the server yet, install it from')} {d.tab.packages_url ? <Link href={d.tab.packages_url}>{t('Server → Packages')}</Link> : t('Server → Packages')}.{' '}
                             {t('Its interactive commands — wp shell, wp db cli, anything that opens an editor — are refused.')}
                         </Hint>
                     )}

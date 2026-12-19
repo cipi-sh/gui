@@ -58,16 +58,15 @@ class PermissionsTest extends TestCase
         Access::replaceGrants($this->user->id, [], [$this->prod->id => ['shop' => ['deploy']]]);
 
         TestableScreen::open(Apps::class)->call('loadApps')
-            ->assertSee('shop.example.com')->assertDontSee('blog.example.com')
-            ->assertDontSee('staging')
-            ->assertDontSee('New app')
-            ->assertSee('Deploy');
+            ->assertListed('rows', ['domain' => 'shop.example.com', 'can.deploy' => true])->assertNotListed('rows', ['domain' => 'blog.example.com'])
+            ->assertNotListed('servers', ['name' => 'staging'])->assertNotListed('serverOptions', ['label' => 'staging'])
+            ->assertData('canCreate', false);
 
         $detail = TestableScreen::query(['server' => $this->prod->id])->test(AppDetail::class, ['name' => 'shop'])
             ->assertSet('can.deploy', true)->assertSet('can.edit', false)
-            ->assertSee('Read-only')
-            ->assertDontSee("setTab('env')")->assertDontSee('Logs')->assertDontSee('Commands')
-            ->call('setTab', 'deploy')->assertSee('Deploy now')->assertDontSee('Git webhook');
+            ->assertPageSays('Read-only')
+            ->assertData('tabs', fn (array $tabs) => ! array_intersect(['env', 'logs', 'run'], array_keys($tabs)))
+            ->call('setTab', 'deploy')->assertPageSays("t('Deploy now')");
 
         $detail->call('saveApp')->assertSet('error', 'Your access does not include this action. Ask an admin of the panel.');
         Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT');
@@ -84,7 +83,7 @@ class PermissionsTest extends TestCase
         $this->get('/apps/shop?server='.$this->prod->id)->assertForbidden();
         $this->get('/server/'.$this->prod->id)->assertForbidden(); // an app grant alone does not open the server page
         $this->get('/server/'.$this->staging->id)->assertForbidden();
-        $this->get('/apps/blog?server='.$this->prod->id)->assertOk()->assertDontSee('href="'.route('cipi-gui.server-manage', ['serverId' => $this->prod->id]).'"');
+        $this->assertNull($this->screenOf($this->get('/apps/blog?server='.$this->prod->id), 'app-detail')['data']['urls']['server'] ?? null, 'no link to a server page it cannot open');
     }
 
     #[Test]
@@ -93,19 +92,22 @@ class PermissionsTest extends TestCase
         Access::replaceGrants($this->user->id, [$this->prod->id => 'view', $this->staging->id => 'manage'], []);
 
         $page = TestableScreen::open(ServerManage::class, ['serverId' => $this->prod->id])->call('init')
-            ->assertSee('fra1')->assertDontSee('Restart');
+            ->assertSee('fra1')->assertData('canManage', false);
         $page->call('restartService', 'nginx');
         Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/services/'));
 
-        TestableScreen::open(ServerManage::class, ['serverId' => $this->staging->id])->call('setTab', 'services')->assertSee('Restart');
+        TestableScreen::open(ServerManage::class, ['serverId' => $this->staging->id])->call('setTab', 'services')->assertData('canManage', true);
 
         TestableScreen::open(Apps::class)->call('loadApps')
-            ->assertSee('shop.example.com')->assertSee('blog.example.com')
-            ->assertSee('New app');
+            ->assertListed('rows', ['domain' => 'shop.example.com'])->assertListed('rows', ['domain' => 'blog.example.com'])
+            ->assertData('canCreate', true);
         $this->assertSame($this->staging->id, TestableScreen::open(Apps::class)->call('openCreate')->get('createServerId'), 'apps are created only on managed servers');
 
+        // Read-only on the server it may only view, Backup and the rest on the one it manages.
         TestableScreen::open(Databases::class)->call('loadDatabases')
-            ->assertSee('read-only')->assertSee('Backup');
+            ->assertListed('rows', ['server_id' => $this->prod->id, 'can_manage' => false])
+            ->assertListed('rows', ['server_id' => $this->staging->id, 'can_manage' => true])
+            ->assertPageSays("{t('read-only')}");
         TestableScreen::open(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->prod->id);
         Http::assertNotSent(fn (Request $r) => $r->method() === 'POST' && str_contains($r->url(), 'vps.example.com/api/dbs/'));
         TestableScreen::open(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->staging->id)->assertSet('showJobOverlay', true);

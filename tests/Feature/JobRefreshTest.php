@@ -67,7 +67,7 @@ class JobRefreshTest extends TestCase
             ->assertSet('showJobOverlay', false)
             ->assertSet('jobRunning', true)
             ->assertSet('activeJobId', 'job-1')
-            ->assertSee('wire:poll.1500ms="pollJob"');
+            ->assertPageSays('pollJob');
 
         $reads = $this->reads('/api/apps');
 
@@ -94,7 +94,7 @@ class JobRefreshTest extends TestCase
             ->call('pollJob')
             ->assertSet('activeJobStatus', 'failed')
             ->assertSet('showJobOverlay', true)
-            ->assertSee('The job failed');
+            ->assertPageSays('The job failed');
     }
 
     #[Test]
@@ -106,7 +106,9 @@ class JobRefreshTest extends TestCase
             ->call('dismissJob')->assertSet('showJobOverlay', false)
             ->call('pollJob')
             ->assertSet('showJobOverlay', true)
-            ->assertSee('Save these credentials now');
+            ->assertData('job.secrets', fn (array $secrets) => $secrets !== [])
+            ->assertSee('s3cret-pass')
+            ->assertPageSays("t('Shown once: copy these now')");
     }
 
     #[Test]
@@ -116,15 +118,14 @@ class JobRefreshTest extends TestCase
         $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => "✓ Saved: {$file} (140K)", 'result' => ['file' => $file]];
 
         $component = TestableScreen::open(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->server->id)
-            ->assertDontSee('data-backup-file')
+            ->assertData('job.backup_file', null)
             ->call('dismissJob')->assertSet('showJobOverlay', false)
             ->call('pollJob')
             ->assertSet('showJobOverlay', true) // the toast does not carry the path
-            ->assertSee('data-backup-file')
-            ->assertSee('Backup saved on the server')
-            ->assertSee($file)
-            ->assertDontSee('Save these credentials now')
-            ->assertDontSee('They are shown once');
+            ->assertData('job.backup_file', fn ($v) => ! empty($v))
+            ->assertData('job.backup_file', $file)
+            ->assertPageSays("t('The dump is on the server')")
+            ->assertData('job.secrets', []);
 
         // Restore has the path already.
         $component->call('dismissJob')->call('openRestore', 'shop', 'mariadb', $this->server->id)->assertSet('restoreFile', $file);

@@ -14,6 +14,7 @@ use CipiGui\Http\Middleware\SetLocale;
 use CipiGui\Services\CipiApiException;
 use CipiGui\Support\Theme;
 use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -31,13 +32,18 @@ class CipiGuiServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Authenticate::redirectUsing(function ($request) {
+        // A guest goes to the panel's login. Laravel's own default (route('login'), which the panel has not)
+        // is set when the HTTP kernel is made: before the providers boot in a request, after them under a
+        // test's kernel — so the panel's is set now and again after the kernel, whichever comes last.
+        $guests = function ($request) {
             if ($request->expectsJson()) {
                 return null;
             }
 
             return route('cipi-gui.login');
-        });
+        };
+        Authenticate::redirectUsing($guests);
+        $this->app->afterResolving(HttpKernel::class, fn () => Authenticate::redirectUsing($guests));
 
         // The invite page and its form (4.18.1), per address.
         RateLimiter::for('cipi-gui-invite', fn ($request) => Limit::perMinute(max(1, (int) config('cipi-gui.throttle.invite_per_minute', 20)))->by($request->ip()));
@@ -49,6 +55,9 @@ class CipiGuiServiceProvider extends ServiceProvider
         $this->registerRoutes();
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'cipi-gui');
+        // The panel's catalogs (resources/lang/<code>.json) translate __() too — errors of the sign-in, the connectors' labels —
+        // as they translate the pages. A catalog of the host app's own lang/ comes after them, and wins.
+        $this->loadJsonTranslationsFrom(__DIR__.'/../resources/lang');
 
         if ($this->app->runningInConsole()) {
             $this->commands([

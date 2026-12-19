@@ -86,6 +86,13 @@ if (in_array('--providers', $argv, true)) {
         \CipiGui\Models\CipiConnectorAccount::create(['connector' => $connector, 'name' => $name, 'credentials' => $credentials, 'status' => $status, 'checked_at' => now()]);
         echo "  ✓ {$connector}: {$name}\n";
     }
+} else {
+    // Without it, none of the accounts it adds: a demo seeded for the screenshots, then plainly, is plain again.
+    $removed = \CipiGui\Models\CipiConnectorAccount::query()->whereIn('connector', ['cloudflare', 'digitalocean', 'aws', 'sentry', 'ohdear', 'aikido', 'mailgun'])
+        ->whereIn('name', ['Example Agency', 'Frankfurt', 'EU'])->delete();
+    if ($removed > 0) {
+        echo "  ✓ the integrations' demo accounts removed ({$removed})\n";
+    }
 }
 
 if (in_array('--shots', $argv, true)) {

@@ -40,7 +40,8 @@ type Data = {
     isAdmin: boolean;
     role: string;
     twoFactorRequired: boolean;
-    sso: { enabled: boolean; label: string; host: string; only: boolean; domains: string[]; redirect: string };
+    // Admins only: how single sign-on is set up.
+    sso: { enabled: boolean; label: string; host: string; only: boolean; domains: string[]; redirect: string } | null;
     versions: { label: string; version: string }[];
     zones: { region: string; zones: string[] }[];
     locales: { code: string; name: string }[];
@@ -110,6 +111,9 @@ function PanelSettings({ s }: { s: S }) {
 
 function SingleSignOn({ s }: { s: S }) {
     const sso = s.data.sso;
+    if (sso === null) {
+        return null;
+    }
 
     return (
         <Section

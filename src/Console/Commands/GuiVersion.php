@@ -19,7 +19,7 @@ class GuiVersion extends Command
         $this->line('cipi/gui '.Theme::VERSION);
         $this->line('  Package path:  '.Theme::packageRoot());
         $this->line('  Laravel:       '.app()->version());
-        $this->line('  Livewire:      '.(InstalledVersions::isInstalled('livewire/livewire') ? InstalledVersions::getPrettyVersion('livewire/livewire') : 'missing'));
+        $this->line('  Inertia:       '.(InstalledVersions::isInstalled('inertiajs/inertia-laravel') ? InstalledVersions::getPrettyVersion('inertiajs/inertia-laravel') : 'missing'));
         $this->line('  Theme:         '.Theme::fingerprint());
 
         $migrated = Schema::hasTable('cipi_servers') && Schema::hasColumn('cipi_servers', 'ip');

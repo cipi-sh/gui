@@ -100,7 +100,9 @@ abstract class Screen
         if ($validator->fails()) {
             throw new ValidationException($validator);
         }
-        $this->resetErrorBag(array_keys($rules));
+        // As Livewire did: what passed leaves no error behind — a field no longer checked (emptied, or not
+        // asked for any more) included.
+        $this->resetErrorBag();
 
         return $validator->validated();
     }

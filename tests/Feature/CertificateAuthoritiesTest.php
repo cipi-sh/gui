@@ -74,9 +74,9 @@ class CertificateAuthoritiesTest extends TestCase
     public function the_section_shows_where_certificates_come_from_and_the_trusted_cas(): void
     {
         $this->page()
-            ->assertSee('Where certificates come from')
-            ->assertSee("Let's Encrypt", false)
-            ->assertSee('Trusted certificate authorities')
+            ->assertPageSays('Where certificates come from')
+            ->assertPageSays('Let\'s Encrypt')
+            ->assertPageSays('Trusted certificate authorities')
             ->assertSee('acme-root-ca-2026')
             ->assertSee('CN=Acme Root CA 2026,O=Acme Corp')
             ->assertSee('2036-12-12');
@@ -117,7 +117,7 @@ class CertificateAuthoritiesTest extends TestCase
             ->set('acmeEabHmac', 'c2VjcmV0LWhtYWMta2V5')
             ->call('saveAcme')
             ->assertSet('acmeEabHmac', '')
-            ->assertSee('Refused — nothing changed')
+            ->assertPageSays('Refused — nothing changed')
             ->assertSee('unable to get local issuer certificate');
     }
 

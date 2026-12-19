@@ -62,8 +62,8 @@ class CreateAppTest extends TestCase
     public function a_laravel_app_sends_the_build_command_as_node_build(): void
     {
         $this->createForm()
-            ->assertSee('Build command')
-            ->assertSee('placeholder="npm ci &amp;&amp; npm run build"')
+            ->assertPageSays('Build command')
+            ->assertData('buildPlaceholder', 'npm ci && npm run build')
             ->set('assetBuild', '  npm ci && npm run build  ')
             ->call('createApp')
             ->assertHasNoErrors()
@@ -87,11 +87,9 @@ class CreateAppTest extends TestCase
     {
         $this->createForm()
             ->assertSet('env', 'production')
-            ->assertSee('Environment')
-            ->assertSee('list="app-env-options"')
-            ->assertSee('<option value="staging"></option>')
-            ->assertSee('<option value="development"></option>')
-            ->assertSee('<option value="testing"></option>')
+            ->assertPageSays('Environment')
+            ->assertPageSays('<datalist id="app-env-options">')
+            ->assertData('envSuggestions', fn (array $s) => array_values(array_intersect(['staging', 'development', 'testing'], $s)) === ['staging', 'development', 'testing'])
             ->call('createApp')
             ->assertHasNoErrors();
 
@@ -154,7 +152,7 @@ class CreateAppTest extends TestCase
 
         $form->call('setAppKind', 'custom')->assertDontSee('app-asset-build');
         $form->call('setAppKind', 'node')->assertDontSee('app-asset-build');
-        $form->call('setAppKind', 'laravel')->set('octane', true)->assertSee('app-asset-build');
+        $form->call('setAppKind', 'laravel')->set('octane', true)->assertPageSays('app-asset-build');
 
         $form->call('setAppKind', 'custom')->call('createApp')->assertHasNoErrors();
 
@@ -167,8 +165,9 @@ class CreateAppTest extends TestCase
     public function a_custom_app_can_be_created_with_a_database_of_its_own(): void
     {
         $form = $this->createForm()->call('setAppKind', 'custom')
-            ->assertSee('data-create-db')
-            ->assertSee('New database')
+            ->assertSet('appKind', 'custom')
+            ->assertPageSays("text('dbName'")
+            ->assertPageSays('New database')
             ->set('repository', '')
             ->set('dbName', 'WP-Blog')
             ->call('createApp')
@@ -188,11 +187,9 @@ class CreateAppTest extends TestCase
     public function a_wordpress_app_needs_a_repository_and_is_sent_as_its_framework(): void
     {
         $form = $this->createForm()->call('setAppKind', 'wordpress')
-            ->assertSee('Bedrock')
-            ->assertSee('data-create-repo-required')
-            ->assertSee('data-create-no-db')
-            ->assertSee('data-create-wp-git')
-            ->assertDontSee('app-db-engine')
+            ->assertPageSays('Bedrock')
+            ->assertSet('appKind', 'wordpress')
+            ->assertPageSays(["t('Required: every deploy is a release of this repository.", "t('No database')", "t('Plugins, themes and WordPress itself come from the repository"])
             ->set('repository', '')
             ->call('createApp')
             ->assertHasErrors(['repository']);
@@ -221,11 +218,11 @@ class CreateAppTest extends TestCase
     public function a_radicle_project_is_served_from_public_and_an_unknown_layout_is_refused(): void
     {
         $this->createForm()->call('setAppKind', 'wordpress')
-            ->assertSee('data-create-wp-layout')
-            ->assertSee('Radicle (roots.io)')
+            ->assertPageSays("error={s.error('wordpressLayout')}")
+            ->assertPageSays('Radicle (roots.io)')
             ->set('repository', 'git@github.com:acme/radicle.git')
             ->set('wordpressLayout', 'radicle')
-            ->assertSee('WordPress in <code>public/wp</code>')
+            ->assertPageSays('WordPress in public/wp')
             ->call('createApp')
             ->assertHasNoErrors();
         $payload = $this->createPayload();
@@ -254,10 +251,9 @@ class CreateAppTest extends TestCase
     public function a_symfony_app_has_its_database_unless_told_not_to(): void
     {
         $form = $this->createForm()->call('setAppKind', 'symfony')
-            ->assertSee('Document root')
-            ->assertSee('data-create-db')
-            ->assertSee('data-create-no-db')
-            ->assertSee('data-create-symfony-workers')
+            ->assertPageSays('Document root')
+            ->assertSet('appKind', 'symfony')
+            ->assertPageSays(["text('dbName'", "t('No database')", "t('Messenger worker')"])
             ->set('dbName', 'Bad-Name')
             ->call('createApp')
             ->assertHasErrors(['dbName']);
@@ -298,7 +294,7 @@ class CreateAppTest extends TestCase
     public function a_symfony_app_can_be_created_with_its_messenger_worker_and_scheduler(): void
     {
         $this->createForm()->call('setAppKind', 'symfony')
-            ->assertSee('Messenger worker')
+            ->assertPageSays('Messenger worker')
             ->set('symfonyWorker', true)
             ->set('symfonyScheduler', true)
             ->call('createApp')
@@ -313,7 +309,7 @@ class CreateAppTest extends TestCase
     public function a_laravel_rust_app_can_have_inertia_server_side_rendering(): void
     {
         $this->createForm()->call('setAppKind', 'rust')
-            ->assertSee('data-create-rust-ssr')
+            ->assertPageSays("t('Inertia server-side rendering')")
             ->set('rustSsr', true)
             ->call('createApp')
             ->assertHasNoErrors();
@@ -339,10 +335,9 @@ class CreateAppTest extends TestCase
     public function a_laravel_rust_app_has_its_database_worker_and_scheduler_unless_turned_off(): void
     {
         $this->createForm()->call('setAppKind', 'rust')
-            ->assertSee('Queue worker')
-            ->assertSee('Health path')
-            ->assertSee('data-create-rust-beta')
-            ->assertDontSee('id="app-php"')
+            ->assertPageSays('Queue worker')
+            ->assertPageSays('Health path')
+            ->assertPageSays("t('Laravel for Rust is in beta and this app type is experimental.")
             ->call('createApp')
             ->assertHasNoErrors();
 
@@ -362,8 +357,7 @@ class CreateAppTest extends TestCase
         // sends nothing: the server takes main when the repository has it, else its default branch.
         $this->createForm()
             ->assertSet('branch', '')
-            ->assertSee('data-create-branch')
-            ->assertSee('otherwise its default branch')
+            ->assertPageSays('otherwise its default branch')
             ->call('createApp')
             ->assertHasNoErrors();
         $this->assertArrayNotHasKey('branch', $this->createPayload());
@@ -406,18 +400,14 @@ class CreateAppTest extends TestCase
         $form = $this->createForm()
             ->assertSet('engine', 'mariadb')
             ->call('setAppKind', 'rust')
-            ->assertSet('engine', 'pgsql')
-            ->assertDontSee('data-create-rust-driver');
+            ->assertSet('engine', 'pgsql');
 
         // MariaDB is still a choice — and what the deploy does about its driver is said in the form.
         $form->set('engine', 'mariadb')
-            ->assertSee('data-create-rust-driver')
-            ->assertSee('database-mysql')
-            ->assertSee('the deploy adds')
-            ->assertSee('nothing to change in the repository')
-            ->assertDontSee('which stops without it')
+            ->assertSet('engine', 'mariadb')
+            ->assertPageSays(["t(\"The database of this app will be :engine. Laravel's skeleton builds the PostgreSQL driver only, so the deploy adds database-mysql"])
             ->set('engine', 'pgsql')
-            ->assertDontSee('data-create-rust-driver')
+            ->assertSet('engine', 'pgsql')
             ->call('createApp')
             ->assertHasNoErrors();
 
@@ -449,12 +439,11 @@ class CreateAppTest extends TestCase
         // Nothing to install and nothing to commit: the deploy gives the build the driver.
         $this->createForm()->call('setAppKind', 'rust')
             ->assertSet('engine', 'mariadb')
-            ->assertSee('data-create-rust-driver')
-            ->assertSee('The database of this app will be MariaDB')
-            ->assertSee('the deploy adds')
-            ->assertDontSee('install PostgreSQL on this server first')
+            // The first engine of the server is the app's: here MariaDB, and the note says what the deploy adds for it.
+            ->assertData('engines', fn (array $e) => array_column($e, 'engine') === ['mariadb'])
+            ->assertPageSays(['const rustEngine = st.noDb ?', "t(\"The database of this app will be :engine."])
             ->set('noDb', true)
-            ->assertDontSee('data-create-rust-driver');
+            ->assertSet('noDb', true);
     }
 
     #[Test]
@@ -525,15 +514,16 @@ class CreateAppTest extends TestCase
 
         $this->createForm()->call('createApp')->call('pollJob')
             ->assertSet('activeJobStatus', 'completed')
-            ->assertSee('The deploy key cannot read the repository')
-            ->assertSee('The first deploy will fail until this is fixed')
+            ->assertPageSays('The deploy key cannot read the repository')
+            ->assertPageSays('The first deploy will fail until this is fixed')
             ->assertSee('ERROR: Repository not found.')
             ->assertSee('cipi git github-token <token> && cipi git refresh shop')
-            ->assertSee('data-repository-access="denied"')
-            ->assertSee('Run on the server')
-            ->assertSee('Save these credentials now')
-            ->assertSee('data-job-build')
-            ->assertSee('runs on every deploy, before the release goes live');
+            ->assertSet('activeJobResult.repository_access.status', 'denied')
+            ->assertPageSays('Run on the server')
+            ->assertPageSays("t('Shown once: copy these now')")
+            ->assertSet('activeJobResult.repository_access.status', 'denied')
+            ->assertSet('activeJobResult.build', 'npm ci && npm run build')
+            ->assertPageSays('runs on every deploy, before the release goes live');
     }
 
     #[Test]
@@ -542,16 +532,18 @@ class CreateAppTest extends TestCase
         $this->jobResult = ['app' => 'shop', 'repository_access' => ['status' => 'ok', 'branch' => 'main']];
 
         $this->createForm()->call('createApp')->call('pollJob')
-            ->assertSee('Repository reachable')
-            ->assertSee('branch <code>main</code>')
-            ->assertSee('data-repository-access="ok"');
+            ->assertSet('activeJobResult.repository_access', ['status' => 'ok', 'branch' => 'main'])
+            ->assertPageSays("t('The deploy key reads the repository, on branch :branch.'")
+            ->assertSet('activeJobResult.repository_access.status', 'ok');
 
         $this->jobResult = ['app' => 'shop', 'repository_access' => ['status' => 'nobranch', 'branch' => 'develop', 'hint' => 'cipi app edit shop --branch=<name>']];
 
         $this->createForm()->call('createApp')->call('pollJob')
-            ->assertSee('Repository reachable, but it has no branch “develop”')
+            ->assertSet('activeJobResult.repository_access.status', 'nobranch')
+            ->assertSet('activeJobResult.repository_access.branch', 'develop')
+            ->assertPageSays("t('The repository has no branch :branch'")
             ->assertSee('cipi app edit shop --branch=<name>')
-            ->assertSee('data-repository-access="nobranch"');
+            ->assertSet('activeJobResult.repository_access.status', 'nobranch');
     }
 
     #[Test]
@@ -561,8 +553,8 @@ class CreateAppTest extends TestCase
 
         $this->createForm()->call('createApp')->call('pollJob')
             ->assertSet('activeJobStatus', 'completed')
-            ->assertSee('Save these credentials now')
-            ->assertDontSee('data-repository-access')
-            ->assertDontSee('data-job-build');
+            ->assertPageSays("t('Shown once: copy these now')")
+            ->assertSet('activeJobResult.repository_access', null)
+            ->assertSet('activeJobResult.build', null);
     }
 }

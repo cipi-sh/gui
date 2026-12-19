@@ -95,10 +95,7 @@ class LaravelGoTest extends TestCase
     {
         $this->createForm()->call('setAppKind', 'go')
             ->assertSet('appKind', 'go')
-            ->assertSee('data-create-go-beta')
-            ->assertSee('data-create-go-main')
-            ->assertSee('data-create-repo-required')
-            ->assertDontSee('data-create-rust-beta')
+            ->assertPageSays(["t('Laravel for Go is in beta and this app type is experimental.", "{kind === 'go' && (", "text('goMain'", "t('Required: every deploy is a release of this repository."])
             ->call('createApp')
             ->assertHasNoErrors();
 
@@ -145,8 +142,7 @@ class LaravelGoTest extends TestCase
             ->call('setAppKind', 'rust')
             ->assertSet('goMain', '')
             ->assertSet('rustSsr', true)
-            ->assertSee('data-create-rust-beta')
-            ->assertDontSee('data-create-go-main')
+            ->assertSet('appKind', 'rust')
             ->call('createApp')->assertHasNoErrors();
 
         $payload = $this->createPayload();
@@ -158,29 +154,27 @@ class LaravelGoTest extends TestCase
     public function a_database_that_is_not_postgresql_says_the_deploy_adds_its_driver(): void
     {
         $this->createForm()->call('setAppKind', 'go')
-            ->assertSee('data-create-go-driver')
-            ->assertSee('mysql.Driver')
-            ->assertDontSee('data-create-rust-driver');
+            // The server's database is MariaDB: the note on the driver the deploy adds, the Go one.
+            ->assertData('engines', fn (array $e) => array_column($e, 'engine') === ['mariadb'])
+            ->assertPageSays(["{rustEngine !== '' && rustEngine !== 'pgsql' && (", 'the deploy adds mysql.Driver']);
 
         $this->engines[] = ['engine' => 'pgsql', 'status' => 'running', 'default' => false];
         $this->createForm()->call('setAppKind', 'go')
-            ->assertSet('engine', 'pgsql')
-            ->assertDontSee('data-create-go-driver');
+            ->assertSet('engine', 'pgsql');
     }
 
     #[Test]
     public function the_node_tab_shows_the_servers_go_and_the_go_each_app_runs_on(): void
     {
         $this->nodeTab()
-            ->assertSee('data-go-toolchain')
-            ->assertSee('Go 1.27.2')
-            ->assertSee('data-go-built="1.27.2"')
-            ->assertSee('data-go-built="1.28.0"')
-            ->assertSee('its own')
-            ->assertSee('data-go-built="none"')
-            ->assertSee('not deployed yet')
-            ->assertSee('Inertia SSR')
-            ->assertSee('Clean build caches');
+            ->assertSet('goStatus.version', '1.27.2')
+            ->assertPageSays('<span className="font-medium">Go {go.version ?? \'—\'}</span>')
+            // One app built with a newer Go (its go.mod asks for it), one not deployed yet.
+            ->assertListed('goStatus.apps', ['app' => 'svc', 'built_with' => '1.28.0'])
+            ->assertListed('goStatus.apps', ['app' => 'fresh', 'built_with' => null])
+            ->assertPageSays(["built !== (go.version ?? null) && (", 'its own', 'not deployed yet'])
+            ->assertPageSays('Inertia SSR')
+            ->assertPageSays('Clean build caches');
     }
 
     #[Test]
@@ -216,9 +210,9 @@ class LaravelGoTest extends TestCase
         $this->answers['GET /api/go'] = [['data' => ['installed' => false, 'version' => null, 'apps' => []]], 200];
 
         $this->nodeTab()
-            ->assertSee('data-go-toolchain')
-            ->assertSee('It comes with the first Laravel Go app')
-            ->assertSee('Install Go')
+            ->assertSet('goStatus.installed', false)
+            ->assertPageSays('It comes with the first Laravel Go app')
+            ->assertPageSays('Install Go')
             ->call('goAction', 'install');
 
         $this->assertTrue($this->sent('POST', '/api/go/install'));

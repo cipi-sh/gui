@@ -73,8 +73,8 @@ class DeployPublishedTest extends TestCase
             ->assertSet('jobRunning', false)
             ->assertSet('activeJobError', 'The release is live, but cipi deploy exited with code 1 afterwards without saying why. '
                 .'Check the deploy log. Cipi before 5.8.1 exits 1 after every successful deploy: run sudo cipi self-update on the server.')
-            ->assertSee('The release is live, but the command then failed')
-            ->assertSee('What to check')
+            ->assertPageSays('The release is live, but the command then failed')
+            ->assertPageSays('What to check')
             ->assertSee('nothing was rolled back')
             ->assertDontSee('The job failed')
             ->assertDontSee('Deploy troubleshooting')
@@ -91,7 +91,7 @@ class DeployPublishedTest extends TestCase
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('deploy')->call('pollJob')
             ->assertSet('activeJobError', 'The release is live, but cipi deploy exited with code 1 afterwards: Post-deploy: 1 of 2 failed (warn)')
-            ->assertSee('The release is live, but the command then failed');
+            ->assertPageSays('The release is live, but the command then failed');
     }
 
     #[Test]
@@ -102,8 +102,8 @@ class DeployPublishedTest extends TestCase
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('deploy')->call('pollJob')
             ->assertSet('activeJobError', 'Permission denied (publickey).')
-            ->assertSee('The job failed')
-            ->assertSee('Deploy troubleshooting')
+            ->assertPageSays('The job failed')
+            ->assertPageSays('Deploy troubleshooting')
             ->assertDontSee('The release is live');
     }
 

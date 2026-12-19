@@ -83,8 +83,9 @@ class NotificationsTest extends TestCase
             ->assertSee('smtp.example.com')
             ->assertSee('https://hooks.slack.com/services/***')
             ->assertSee('chat -1001')
-            ->assertSee('paused')
-            ->assertSee('3 / 4 on')
+            ->assertPageSays('paused')
+            ->assertSet('triggers', fn (array $all) => count($all) === 4 && count(array_filter(array_column($all, 'enabled'))) === 3)
+            ->assertPageSays("t(':on / :total on', { on, total })")
             ->assertSee('Deploy completed')
             ->assertSee('SSH login as root or a sudoer')
             ->assertSet('triggerState.deploy_success', false);
@@ -152,7 +153,8 @@ class NotificationsTest extends TestCase
             ->call('init')
             ->set('triggerState.deploy_success', true)
             ->call('setCategory', 'Security', false)
-            ->assertSee('3 unsaved changes')
+            ->assertData('changed', ['deploy_success', 'ssh_login', 'sudo'])
+            ->assertPageSays("':count unsaved changes'")
             ->call('saveTriggers');
 
         $this->assertSame(['triggers' => ['deploy_success' => true, 'ssh_login' => false, 'sudo' => false]], $this->sent('PUT', '/api/notifications/triggers')?->data());
@@ -188,7 +190,7 @@ class NotificationsTest extends TestCase
             ->call('init')
             ->assertSet('notificationsLegacy', true)
             ->assertSet('smtpHost', 'smtp.example.com')
-            ->assertSee('With an up-to-date Cipi')
+            ->assertPageSays('With an up-to-date Cipi')
             ->assertDontSee('5.12');
     }
 

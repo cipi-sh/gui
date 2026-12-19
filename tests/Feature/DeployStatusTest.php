@@ -120,16 +120,17 @@ class DeployStatusTest extends TestCase
 
         TestableScreen::query(['tab' => 'deploy'])->test(AppDetail::class, ['name' => 'shop'])
             ->assertSee('Started 18:32:49')
-            ->assertSee('Times in Europe/Rome');
+            ->assertData('tab.clock', fn (string $clock) => str_starts_with($clock, 'Europe/Rome'))
+            ->assertPageSays("Times in :clock");
     }
 
     #[Test]
     public function the_header_links_to_the_server_the_app_runs_on(): void
     {
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('data-server-link')
-            ->assertSee(route('cipi-gui.server-manage', ['serverId' => $this->server->id]))
-            ->assertSee('Server: production');
+            ->assertData('urls.server', route('cipi-gui.server-manage', ['serverId' => $this->server->id]))
+            ->assertData('server.name', 'production')
+            ->assertPageSays("t('Server: :server', { server: d.server.name })");
     }
 
     #[Test]
@@ -138,22 +139,23 @@ class DeployStatusTest extends TestCase
         $this->status = $this->running();
 
         $component = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('data-deploy-status="running"')
+            ->assertSet('deployStatus.state', 'running')
             ->assertSee('Deploying — started by a Git push')
             ->assertSee('Release 62 stays live until the new one is ready')
             ->assertSee('Started 17:32:49')
             ->assertSee('task deploy:vendors')
             ->assertSet('deployTail', ['[2026-10-28 18:32:50] task deploy:update_code', '[2026-10-28 18:33:10] task deploy:vendors'])
-            ->assertSee('wire:poll.3s="pollDeployStatus"')
-            ->assertSee('wire:click="deploy" disabled');
+            ->assertPageSays('pollDeployStatus')
+            // Deploy now and Roll back wait for it.
+            ->assertData('head.deploy_active', true)
+            ->assertPageSays(['const busy = Boolean(d.head.deploy_active);', "<Button disabled={busy} onClick={() => void s.call('deploy')}>"]);
 
         Http::assertSent(fn (Request $r) => str_contains($r->url(), '/api/apps/shop/deploy/status?tail=15'));
 
         $component->call('setTab', 'deploy')
-            ->assertSee('data-deploy-live="running"')
-            ->assertSee('in progress')
-            ->assertSee('data-deploy-busy')
-            ->assertSee('wire:click="rollback" disabled');
+            ->assertSet('deployStatus.state', 'running')
+            ->assertPageSays('in progress')
+            ->assertData('head.deploy_active', true);
 
         $this->status = $this->running('cli', 'post-deploy');
         $component->call('pollDeployStatus')
@@ -167,10 +169,10 @@ class DeployStatusTest extends TestCase
         $this->status = ['app' => 'shop', 'state' => 'queued', 'running' => false, 'phase' => null, 'queued' => true, 'locked' => false, 'current' => null, 'last' => null, 'log' => '/home/shop/logs/deploy.log'];
 
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('data-deploy-status="queued"')
+            ->assertSet('deployStatus.state', 'queued')
             ->assertSee('Deploy queued — a push was received')
-            ->assertSee('wire:poll.3s="pollDeployStatus"')
-            ->assertSee('wire:click="deploy" disabled');
+            ->assertPageSays('pollDeployStatus')
+            ->assertData('head.deploy_active', true);
     }
 
     #[Test]
@@ -186,9 +188,9 @@ class DeployStatusTest extends TestCase
         $component->call('pollDeployStatus')
             ->assertDispatched('notify', type: 'success', message: 'Deploy by a Git push finished in 1m'."\u{00A0}".'35s: release 63 is live.')
             ->assertDispatched('app-job-finished')
-            ->assertDontSee('data-deploy-status')
-            ->assertDontSee('data-deploy-live')
-            ->assertSee('wire:poll.10s="pollDeployStatus"')
+            ->assertSet('deployStatus.state', 'idle')
+            ->assertData('head.deploy_active', false)
+            ->assertPageSays('pollDeployStatus')
             ->assertSet('deployTail', []);
 
         $this->assertSame($appReads + 1, $this->reads('/api/apps/shop'), 'the app is read again: the live release changed');
@@ -231,14 +233,13 @@ class DeployStatusTest extends TestCase
 
         $component->call('pollDeployStatus')
             ->assertDispatched('notify', type: 'error')
-            ->assertSee('data-deploy-status="interrupted"')
+            ->assertSet('deployStatus.state', 'interrupted')
             ->assertSee('The last deploy did not finish — started by a Git push')
             ->assertSee('Started 17:32:49 on 2026-10-28')
-            ->assertSee('wire:click="unlockDeploy"')
-            ->assertDontSee('wire:click="deploy" disabled') // nothing holds the lock but a stale file: deploying stays possible
+            ->assertPageSays('unlockDeploy')
+            ->assertData('head.deploy_active', false) // nothing holds the lock but a stale file: deploying stays possible
             ->call('setTab', 'deploy')
-            ->assertSee('data-deploy-live="interrupted"')
-            ->assertSee('interrupted');
+            ->assertSet('deployStatus.state', 'interrupted');
     }
 
     #[Test]
@@ -287,7 +288,7 @@ class DeployStatusTest extends TestCase
         $this->statusResponse = fn () => throw new ConnectionException('cURL error 28: timed out');
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->assertSet('deployStatusUnsupported', false)
-            ->assertSee('wire:poll.10s="pollDeployStatus"');
+            ->assertPageSays('pollDeployStatus');
     }
 
     #[Test]
@@ -315,21 +316,24 @@ class DeployStatusTest extends TestCase
         $this->logTotalPages = 2;
 
         $component = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy')
-            ->assertSee('wire:click="showAuditLog(1)"');
+            ->assertPageSays('showAuditLog');
 
         // Newest first: 0 = failed 30, 1 = published 29, 2 = published 28, 3 = published 27.
         $component->call('showAuditLog', 1)
             ->assertSet('auditLogIndex', 1)
             ->assertSet('auditLogMissing', false)
             ->assertSet('auditLogLines', array_slice($this->deployLog, 0, 5))
-            ->assertSee('data-audit-log')
-            ->assertSee('Deploy log — release 29')
-            ->assertSee('Published · 2026-10-24 08:55 · webhook')
+            ->assertListed('auditRecords', ['release' => '29'])
+            ->assertSet('auditRecords.1.release', '29')
+            ->assertPageSays("t('Deploy log — release :release'")
+            // Its title and line: the record it opened — the event, the time, where it came from.
+            ->assertSet('auditRecords.1.event', 'published')->assertSet('auditRecords.1.origin', 'webhook')
+            ->assertPageSays("auditRecord.ts ? dateTime(auditRecord.ts) : null, auditRecord.origin || null].filter(Boolean).join(' · ')")
             ->assertSee('Healthcheck passed');
 
         $component->call('showAuditLog', 0)
             ->assertSet('auditLogLines', array_slice($this->deployLog, 5, 2))
-            ->assertSee('Deploy log — release 30');
+            ->assertSet('auditRecords.0.release', '30');
 
         // Release 28 is on the page before: it is read too.
         $component->call('showAuditLog', 2)
@@ -341,8 +345,8 @@ class DeployStatusTest extends TestCase
         $component->call('showAuditLog', 3)
             ->assertSet('auditLogMissing', true)
             ->assertSet('auditLogLines', [])
-            ->assertSee('older than the last 2000 lines')
-            ->assertSee('cipi deploy shop --log=5000');
+            ->assertPageSays('older than the last 2000 lines')
+            ->assertPageSays('sudo cipi deploy {app.app} --log=5000');
 
         $component->call('closeAuditLog')
             ->assertSet('auditLogIndex', null)
@@ -353,7 +357,7 @@ class DeployStatusTest extends TestCase
     public function the_healthcheck_card_says_the_check_runs_after_every_deploy_too(): void
     {
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertSee('right after every deploy')
-            ->assertSee('only with the health route on');
+            ->assertPageSays('right after every deploy')
+            ->assertPageSays('only with the health route on');
     }
 }

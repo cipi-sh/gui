@@ -99,7 +99,8 @@ class SiteIconTest extends TestCase
 
         TestableScreen::open(Apps::class)
             ->call('loadApps')
-            ->assertSee('class="site-icon"')
-            ->assertSee('/site-icon?name=shop&amp;site=https%3A%2F%2Fshop.example.com&amp;signature=');
+            ->assertListed('rows', ['app' => 'shop'])
+            ->assertData('rows.0.icon', fn (string $icon) => str_starts_with($icon, '/site-icon?name=shop&site=https%3A%2F%2Fshop.example.com&signature='))
+            ->assertPageSays('<img src={row.icon} alt=""');
     }
 }

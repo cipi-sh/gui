@@ -76,10 +76,10 @@ class DeployClocksTest extends TestCase
             ->assertSet('dcTimeouts', true)
             ->assertSet('dcBuildTimeout', '1800')
             ->assertSet('dcStepTimeout', '300')
-            ->assertSee('data-dc-build-timeout')
-            ->assertSee('data-dc-step-timeout')
-            ->assertSee('Asset build time limit')
-            ->assertSee('30 min')
+            ->assertSet('dcBuildTimeout', fn ($v) => ! empty($v))
+            ->assertSet('dcStepTimeout', fn ($v) => ! empty($v))
+            // In seconds, said in minutes beside the field: 1800 → 30 min.
+            ->assertPageSays(['Asset build time limit', 'hint={`${minutes(st.dcBuildTimeout)}${buildHint}`}', "return n % 60 === 0 ? `\${n / 60} min`"])
             ->set('dcBuildTimeout', '2700')
             ->set('dcStepTimeout', '600')
             ->call('saveDeployConfig')
@@ -90,7 +90,7 @@ class DeployClocksTest extends TestCase
         $this->assertSame(600, $saved['step_timeout'] ?? null);
         $this->assertSame(5, $saved['keep_releases'] ?? null);
         $this->assertArrayHasKey('migrate', $saved);
-        $page->assertSet('dcBuildTimeout', '2700')->assertSee('45 min');
+        $page->assertSet('dcBuildTimeout', '2700');
     }
 
     #[Test]
@@ -132,11 +132,9 @@ class DeployClocksTest extends TestCase
     {
         $this->deployTab('front')
             ->assertSet('deployConfigLoaded', true)
-            ->assertSee('data-deploy-pipeline="node"')
-            ->assertSee('data-deploy-pipeline-form="node"')
-            ->assertSee('Install and build time limit')
-            ->assertDontSee('Extra Artisan commands')
-            ->assertDontSee('Run migrations')
+            // A Node app is not Laravel: no artisan hooks, the releases and the two clocks.
+            ->assertData('head.type', 'node')
+            ->assertPageSays(["{type !== 'laravel' ? (", 'Install and build time limit'])
             ->set('dcKeepReleases', '3')
             ->set('dcBuildTimeout', '900')
             ->call('saveDeployConfig')

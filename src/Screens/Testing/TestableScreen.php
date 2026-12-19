@@ -6,6 +6,7 @@ use CipiGui\Screens\ScreenRunner;
 use CipiGui\Screens\Screens;
 use Illuminate\Support\Arr;
 use PHPUnit\Framework\Assert;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * A screen in a test: opened, acted on as its page would, and looked at.
@@ -30,10 +31,24 @@ final class TestableScreen
 
     private ?string $redirect = null;
 
+    /** What the last step answered: 200, or the status of the refusal it ended in (403, 419…), as a browser gets it. */
+    private int $status = 200;
+
+    /** Why the last step was refused, until the test has looked at it (assertStatus, assertForbidden). */
+    private ?string $refused = null;
+
     /** @param  array<string, mixed>  $params  @param  array<string, mixed>  $query */
     public function __construct(private string $name, array $params = [], array $query = [])
     {
-        $this->take(ScreenRunner::open($name, $params, $query));
+        // Opened as its page is: on a request whose address has the query (?server=… is read from it too).
+        $request = request();
+        $before = $request->query->all();
+        $request->query->replace($query + $before);
+        try {
+            $this->take(ScreenRunner::open($name, $params, $query));
+        } finally {
+            $request->query->replace($before);
+        }
     }
 
     /** @param  class-string|string  $screen  @param  array<string, mixed>  $params */
@@ -72,14 +87,37 @@ final class TestableScreen
     /** @param  string|array<string, mixed>  $name */
     public function set(string|array $name, mixed $value = null): static
     {
-        $this->take(ScreenRunner::act($this->answer['snapshot'], is_array($name) ? $name : [$name => $value]));
-
-        return $this;
+        return $this->step(fn () => ScreenRunner::act($this->answer['snapshot'], is_array($name) ? $name : [$name => $value]));
     }
 
     public function call(string $method, mixed ...$params): static
     {
-        $this->take(ScreenRunner::act($this->answer['snapshot'], [], ['method' => $method, 'params' => array_values($params)]));
+        return $this->step(fn () => ScreenRunner::act($this->answer['snapshot'], [], ['method' => $method, 'params' => array_values($params)]));
+    }
+
+    /**
+     * One request of the page. A refusal (abort(403), a state that was not
+     * signed here…) is what the browser would get — a status, the page left
+     * as it was — and assertForbidden() or assertStatus() reads it, as
+     * Livewire's tests did. Any other exception is the test's.
+     *
+     * @param  \Closure(): array<string, mixed>  $request
+     */
+    private function unrefused(): void
+    {
+        Assert::assertNull($this->refused, "The last step was refused ({$this->refused}): assertStatus() or assertForbidden() first.");
+    }
+
+    private function step(\Closure $request): static
+    {
+        try {
+            $this->take($request());
+            $this->status = 200;
+            $this->refused = null;
+        } catch (HttpExceptionInterface $e) {
+            $this->status = $e->getStatusCode();
+            $this->refused = "{$this->status}: ".$e->getMessage();
+        }
 
         return $this;
     }
@@ -182,6 +220,7 @@ final class TestableScreen
 
     public function assertSet(string $name, mixed $value, bool $strict = false): static
     {
+        $this->unrefused();
         $actual = $this->get($name);
         if ($value instanceof \Closure) {
             Assert::assertTrue((bool) $value($actual), "Failed asserting that '{$name}' is as expected.");
@@ -196,6 +235,7 @@ final class TestableScreen
 
     public function assertNotSet(string $name, mixed $value): static
     {
+        $this->unrefused();
         Assert::assertNotEquals($value, $this->get($name), "Failed asserting that '{$name}' is not set to that.");
 
         return $this;
@@ -203,6 +243,7 @@ final class TestableScreen
 
     public function assertCount(string $name, int $count): static
     {
+        $this->unrefused();
         Assert::assertCount($count, (array) $this->get($name), "Failed asserting the size of '{$name}'.");
 
         return $this;
@@ -210,6 +251,7 @@ final class TestableScreen
 
     public function assertData(string $path, mixed $value): static
     {
+        $this->unrefused();
         $actual = $this->data($path);
         if ($value instanceof \Closure) {
             Assert::assertTrue((bool) $value($actual), "Failed asserting that the page's '{$path}' is as expected.");
@@ -223,6 +265,7 @@ final class TestableScreen
     /** @param  string|list<string>  $values */
     public function assertSee(string|array $values, bool $escape = true): static
     {
+        $this->unrefused();
         $haystack = $this->haystack();
         foreach ((array) $values as $value) {
             Assert::assertStringContainsString((string) $value, $haystack, "The page is not given the text '{$value}'.");
@@ -231,9 +274,48 @@ final class TestableScreen
         return $this;
     }
 
+    /**
+     * Some item of the list the page is given at $path — in its data, or its
+     * state when the data has none there — has these values:
+     * assertListed('rows', ['app' => 'shop', 'server_id' => 2]).
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function assertListed(string $path, array $values): static
+    {
+        $this->unrefused();
+        Assert::assertTrue($this->listed($path, $values), "The page's '{$path}' lists nothing with ".json_encode($values).'.');
+
+        return $this;
+    }
+
+    /** @param  array<string, mixed>  $values */
+    public function assertNotListed(string $path, array $values): static
+    {
+        $this->unrefused();
+        Assert::assertFalse($this->listed($path, $values), "The page's '{$path}' lists something with ".json_encode($values).'.');
+
+        return $this;
+    }
+
+    /** @param  array<string, mixed>  $values */
+    private function listed(string $path, array $values): bool
+    {
+        $list = $this->data($path) ?? $this->get($path);
+        Assert::assertIsArray($list, "The page is given no list at '{$path}'.");
+        foreach ($list as $item) {
+            if (is_array($item) && array_filter($values, fn ($v, $k) => Arr::get($item, $k) !== $v, ARRAY_FILTER_USE_BOTH) === []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @param  string|list<string>  $values */
     public function assertDontSee(string|array $values, bool $escape = true): static
     {
+        $this->unrefused();
         $haystack = $this->haystack();
         foreach ((array) $values as $value) {
             Assert::assertStringNotContainsString((string) $value, $haystack, "The page is given the text '{$value}'.");
@@ -242,9 +324,31 @@ final class TestableScreen
         return $this;
     }
 
+    /**
+     * A text the page writes itself — a label, a heading, a hint — is in its
+     * source, not in what it is given: this looks for it in the page the
+     * screen is drawn by and every file of the panel that page imports.
+     * It says the page can show it; when it is shown is the page's, and what
+     * decides it is in the data (assertData, assertSet) — and in dev/smoke.
+     *
+     * @param  string|list<string>  $values
+     */
+    public function assertPageSays(string|array $values): static
+    {
+        $this->unrefused();
+        $page = (string) ($this->answer['page'] ?? $this->name);
+        $source = PageSource::of($page);
+        foreach ((array) $values as $value) {
+            Assert::assertStringContainsString((string) $value, $source, "The page {$page} does not write '{$value}'.");
+        }
+
+        return $this;
+    }
+
     /** @param  list<string>  $values */
     public function assertSeeInOrder(array $values): static
     {
+        $this->unrefused();
         $haystack = $this->haystack();
         $from = 0;
         foreach ($values as $value) {
@@ -259,6 +363,7 @@ final class TestableScreen
     /** @param  string|list<string|array<string, mixed>>|array<string, mixed>  $keys */
     public function assertHasErrors(string|array $keys = []): static
     {
+        $this->unrefused();
         $errors = $this->errors();
         Assert::assertNotEmpty($errors, 'The screen has no errors.');
         foreach ((array) $keys as $key => $value) {
@@ -273,6 +378,7 @@ final class TestableScreen
     /** @param  string|list<string>  $keys */
     public function assertHasNoErrors(string|array $keys = []): static
     {
+        $this->unrefused();
         $errors = $this->errors();
         if ($keys === [] || $keys === '') {
             Assert::assertSame([], $errors, 'The screen has errors: '.json_encode($errors));
@@ -286,37 +392,57 @@ final class TestableScreen
 
     public function assertDispatched(string $event, mixed ...$params): static
     {
-        $found = false;
-        foreach ($this->events as $e) {
-            if ($e['name'] !== $event) {
-                continue;
-            }
-            if ($params === []) {
-                $found = true;
-            } elseif (count($params) === 1 && array_key_first($params) === 0 && $params[0] instanceof \Closure) {
-                $found = $found || (bool) $params[0]($event, $e['params']);
-            } else {
-                $match = true;
-                foreach ($params as $key => $value) {
-                    $match = $match && array_key_exists($key, $e['params']) && $e['params'][$key] == $value;
-                }
-                $found = $found || $match;
-            }
-        }
-        Assert::assertTrue($found, "'{$event}' was not dispatched".($params === [] ? '.' : ' with that.').' Dispatched: '.json_encode($this->events));
+        $this->unrefused();
+        Assert::assertTrue(self::matches($this->events, $event, $params), "'{$event}' was not dispatched".($params === [] ? '.' : ' with that.').' Dispatched: '.json_encode($this->events));
 
         return $this;
     }
 
-    public function assertNotDispatched(string $event): static
+    /**
+     * @param  list<array{name: string, params: array<string, mixed>}>  $events
+     * @param  array<int|string, mixed>  $params
+     */
+    private static function matches(array $events, string $event, array $params): bool
     {
-        Assert::assertNotContains($event, array_column($this->events, 'name'), "'{$event}' was dispatched.");
+        foreach ($events as $e) {
+            if ($e['name'] !== $event) {
+                continue;
+            }
+            if ($params === []) {
+                return true;
+            }
+            if (count($params) === 1 && array_key_first($params) === 0 && $params[0] instanceof \Closure) {
+                if ((bool) $params[0]($event, $e['params'])) {
+                    return true;
+                }
+
+                continue;
+            }
+            $match = true;
+            foreach ($params as $key => $value) {
+                $match = $match && array_key_exists($key, $e['params']) && $e['params'][$key] == $value;
+            }
+            if ($match) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Not dispatched by the last step — as Livewire checked it: an earlier step may have, and said so then. */
+    public function assertNotDispatched(string $event, mixed ...$params): static
+    {
+        $this->unrefused();
+        $last = array_map(fn (array $e) => ['name' => $e['name'], 'params' => (array) $e['params']], $this->answer['events']);
+        Assert::assertFalse(self::matches($last, $event, $params), "'{$event}' was dispatched".($params === [] ? '.' : ' with that.'));
 
         return $this;
     }
 
     public function assertRedirect(?string $url = null): static
     {
+        $this->unrefused();
         Assert::assertNotNull($this->redirect, 'The screen did not redirect.');
         if ($url !== null) {
             Assert::assertSame($url, $this->redirect);
@@ -327,6 +453,7 @@ final class TestableScreen
 
     public function assertNoRedirect(): static
     {
+        $this->unrefused();
         Assert::assertNull($this->redirect, 'The screen redirected to '.$this->redirect);
 
         return $this;
@@ -334,13 +461,19 @@ final class TestableScreen
 
     public function assertOk(): static
     {
-        return $this;
+        return $this->assertStatus(200);
     }
 
     public function assertStatus(int $status): static
     {
-        Assert::assertSame(200, $status, 'A screen that opened answered 200.');
+        Assert::assertSame($status, $this->status, "The last step answered {$this->status}.");
+        $this->refused = null;
 
         return $this;
+    }
+
+    public function assertForbidden(): static
+    {
+        return $this->assertStatus(403);
     }
 }

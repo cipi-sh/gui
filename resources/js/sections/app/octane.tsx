@@ -129,9 +129,13 @@ export function Octane({ s, ask }: SectionProps) {
                                         <>
                                             {t("By its number, as for any other app. Octane first: the FrankenPHP build that carries that PHP — fetched from FrankenPHP's releases when this server has none — is started and has to answer; when it does not, the previous build comes back and nothing else changes. Then Composer, artisan, cron and the workers move. Versions listed are the ones installed on this server")}{' '}
                                             (
-                                            <Link href={view.server_php_url} className="text-signal underline-offset-2 hover:underline">
-                                                {t('Server → PHP')}
-                                            </Link>
+                                            {view.server_php_url ? (
+                                                <Link href={view.server_php_url} className="text-signal underline-offset-2 hover:underline">
+                                                    {t('Server → PHP')}
+                                                </Link>
+                                            ) : (
+                                                t('Server → PHP')
+                                            )}
                                             ).
                                         </>
                                     }

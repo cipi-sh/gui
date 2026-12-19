@@ -109,7 +109,13 @@ namespace {
     use Cipi\Connectors\Connectors;
     use Cipi\Connectors\ConnectorException;
     use Cipi\Connectors\ServerTargets;
-    use CipiGui\Support\Icons;
+
+    // The icons the panel's pages draw by name (components/icon.tsx): a name the map does not have is drawn as a box.
+    $iconSource = (string) file_get_contents($root.'/resources/js/components/icon.tsx');
+    preg_match('/const ICONS: Record<string, LucideIcon> = \{(.*?)\n\};/s', $iconSource, $iconMap);
+    preg_match_all("/^\s*'?([a-z0-9-]+)'?:\s*[A-Z]\w*,?\s*$/m", $iconMap[1] ?? '', $iconNames);
+    $ICONS = array_flip($iconNames[1]);
+    $hasIcon = fn (?string $name): bool => $name !== null && isset($ICONS[$name]);
 
     $pass = 0; $fail = 0;
     $check = function (bool $ok, string $what) use (&$pass, &$fail): void {
@@ -140,18 +146,18 @@ namespace {
         if ($c->fields() === []) { $problems[] = 'no fields'; }
         if (count($c->instructions()) < 2) { $problems[] = 'instructions'; }
         if (count($keys) !== count(array_unique($keys))) { $problems[] = 'duplicate sections'; }
-        if (! isset(Icons::PATHS[$c->icon()]) && ! isset(Icons::ALIASES[$c->icon()])) { $problems[] = 'icon '.$c->icon(); }
+        if (! $hasIcon($c->icon())) { $problems[] = 'icon '.$c->icon(); }
         foreach ($sections as $s) {
             if ($s->list === null) { $problems[] = $s->key.' has no list'; }
             if ($s->kind === 'table' && $s->columns === []) { $problems[] = $s->key.' has no columns'; }
             if ($s->parent !== null && ! in_array($s->parent, $keys, true)) { $problems[] = $s->key.' parent '.$s->parent; }
-            if (! $s->isChild() && ! isset(Icons::PATHS[$s->icon]) && ! isset(Icons::ALIASES[$s->icon])) { $problems[] = $s->key.' icon '.$s->icon; }
+            if (! $s->isChild() && ! $hasIcon($s->icon)) { $problems[] = $s->key.' icon '.$s->icon; }
             $ak = array_map(fn ($a) => $a->key, $s->actions);
             if (count($ak) !== count(array_unique($ak))) { $problems[] = $s->key.' duplicate actions'; }
             foreach ([...$s->actions, ...$s->toolbar] as $a) {
                 if ($a->opens !== null && ! in_array($a->opens, $keys, true)) { $problems[] = $s->key.'.'.$a->key.' opens '.$a->opens; }
                 if ($a->opens === null && $a->run === null) { $problems[] = $s->key.'.'.$a->key.' does nothing'; }
-                if (! isset(Icons::PATHS[$a->icon]) && ! isset(Icons::ALIASES[$a->icon])) { $problems[] = $s->key.'.'.$a->key.' icon '.$a->icon; }
+                if (! $hasIcon($a->icon)) { $problems[] = $s->key.'.'.$a->key.' icon '.$a->icon; }
             }
         }
         $check($problems === [], "{$key}: complete — ".count($sections).' lists'.($problems ? ' — '.implode('; ', $problems) : ''));

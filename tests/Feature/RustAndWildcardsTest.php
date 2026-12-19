@@ -84,13 +84,13 @@ class RustAndWildcardsTest extends TestCase
     public function the_node_tab_shows_the_rust_toolchain_and_its_apps(): void
     {
         $this->nodeTab()
-            ->assertSee('data-rust-toolchain')
-            ->assertSee('Rust 1.99.0')
+            ->assertSet('rustStatus.version', '1.99.0')
+            ->assertPageSays(["t('Rust toolchain')", '<span className="font-medium">Rust {rust.version ?? \'—\'}</span>'])
             ->assertSee('nightly-2026-11-30')
-            ->assertSee('Inertia SSR')
-            ->assertSee('Queue worker')
-            ->assertSee('Remove unused')
-            ->assertSee('Clean build cache');
+            ->assertPageSays('Inertia SSR')
+            ->assertPageSays('Queue worker')
+            ->assertPageSays('Remove unused')
+            ->assertPageSays('Clean build cache');
     }
 
     #[Test]
@@ -130,7 +130,7 @@ class RustAndWildcardsTest extends TestCase
         Access::replaceGrants((int) $member->getKey(), [$this->server->id => Access::VIEW], []);
         $this->actingAs($member);
 
-        $page = $this->nodeTab()->assertSee('Rust 1.99.0')->assertDontSee('Clean build cache');
+        $page = $this->nodeTab()->assertSet('rustStatus.version', '1.99.0')->assertData('canManage', false);
         $page->call('rustAction', 'update')->call('cleanRust', 'fast');
 
         $this->assertFalse($this->sent('POST', '/api/rust/update'));
@@ -142,7 +142,7 @@ class RustAndWildcardsTest extends TestCase
     {
         $this->answers['GET /api/rust'] = [['message' => 'Not Found'], 404];
 
-        $this->nodeTab()->assertSee('Install a Node major')->assertDontSee('data-rust-toolchain');
+        $this->nodeTab()->assertPageSays('Install a Node major')->assertDontSee('data-rust-toolchain');
     }
 
     #[Test]
@@ -151,7 +151,7 @@ class RustAndWildcardsTest extends TestCase
         $this->answers['GET /api/rust'] = [['data' => ['installed' => false, 'version' => null, 'apps' => [], 'toolchains' => []]], 200];
         $this->answers['POST /api/rust/install'] = [['job_id' => '11111111-2222-4333-8444-555555555555', 'status' => 'pending'], 202];
 
-        $page = $this->nodeTab()->assertSee('Not installed. It comes with the first Laravel Rust app.')->assertSee('Install Rust');
+        $page = $this->nodeTab()->assertPageSays('Not installed. It comes with the first Laravel Rust app.')->assertPageSays('Install Rust');
         $page->call('rustAction', 'install');
 
         $this->assertTrue($this->sent('POST', '/api/rust/install'));
@@ -161,12 +161,8 @@ class RustAndWildcardsTest extends TestCase
     public function the_firewall_tab_lists_the_names_held_under_a_wildcard(): void
     {
         TestableScreen::open(Firewall::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('data-firewall-wildcards')
-            ->assertSee('wire:key="held-crm.example.com"')
-            ->assertSee('app crm')
-            ->assertSee('app shop')
-            ->assertSee('Install its certificate')
-            ->assertDontSee('data-wildcards-none');
+            ->assertListed('wildcards', ['name' => 'crm.example.com', 'app' => 'crm', 'wildcard' => '*.example.com', 'wildcard_app' => 'shop'])
+            ->assertPageSays(["t('app :name', { name: name.wildcard_app })", 'Install its certificate']);
     }
 
     #[Test]
@@ -174,9 +170,8 @@ class RustAndWildcardsTest extends TestCase
     {
         TestableScreen::open(Firewall::class, ['serverId' => $this->server->id])->call('init')
             ->call('syncWildcards')
-            ->assertSee('data-wildcards-none')
-            ->assertDontSee('wire:key="held-crm.example.com"')
-            ->assertDontSee('Install its certificate');
+            ->assertData('wildcards', [])
+            ->assertPageSays('{held.length === 0 ? (');
 
         $this->assertTrue($this->sent('POST', '/api/nginx/wildcards/sync'));
     }
@@ -189,8 +184,8 @@ class RustAndWildcardsTest extends TestCase
         $this->actingAs($member);
 
         TestableScreen::open(Firewall::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('wire:key="held-crm.example.com"')
-            ->assertDontSee('Check again')
+            ->assertListed('wildcards', ['name' => 'crm.example.com'])
+            ->assertData('canManage', false)
             ->call('syncWildcards');
 
         $this->assertFalse($this->sent('POST', '/api/nginx/wildcards/sync'));
@@ -202,7 +197,8 @@ class RustAndWildcardsTest extends TestCase
         $this->answers['GET /api/nginx/wildcards'] = [['message' => 'Not Found'], 404];
 
         TestableScreen::open(Firewall::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('data-firewall')
-            ->assertDontSee('data-firewall-wildcards');
+            ->assertSet('loaded', true)
+            ->assertData('wildcards', null)
+            ->assertPageSays('{d.wildcards !== null && <Wildcards');
     }
 }
