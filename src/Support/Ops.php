@@ -4,7 +4,7 @@ namespace CipiGui\Support;
 
 /**
  * What Cipi 6 added, as the panel asks a server's API for it: one table,
- * made from the API's own (CipiApi\Services\CipiOps — 170 operations).
+ * made from the API's own (CipiApi\Services\CipiOps — 174 operations).
  * GENERATED: do not edit by hand.
  *
  * An entry: [method, path, level, job, inputs, feature, secret?]
@@ -17,8 +17,9 @@ namespace CipiGui\Support;
  *
  * What is not in the API's table is not here either: nothing in the panel
  * reaches `cipi encryption` beyond its status, `cipi waf uninstall`,
- * `cipi ssh port <n> --now`, `cipi logs forward syslog|off`, a Docker image
- * that is not a preset, `cipi db pitr off --purge`, `cipi mailer uninstall`,
+ * `cipi ssh port <n> --now`, `cipi logs forward syslog|off`, a compose
+ * file or folder of the server for a Docker project (the panel sends the
+ * file: docker.stage), `cipi db pitr off --purge`, `cipi mailer uninstall`,
  * `cipi storage export|import|uninstall`, or a storage key's secret after
  * the answer that made it.
  */
@@ -125,13 +126,17 @@ final class Ops
         'docker.list' => ['GET', '/docker', 'view', false, [], 'Docker services'],
         'docker.presets' => ['GET', '/docker/presets', 'view', false, [], 'Docker services'],
         'docker.install' => ['POST', '/docker/install', 'manage', true, [], 'Docker services'],
-        'docker.add' => ['POST', '/docker/services', 'manage', true, ['name', 'preset', 'tag', 'memory', 'cpus', 'app', 'env'], 'Docker services'],
+        'docker.add' => ['POST', '/docker/services', 'manage', true, ['name', 'preset', 'tag', 'image', 'port', 'volume', 'command', 'git', 'branch', 'path', 'staged', 'memory', 'cpus', 'app', 'env'], 'Docker services'],
+        'docker.stage' => ['PUT', '/docker/staged/{service}', 'manage', false, ['service', 'compose', 'env'], 'Docker services', 'compose'],
+        'docker.key' => ['POST', '/docker/keys/{service}', 'manage', false, ['service'], 'Docker services'],
+        'docker.login' => ['PUT', '/docker/registries/{registry}', 'manage', false, ['registry', 'username', 'password'], 'Docker services', 'password'],
+        'docker.logout' => ['DELETE', '/docker/registries/{registry}', 'manage', false, ['registry'], 'Docker services'],
         'docker.show' => ['GET', '/docker/services/{service}', 'view', false, ['service'], 'Docker services'],
         'docker.env' => ['GET', '/docker/services/{service}/env', 'manage', false, ['service'], 'Docker services'],
         'docker.start' => ['POST', '/docker/services/{service}/start', 'manage', true, ['service'], 'Docker services'],
         'docker.stop' => ['POST', '/docker/services/{service}/stop', 'manage', true, ['service'], 'Docker services'],
         'docker.restart' => ['POST', '/docker/services/{service}/restart', 'manage', true, ['service'], 'Docker services'],
-        'docker.logs' => ['GET', '/docker/services/{service}/logs', 'view', false, ['service', 'lines'], 'Docker services'],
+        'docker.logs' => ['GET', '/docker/services/{service}/logs', 'view', false, ['service', 'lines', 'container'], 'Docker services'],
         'docker.pull' => ['POST', '/docker/services/{service}/pull', 'manage', true, ['service'], 'Docker services'],
         'docker.remove' => ['DELETE', '/docker/services/{service}', 'manage', true, ['service', 'purge'], 'Docker services'],
         'mailer.status' => ['GET', '/mailer', 'view', false, [], 'Cipi Mailer'],

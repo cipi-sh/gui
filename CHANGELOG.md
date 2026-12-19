@@ -1,5 +1,35 @@
 # Changelog
 
+## [5.0.0] — 2026-12-19
+
+**The panel of Cipi 6, rewritten in React.** Every page is now React 19 with shadcn/ui and Tailwind 4, served through Inertia by the same Laravel package — the same routes, the same accounts, the same rules on the server side. Everything Cipi 6 adds is in it, on a server with Cipi 6.0.0+ (cipi/api 1.63+). A server with an older Cipi keeps working: what it cannot do is said where it would be, with what to update.
+
+### Changed
+
+- **The whole panel in React** (Inertia + React 19 + shadcn/ui + Tailwind 4): dashboard, apps, the page of an app and of a server, databases, connections, integrations, team, settings, the sign-in pages. A screen is a PHP class that keeps its state on the server, signed, and that React draws: what the browser holds is what the page shows, never a whole model; a value a page decides is locked; a secret typed in a form is sent once and kept by no screen.
+- **The sign-in pages fit the window**, without scrolling, on a phone too, beside an abstract picture in Cipi's colours that moves slowly (and stands still for who asked their system for less motion).
+- **Layouts that hold at every width**: cards and tables answer to the width of their card, not of the window; rows keep the page's rhythm; a phone never scrolls sideways. An alignment check of every page at eleven widths is in `dev/smoke/align.py`.
+- **The job overlay** says what a job left behind in its words — "The dump is on the server", with its path, for a database dump (#642: it said the opposite). Downloading a dump from the panel is not in this release.
+
+### Added — Cipi 6
+
+- **Shield and the WAF** per app (rate limits, addresses, blocked paths, bots, Coraza in detect or block, its events), and the server's WAF engine.
+- **The Security Scanner** per app: scans by profile and schedule, reports (JSON, and HTML/PDF from the panel), a register of issues with their state, errors from the logs, notifications.
+- **Balancers**: HTTP and TCP, backends, health checks, drain, maintenance, canary, their domain.
+- **The Optimizer** per app: rules edited in the page, preview, versions and rollback, translations, images.
+- **Traffic and analytics** per app, the encryption state of the server, **WordPress** updates with a snapshot and a way back, point-in-time recovery and the slow query log, the SSH port in two steps, swap, log forwarding, the visitor's real address behind any proxy, CDN or tunnel.
+- **Docker services**: a preset; any image — a private registry's too, with Docker signed in from the page (**Private registries**, the token typed once and sent to `docker login` on the server); or a **Compose project** of your own, from a Git repository (its deploy key shown for a private one) or from a compose file pasted or loaded, which the server reads and checks before anything runs: **Check** says what it would run, or each thing it will not take (privileged, a capability, a device, the host's network, a folder of the server…). A project's containers and their state are listed; its logs are read all together or one container at a time; **Update from the repository** reads it again.
+- **Cipi Mailer** (domains, DKIM and DNS checks, users, relay, queue, log) and **Cipi Storage** (buckets, keys and scopes, apps linked, lifecycle, CORS, public buckets, the endpoint), and a backup profile that keeps the buckets.
+- **Each person chooses their time zone and their language** (Settings): dates and times are shown in theirs. The panel is ready for English — the default — and 38 European languages; the catalogs of the other languages are to be filled.
+
+### For developers
+
+- `dev/demo.sh` runs the panel against a demo API of three servers that answers every page, Cipi 6 included (`--providers`: the integrations; `--shots`: what the screenshots show). `dev/smoke/` checks the pages in a browser; `dev/screenshots.py` takes the screenshots of the docs, light and dark, at twice the resolution.
+
+### Not in the panel
+
+- A disk's key, the WAF's removal, SSH moved in one step, where the logs are forwarded, a compose file or folder of the server for a Docker project, the deletion of the recovery bases, the mail service or the storage removed: the server's shell.
+
 ## [4.28.0] — 2026-12-18
 
 **The PHP settings from the panel, and the cookies that skip an app's page cache.** Upload size, memory, timeouts, the time zone — the `php.ini` values almost every site changes — are set for a server and for each app without opening a terminal. And an app that shows a different page to who has chosen a currency or a language names the cookie that says so. On a server with Cipi 5.35.0+ (cipi/api 1.63+).

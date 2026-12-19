@@ -578,17 +578,93 @@ function demoSixDocker(array $s, string $profile): array
         'pdf' => ['preset' => 'gotenberg', 'image' => 'gotenberg/gotenberg:8', 'ports' => [[3000, 41001]], 'volume' => null, 'memory' => '512m', 'cpus' => '1', 'app' => 'shop', 'status' => 'running', 'env' => [], 'hints' => ['GOTENBERG_URL=http://127.0.0.1:41001'], 'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 20)],
         'mail' => ['preset' => 'mailpit', 'image' => 'axllent/mailpit:latest', 'ports' => [[8025, 41002], [1025, 41003]], 'volume' => '/var/lib/cipi/docker/mail/data', 'memory' => '256m', 'cpus' => '0.5', 'app' => 'console', 'status' => 'running', 'env' => ['MP_MAX_MESSAGES' => '5000'], 'hints' => ['MAIL_MAILER=smtp', 'MAIL_HOST=127.0.0.1', 'MAIL_PORT=41003', 'MAIL_ENCRYPTION=null'], 'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 9)],
         'queue' => ['preset' => 'rabbitmq', 'image' => 'rabbitmq:management', 'ports' => [[5672, 41004], [15672, 41005]], 'volume' => '/var/lib/cipi/docker/queue/data', 'memory' => '1g', 'cpus' => '1', 'app' => null, 'status' => 'exited', 'env' => ['RABBITMQ_DEFAULT_USER' => 'cipi', 'RABBITMQ_DEFAULT_PASS' => 'b7Qe2s9XkLm4Pz1R'], 'hints' => ['RABBITMQ_HOST=127.0.0.1', 'RABBITMQ_PORT=41004', 'RABBITMQ_USER=cipi', 'RABBITMQ_PASSWORD=b7Qe2s9XkLm4Pz1R'], 'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 3)],
-    ] : []];
+        'umami' => ['kind' => 'project', 'preset' => null, 'image' => null, 'source' => ['type' => 'git', 'url' => 'https://github.com/acme/analytics-stack.git', 'branch' => 'main', 'file' => 'deploy/compose.yml'],
+            'containers' => [['service' => 'db', 'image' => 'postgres:16-alpine', 'build' => false, 'status' => 'running'], ['service' => 'umami', 'image' => 'ghcr.io/umami-software/umami:postgresql-latest', 'build' => false, 'status' => 'running']],
+            'ports' => [[3000, 41006, 'umami']], 'volume' => null, 'memory' => '512m', 'cpus' => '1', 'app' => 'shop', 'status' => 'running', 'env' => ['APP_SECRET' => 'c2f8a1d47e9b30f6', 'DB_PASSWORD' => 'Hq7vT2mZp9Lc4Rx8'], 'hints' => [],
+            'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 6), 'updated_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 3600 * 5)],
+        'worker' => ['kind' => 'image', 'preset' => null, 'image' => 'ghcr.io/acme/pdf-worker:2.3.1', 'ports' => [[9000, 41007]], 'volume' => '/var/lib/cipi/docker/worker/data', 'memory' => '1g', 'cpus' => '2', 'app' => 'shop', 'status' => 'running', 'env' => ['QUEUE' => 'pdf'], 'hints' => [], 'command' => 'worker --queue=pdf', 'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400 * 2)],
+    ] : [], 'registries' => $profile === 'fra1' ? ['ghcr.io'] : []];
+}
+
+/** The plan of a compose file, as the core reads and checks it — here only by its look: enough for the panel's flows. */
+function demoSixDockerPlan(string $compose, array $env): array
+{
+    $errors = [];
+    $services = [];
+    $cur = null;
+    $section = '';
+    foreach (preg_split('/\R/', $compose) as $line) {
+        if (preg_match('/^([a-z_]+):\s*$/', $line, $mm) === 1) {
+            $section = $mm[1];
+            $cur = null;
+
+            continue;
+        }
+        if ($section !== 'services') {
+            continue;
+        }
+        if (preg_match('/^  ([A-Za-z0-9_.-]+):\s*$/', $line, $mm) === 1) {
+            $cur = $mm[1];
+            $services[$cur] = ['service' => $cur, 'image' => null, 'build' => false, 'ports' => []];
+
+            continue;
+        }
+        if ($cur === null) {
+            continue;
+        }
+        $t = trim($line);
+        if (preg_match('/^image:\s*["\']?([^"\'\s]+)/', $t, $mm) === 1) {
+            $services[$cur]['image'] = $mm[1];
+        } elseif (preg_match('/^build:/', $t) === 1) {
+            $services[$cur]['build'] = true;
+        } elseif (preg_match('/^privileged:\s*true/', $t) === 1) {
+            $errors[] = "{$cur}: privileged — never";
+        } elseif (preg_match('/^network_mode:\s*["\']?host/', $t) === 1) {
+            $errors[] = "{$cur}: network_mode host — the project's own networks only";
+        } elseif (preg_match('/^(cap_add|devices|pid):/', $t, $mm) === 1) {
+            $errors[] = "{$cur}: {$mm[1]} — not taken";
+        } elseif (preg_match('/^-\s*["\']?(\/[^:"\']*):/', $t, $mm) === 1) {
+            $errors[] = "{$cur}: {$mm[1]} — a folder of the server: a project mounts its own folders (./data) or its volumes";
+        } elseif (preg_match('/^ports:\s*\[(.*)\]/', $t, $mm) === 1) {
+            foreach (explode(',', $mm[1]) as $one) {
+                if (preg_match('/(\d+)(\/udp)?["\']?\s*$/', trim($one), $pp) === 1) {
+                    $services[$cur]['ports'][] = ['container' => (int) $pp[1], 'protocol' => isset($pp[2]) && $pp[2] !== '' ? 'udp' : 'tcp'];
+                }
+            }
+        } elseif (preg_match('/^-\s*["\']?(?:[0-9.]+:)?(?:\d+:)?(\d+)(\/udp)?["\']?\s*$/', $t, $mm) === 1 && str_contains($line, '      - ')) {
+            $services[$cur]['ports'][] = ['container' => (int) $mm[1], 'protocol' => isset($mm[2]) && $mm[2] !== '' ? 'udp' : 'tcp'];
+        }
+    }
+    if (preg_match_all('/\$\{([A-Z_][A-Z0-9_]*):\?[^}]*\}/', $compose, $need) > 0) {
+        foreach (array_unique($need[1]) as $var) {
+            if (($env[$var] ?? '') === '') {
+                $errors[] = "required variable {$var} is missing a value";
+            }
+        }
+    }
+    if ($services === []) {
+        $errors[] = 'no service in the file';
+    }
+    ksort($services);
+
+    return $errors === [] ? ['ok' => true, 'containers' => array_values($services)] : ['ok' => false, 'errors' => $errors];
 }
 
 function demoSixDockerService(string $name, array $sv, bool $secrets): array
 {
     $mask = fn ($v) => $secrets ? $v : '•••';
 
-    return ['name' => $name, 'status' => $sv['status'], 'image' => $sv['image'], 'preset' => $sv['preset'], 'app' => $sv['app'],
-        'ports' => array_map(fn ($p) => ['container' => $p[0], 'host' => $p[1], 'address' => "127.0.0.1:{$p[1]}"], $sv['ports']), 'volume' => $sv['volume'], 'memory' => $sv['memory'], 'cpus' => $sv['cpus'], 'command' => null,
+    $kind = $sv['kind'] ?? ($sv['preset'] ? 'preset' : 'image');
+    $out = ['name' => $name, 'kind' => $kind, 'status' => $sv['status'], 'image' => $sv['image'], 'preset' => $sv['preset'], 'app' => $sv['app'],
+        'ports' => array_map(fn ($p) => ['container' => $p[0], 'host' => $p[1], 'address' => "127.0.0.1:{$p[1]}"] + (isset($p[2]) ? ['service' => $p[2], 'protocol' => 'tcp'] : []), $sv['ports']), 'volume' => $sv['volume'], 'memory' => $sv['memory'], 'cpus' => $sv['cpus'], 'command' => $sv['command'] ?? null,
         'env' => array_map($mask, $sv['env']), 'created_at' => $sv['created_at'],
         'app_env' => array_map(fn ($h) => $secrets || ! preg_match('/PASS|SECRET|URI/', $h) ? $h : preg_replace('/=.*/', '=•••', $h), $sv['hints'])];
+    if ($kind === 'project') {
+        $out += ['source' => $sv['source'], 'folder' => "/var/lib/cipi/docker/{$name}/project", 'updated_at' => $sv['updated_at'] ?? null,
+            'containers' => array_map(fn ($c) => $c + ['status' => $sv['status'] === 'running' ? 'running' : 'exited'], $sv['containers'])];
+    }
+
+    return $out;
 }
 
 // ── Balancers ────────────────────────────────────────────────────
@@ -1198,7 +1274,7 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
                 $rows[] = demoSixDockerService($n, $sv, false);
             }
 
-            return [200, ['data' => ['installed' => $dk['installed'], 'version' => $dk['installed'] ? 'Docker version 27.4.1, build b9d17ea' : null, 'services' => $rows]]];
+            return [200, ['data' => ['installed' => $dk['installed'], 'version' => $dk['installed'] ? 'Docker version 27.4.1, build b9d17ea' : null, 'services' => $rows, 'registries' => $dk['registries'] ?? []]]];
         }
         if ($is('GET', '/docker/presets')) {
             return [200, ['data' => demoSixDockerPresets()]];
@@ -1217,11 +1293,80 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
             if (isset($dk['services'][$name])) {
                 return [422, ['error' => "A service called '{$name}' already exists"]];
             }
-            if (! in_array($body['preset'] ?? '', ['mailpit', 'gotenberg', 'rabbitmq', 'mongodb'], true)) {
-                return [422, ['error' => 'From the panel a service is a preset: mailpit, gotenberg, rabbitmq or mongodb. An image of your own is root\'s, at the shell.']];
+            $from = array_values(array_filter(['preset', 'image', 'git', 'staged'], fn ($k) => ! empty($body[$k])));
+            if (count($from) !== 1) {
+                return [422, ['error' => 'one of preset, image, git, staged — and one only']];
+            }
+            $common = ['name' => $name, 'memory' => $body['memory'] ?? null, 'cpus' => $body['cpus'] ?? null, 'app' => $body['app'] ?? null, 'env' => is_array($body['env'] ?? null) ? $body['env'] : []];
+            if ($from[0] === 'preset') {
+                if (! in_array($body['preset'], ['mailpit', 'gotenberg', 'rabbitmq', 'mongodb'], true)) {
+                    return [422, ['error' => 'preset is one of: mailpit, gotenberg, rabbitmq, mongodb']];
+                }
+
+                return $job('docker.add', $common + ['kind' => 'preset', 'preset' => $body['preset'], 'tag' => $body['tag'] ?? null]);
+            }
+            if ($from[0] === 'image') {
+                if (preg_match('#^(?!.*(//|\.\.))([a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:\d{1,5})?/)?[a-z0-9]([a-z0-9._/-]{0,198}[a-z0-9])?(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})?$#', (string) $body['image']) !== 1) {
+                    return [422, ['error' => 'image is an image: vendor/name:tag, ghcr.io/org/name:tag']];
+                }
+                if (preg_match('/^\d{1,5}(,\d{1,5}){0,7}$/', (string) ($body['port'] ?? '')) !== 1) {
+                    return [422, ['error' => 'port is the ports it listens on in its container: 8080, or 8080,8443']];
+                }
+                if (! empty($body['volume']) && preg_match('#^/(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$#', (string) $body['volume']) !== 1) {
+                    return [422, ['error' => 'volume is a folder of the container: /data']];
+                }
+
+                return $job('docker.add', $common + ['kind' => 'image', 'image' => $body['image'], 'port' => (string) $body['port'], 'volume' => $body['volume'] ?? null, 'command' => $body['command'] ?? null]);
+            }
+            if ($from[0] === 'git') {
+                if (preg_match('#^(?!.*\.\.)(https://[A-Za-z0-9.-]{1,253}(:\d{1,5})?/|git@[A-Za-z0-9.-]{1,253}:|ssh://git@[A-Za-z0-9.-]{1,253}(:\d{1,5})?/)[A-Za-z0-9._~/-]{1,300}$#', (string) $body['git']) !== 1) {
+                    return [422, ['error' => 'git is a repository: https://github.com/org/repo.git, or git@github.com:org/repo.git']];
+                }
+
+                return $job('docker.add', $common + ['kind' => 'git', 'git' => $body['git'], 'branch' => $body['branch'] ?? null, 'path' => $body['path'] ?? null]);
+            }
+            if (! isset($dk['staged'][$name])) {
+                return $job('docker.add', $common + ['kind' => 'staged', 'missing' => true]);
             }
 
-            return $job('docker.add', ['name' => $name, 'preset' => $body['preset'], 'memory' => $body['memory'] ?? null, 'cpus' => $body['cpus'] ?? null, 'app' => $body['app'] ?? null, 'tag' => $body['tag'] ?? null]);
+            return $job('docker.add', $common + ['kind' => 'staged']);
+        }
+        if (preg_match('#^/docker/staged/([a-z][a-z0-9-]*)$#', $route, $mm) === 1 && $method === 'PUT') {
+            $compose = (string) ($body['compose'] ?? '');
+            if (trim($compose) === '' || strlen($compose) > 262144) {
+                return [422, ['error' => 'compose is a file\'s text, 256 KB at most']];
+            }
+            if (isset($dk['services'][$mm[1]])) {
+                return [422, ['error' => "There is a service '{$mm[1]}' already — cipi docker show {$mm[1]}"]];
+            }
+            $plan = demoSixDockerPlan($compose, is_array($body['env'] ?? null) ? $body['env'] : []);
+            if ($plan['ok']) {
+                $dk['staged'][$mm[1]] = $plan['containers'];
+                $s['six']['docker'] = $dk;
+            }
+
+            return [200, ['data' => $plan]];
+        }
+        if (preg_match('#^/docker/keys/([a-z][a-z0-9-]*)$#', $route, $mm) === 1 && $method === 'POST') {
+            return [200, ['data' => ['name' => $mm[1], 'public_key' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI'.substr(base64_encode(hash('sha256', 'cipi-docker-'.$mm[1], true)), 0, 43).' cipi-docker-'.$mm[1].'@'.$profile]]];
+        }
+        if (preg_match('#^/docker/registries/([a-z0-9][a-z0-9.:-]*)$#', $route, $mm) === 1) {
+            if ($method === 'PUT') {
+                if (trim((string) ($body['username'] ?? '')) === '' || (string) ($body['password'] ?? '') === '') {
+                    return [422, ['error' => 'username and password are required']];
+                }
+                $dk['registries'] = array_values(array_unique(array_merge($dk['registries'] ?? [], [$mm[1]])));
+                sort($dk['registries']);
+                $s['six']['docker'] = $dk;
+
+                return [200, ['data' => ['output' => "✓ Signed in to {$mm[1]} as {$body['username']}: its private images can be added (--image={$mm[1]}/…, or in a project's compose file)"]]];
+            }
+            if ($method === 'DELETE') {
+                $dk['registries'] = array_values(array_diff($dk['registries'] ?? [], [$mm[1]]));
+                $s['six']['docker'] = $dk;
+
+                return [200, ['data' => ['output' => "✓ Signed out of {$mm[1]}: its credentials are gone from this server"]]];
+            }
         }
         if (preg_match('#^/docker/services/([a-z][a-z0-9-]*)(/[a-z]+)?$#', $route, $mm) === 1) {
             $name = $mm[1];
@@ -1237,8 +1382,14 @@ function demoSixRoute(string $method, string $route, array $body, array $query, 
             }
             if ($method === 'GET' && $sub === '/logs') {
                 $lines = [];
+                $sv = $dk['services'][$name];
+                $containers = ($sv['kind'] ?? '') === 'project' ? array_column($sv['containers'], 'service') : [null];
+                if (! empty($query['container'])) {
+                    $containers = [(string) $query['container']];
+                }
                 for ($i = 12; $i >= 1; $i--) {
-                    $lines[] = gmdate('Y-m-d\TH:i:s\Z', time() - $i * 97).' '.($dk['services'][$name]['preset'] === 'gotenberg' ? '{"level":"info","msg":"request to /forms/chromium/convert/html handled","latency":"'.(400 + $i * 13).'ms"}' : 'INFO  '.$name.' ready to accept connections');
+                    $c = $containers[$i % count($containers)];
+                    $lines[] = ($c !== null ? str_pad("{$c}-1", 10).'| ' : '').gmdate('Y-m-d\TH:i:s\Z', time() - $i * 97).' '.($sv['preset'] === 'gotenberg' ? '{"level":"info","msg":"request to /forms/chromium/convert/html handled","latency":"'.(400 + $i * 13).'ms"}' : ($c === 'db' ? 'LOG:  checkpoint complete: wrote '.(12 + $i).' buffers' : 'INFO  '.($c ?? $name).' ready to accept connections'));
                 }
 
                 return [200, ['data' => ['output' => implode("\n", $lines)]]];
@@ -2103,8 +2254,40 @@ function demoSixJob(array &$s, string $op, array $p): array
             return [true, "→ Docker Engine\n  ✓ docker-ce 27.4.1\n  ✓ its ports bound to 127.0.0.1 only\n  ✓ logs rotated (10 MB × 3)\n✓ Docker is installed", null];
         case 'docker.add':
             $dk = demoSixDocker($s, $s['six']['profile'] ?? 'fra1');
-            $preset = array_values(array_filter(demoSixDockerPresets(), fn ($x) => $x['name'] === $p['preset']))[0];
             $port = 41010 + count($dk['services']) * 2;
+            $when = gmdate('Y-m-d\TH:i:s\Z');
+            if (($p['kind'] ?? 'preset') === 'image') {
+                $ports = array_map(fn ($c, $i) => [(int) $c, $port + $i], explode(',', $p['port']), array_keys(explode(',', $p['port'])));
+                $dk['services'][$p['name']] = ['kind' => 'image', 'preset' => null, 'image' => str_contains($p['image'], ':') || str_contains($p['image'], '@') ? $p['image'] : $p['image'].':latest', 'ports' => $ports,
+                    'volume' => $p['volume'] ? "/var/lib/cipi/docker/{$p['name']}/data" : null, 'memory' => $p['memory'] ?: '512m', 'cpus' => $p['cpus'] ?: '1', 'app' => $p['app'] ?: null, 'status' => 'running',
+                    'env' => $p['env'], 'hints' => [], 'command' => $p['command'] ?: null, 'created_at' => $when];
+                $s['six']['docker'] = $dk;
+
+                return [true, "→ Starting '{$p['name']}' ({$dk['services'][$p['name']]['image']})...\n  ✓ image pulled\n✓ '{$p['name']}' is running: ".implode(', ', array_map(fn ($x) => "127.0.0.1:{$x[1]} (its {$x[0]})", $ports)).' — reachable from this server only', null];
+            }
+            if (in_array($p['kind'] ?? '', ['git', 'staged'], true)) {
+                if (! empty($p['missing'])) {
+                    return [false, "✗ No compose file was sent for '{$p['name']}': cipi docker stage {$p['name']} < compose.yml", null];
+                }
+                $containers = $p['kind'] === 'git'
+                    ? [['service' => 'app', 'image' => null, 'build' => true], ['service' => 'redis', 'image' => 'redis:7-alpine', 'build' => false]]
+                    : array_map(fn ($c) => ['service' => $c['service'], 'image' => $c['image'], 'build' => $c['build']], $dk['staged'][$p['name']]);
+                $ports = [];
+                foreach ($p['kind'] === 'git' ? [['service' => 'app', 'ports' => [['container' => 8080]]]] : $dk['staged'][$p['name']] as $c) {
+                    foreach ($c['ports'] as $cp) {
+                        $ports[] = [$cp['container'], $port + count($ports), $c['service']];
+                    }
+                }
+                $source = $p['kind'] === 'git' ? ['type' => 'git', 'url' => $p['git'], 'file' => ($p['path'] ? rtrim($p['path'], '/').'/' : '').'compose.yml'] + ($p['branch'] ? ['branch' => $p['branch']] : []) : ['type' => 'compose', 'file' => 'compose.yml'];
+                unset($dk['staged'][$p['name']]);
+                $dk['services'][$p['name']] = ['kind' => 'project', 'preset' => null, 'image' => null, 'source' => $source, 'containers' => $containers, 'ports' => $ports, 'volume' => null,
+                    'memory' => $p['memory'] ?: '512m', 'cpus' => $p['cpus'] ?: '1', 'app' => $p['app'] ?: null, 'status' => 'running', 'env' => $p['env'], 'hints' => [], 'created_at' => $when, 'updated_at' => null];
+                $s['six']['docker'] = $dk;
+                $list = implode(', ', array_column($containers, 'service'));
+
+                return [true, ($p['kind'] === 'git' ? "→ Reading {$p['git']}".($p['branch'] ? " ({$p['branch']})" : '')."...\n" : '')."→ Checking {$source['file']}...\n→ Starting '{$p['name']}': ".implode(', ', array_map(fn ($c) => $c['service'].' ('.($c['build'] ? 'built here' : $c['image']).')', $containers))."...\n✓ '{$p['name']}' is running: {$list}".($ports ? ' — '.implode(', ', array_map(fn ($x) => "{$x[2]} 127.0.0.1:{$x[1]} → {$x[0]}", $ports)).', reachable from this server only' : ''), null];
+            }
+            $preset = array_values(array_filter(demoSixDockerPresets(), fn ($x) => $x['name'] === $p['preset']))[0];
             $ports = array_map(fn ($c, $i) => [$c, $port + $i], $preset['ports'], array_keys($preset['ports']));
             $secret = bin2hex(random_bytes(8));
             $env = match ($p['preset']) { 'rabbitmq' => ['RABBITMQ_DEFAULT_USER' => 'cipi', 'RABBITMQ_DEFAULT_PASS' => $secret], 'mongodb' => ['MONGO_INITDB_ROOT_USERNAME' => 'cipi', 'MONGO_INITDB_ROOT_PASSWORD' => $secret], default => [] };
@@ -2114,8 +2297,8 @@ function demoSixJob(array &$s, string $op, array $p): array
                 'rabbitmq' => ['RABBITMQ_HOST=127.0.0.1', 'RABBITMQ_PORT='.$ports[0][1], 'RABBITMQ_USER=cipi', 'RABBITMQ_PASSWORD='.$secret],
                 default => ['MONGODB_URI=mongodb://cipi:'.$secret.'@127.0.0.1:'.$ports[0][1]],
             };
-            $dk['services'][$p['name']] = ['preset' => $p['preset'], 'image' => $p['tag'] ? explode(':', $preset['image'])[0].':'.$p['tag'] : $preset['image'], 'ports' => $ports, 'volume' => $preset['volume'] ? "/var/lib/cipi/docker/{$p['name']}/data" : null,
-                'memory' => $p['memory'] ?: '512m', 'cpus' => $p['cpus'] ?: '1', 'app' => $p['app'] ?: null, 'status' => 'running', 'env' => $env, 'hints' => $hints, 'created_at' => gmdate('Y-m-d\TH:i:s\Z')];
+            $dk['services'][$p['name']] = ['kind' => 'preset', 'preset' => $p['preset'], 'image' => $p['tag'] ? explode(':', $preset['image'])[0].':'.$p['tag'] : $preset['image'], 'ports' => $ports, 'volume' => $preset['volume'] ? "/var/lib/cipi/docker/{$p['name']}/data" : null,
+                'memory' => $p['memory'] ?: '512m', 'cpus' => $p['cpus'] ?: '1', 'app' => $p['app'] ?: null, 'status' => 'running', 'env' => $env + ($p['env'] ?? []), 'hints' => $hints, 'created_at' => $when];
             $s['six']['docker'] = $dk;
 
             return [true, "→ {$p['name']} ({$p['preset']})\n  ✓ image pulled\n  ✓ started\n✓ '{$p['name']}' is running: ".implode(', ', array_map(fn ($x) => "127.0.0.1:{$x[1]}", $ports)).' — reachable from this server only', null];
@@ -2125,6 +2308,13 @@ function demoSixJob(array &$s, string $op, array $p): array
         case 'docker.pull':
             $dk = demoSixDocker($s, $s['six']['profile'] ?? 'fra1');
             $dk['services'][$p['name']]['status'] = $op === 'docker.stop' ? 'exited' : 'running';
+            if ($op === 'docker.pull' && ($dk['services'][$p['name']]['kind'] ?? '') === 'project') {
+                $dk['services'][$p['name']]['updated_at'] = gmdate('Y-m-d\TH:i:s\Z');
+                $s['six']['docker'] = $dk;
+                $src = $dk['services'][$p['name']]['source'];
+
+                return [true, ($src['type'] === 'git' ? "→ Reading {$src['url']} again...\n" : '')."→ Checking {$src['file']}...\n→ Pulling and building...\n✓ '{$p['name']}' runs ".($src['type'] === 'git' ? 'the repository as it is now, ' : '').'its images as they are now', null];
+            }
             $s['six']['docker'] = $dk;
 
             return [true, '✓ '.$p['name'].': '.['docker.start' => 'started', 'docker.stop' => 'stopped', 'docker.restart' => 'restarted', 'docker.pull' => 'its image pulled again, and restarted'][$op], null];
