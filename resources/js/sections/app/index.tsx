@@ -14,6 +14,7 @@ import { Previews } from './previews';
 import { Routing } from './routing';
 import { Sbom } from './sbom';
 import { Serverless } from './serverless';
+import { Shield } from './shield';
 import { Artisan, AuthJson, Commands } from './tools';
 import type { SectionProps } from './types';
 import { Yml } from './yml';
@@ -40,4 +41,5 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     serverless: Serverless,
     metrics: AppMetrics,
     logs: AppLogs,
+    shield: Shield,
 };

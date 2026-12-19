@@ -15,6 +15,14 @@ export type ChartConfig = {
     markers?: { t: number; kind: string; label: string }[];
     threshold?: { value: number; label: string } | null;
     yMax?: number;
+    /** Things that are counted — requests, events: the axis has whole numbers only. */
+    whole?: boolean;
+    /** Bars that are parts of one total: one on the other, a line of the card between them. */
+    stacked?: boolean;
+    /** How wide a bar may be: thin by default, wider where there are few. */
+    barSize?: number;
+    /** The names of the series above the plot: for two or more that are not named beside it. */
+    legend?: boolean;
 };
 
 /** The series colours, in their fixed order; errors and states wear the status colours. */
@@ -139,108 +147,121 @@ export function MetricsChart({ config, title }: { config: ChartConfig; title: st
         .join('; ');
 
     return (
-        <div role="img" aria-label={`${title}. ${summary}`} className="h-[200px] w-full text-xs">
-            <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-                    <CartesianGrid stroke="var(--border)" strokeDasharray="0" vertical={false} />
-                    <XAxis
-                        dataKey="t"
-                        type="number"
-                        domain={[from, to]}
-                        scale="time"
-                        ticks={timeTicks(from, to, timeZone)}
-                        tickFormatter={(ts: number) => timeLabel(ts, span, timeZone)}
-                        tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-                        tickLine={false}
-                        axisLine={{ stroke: 'var(--border)' }}
-                        minTickGap={24}
-                    />
-                    <YAxis
-                        width={56}
-                        domain={[0, config.yMax ?? 'auto']}
-                        tickFormatter={(value: number) => formatMetric(value, unit, true).replace(' ', '\u00a0')}
-                        tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-                        tickLine={false}
-                        axisLine={false}
-                    />
-                    <Tooltip
-                        cursor={{ stroke: 'var(--muted-foreground)', strokeWidth: 1 }}
-                        isAnimationActive={false}
-                        content={({ active, payload, label }) => {
-                            if (!active || !payload || payload.length === 0) {
-                                return null;
+        <div className="grid gap-2">
+            {config.legend && series.length > 1 && (
+                <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
+                    {series.map((line, i) => (
+                        <li key={i} className="flex items-center gap-1.5">
+                            <span className="inline-block size-2 shrink-0" style={{ background: SERIES[line.color] ?? SERIES.accent }} />
+                            {t(line.name)}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <div role="img" aria-label={`${title}. ${summary}`} className="h-[200px] w-full text-xs">
+                <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+                        <CartesianGrid stroke="var(--border)" strokeDasharray="0" vertical={false} />
+                        <XAxis
+                            dataKey="t"
+                            type="number"
+                            domain={[from, to]}
+                            scale="time"
+                            ticks={timeTicks(from, to, timeZone)}
+                            tickFormatter={(ts: number) => timeLabel(ts, span, timeZone)}
+                            tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
+                            tickLine={false}
+                            axisLine={{ stroke: 'var(--border)' }}
+                            minTickGap={24}
+                        />
+                        <YAxis
+                            width={56}
+                            domain={[0, config.yMax ?? 'auto']}
+                            allowDecimals={!config.whole}
+                            tickFormatter={(value: number) => formatMetric(value, unit, true).replace(' ', '\u00a0')}
+                            tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
+                            tickLine={false}
+                            axisLine={false}
+                        />
+                        <Tooltip
+                            cursor={{ stroke: 'var(--muted-foreground)', strokeWidth: 1 }}
+                            isAnimationActive={false}
+                            content={({ active, payload, label }) => {
+                                if (!active || !payload || payload.length === 0) {
+                                    return null;
+                                }
+                                const ts = Number(label);
+
+                                return (
+                                    <div className="border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-none">
+                                        <p className="mb-1 font-medium">{timeLabel(ts, span, timeZone, true)}</p>
+                                        {series.map((line, i) => {
+                                            const row = payload[0].payload as Record<string, number>;
+                                            if (row[`s${i}`] === undefined) {
+                                                return null;
+                                            }
+
+                                            return (
+                                                <p key={i} className="flex items-center gap-2">
+                                                    <span className="inline-block size-2 shrink-0" style={{ background: SERIES[line.color] ?? SERIES.accent }} />
+                                                    <span className="text-muted-foreground">{t(line.name)}</span>
+                                                    <span className="ml-auto pl-3 font-mono">
+                                                        {formatMetric(row[`s${i}`], unit)}
+                                                        {row[`p${i}`] !== undefined ? ` · ${t('peak')} ${formatMetric(row[`p${i}`], unit)}` : ''}
+                                                    </span>
+                                                </p>
+                                            );
+                                        })}
+                                        {near(ts).map((mark, i) => (
+                                            <p key={`m${i}`} className="mt-1 flex items-start gap-2 border-t border-border pt-1">
+                                                <span className="mt-1 inline-block h-2 w-0.5 shrink-0" style={{ background: MARK[mark.kind] ?? MARK.ok }} />
+                                                <span>{mark.label}</span>
+                                            </p>
+                                        ))}
+                                    </div>
+                                );
+                            }}
+                        />
+                        {series.map((line, i) => {
+                            const color = SERIES[line.color] ?? SERIES.accent;
+                            const kind = line.kind ?? 'area';
+                            if (kind === 'bar') {
+                                return <Bar key={i} dataKey={`s${i}`} name={line.name} fill={color} maxBarSize={config.barSize ?? 6} stackId={config.stacked ? 'whole' : undefined} stroke={config.stacked ? 'var(--card)' : undefined} strokeWidth={config.stacked ? 1 : 0} isAnimationActive={false} />;
                             }
-                            const ts = Number(label);
+                            if (kind === 'line') {
+                                return <Line key={i} dataKey={`s${i}`} name={line.name} stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} connectNulls />;
+                            }
 
                             return (
-                                <div className="border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-none">
-                                    <p className="mb-1 font-medium">{timeLabel(ts, span, timeZone, true)}</p>
-                                    {series.map((line, i) => {
-                                        const row = payload[0].payload as Record<string, number>;
-                                        if (row[`s${i}`] === undefined) {
-                                            return null;
-                                        }
-
-                                        return (
-                                            <p key={i} className="flex items-center gap-2">
-                                                <span className="inline-block size-2 shrink-0" style={{ background: SERIES[line.color] ?? SERIES.accent }} />
-                                                <span className="text-muted-foreground">{t(line.name)}</span>
-                                                <span className="ml-auto pl-3 font-mono">
-                                                    {formatMetric(row[`s${i}`], unit)}
-                                                    {row[`p${i}`] !== undefined ? ` · ${t('peak')} ${formatMetric(row[`p${i}`], unit)}` : ''}
-                                                </span>
-                                            </p>
-                                        );
-                                    })}
-                                    {near(ts).map((mark, i) => (
-                                        <p key={`m${i}`} className="mt-1 flex items-start gap-2 border-t border-border pt-1">
-                                            <span className="mt-1 inline-block h-2 w-0.5 shrink-0" style={{ background: MARK[mark.kind] ?? MARK.ok }} />
-                                            <span>{mark.label}</span>
-                                        </p>
-                                    ))}
-                                </div>
+                                <Area
+                                    key={i}
+                                    dataKey={`s${i}`}
+                                    name={line.name}
+                                    stroke={color}
+                                    strokeWidth={2}
+                                    fill={color}
+                                    fillOpacity={0.12}
+                                    dot={false}
+                                    activeDot={{ r: 4, stroke: 'var(--card)', strokeWidth: 2 }}
+                                    isAnimationActive={false}
+                                    connectNulls
+                                />
                             );
-                        }}
-                    />
-                    {series.map((line, i) => {
-                        const color = SERIES[line.color] ?? SERIES.accent;
-                        const kind = line.kind ?? 'area';
-                        if (kind === 'bar') {
-                            return <Bar key={i} dataKey={`s${i}`} name={line.name} fill={color} maxBarSize={6} isAnimationActive={false} />;
-                        }
-                        if (kind === 'line') {
-                            return <Line key={i} dataKey={`s${i}`} name={line.name} stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} connectNulls />;
-                        }
-
-                        return (
-                            <Area
-                                key={i}
-                                dataKey={`s${i}`}
-                                name={line.name}
-                                stroke={color}
-                                strokeWidth={2}
-                                fill={color}
-                                fillOpacity={0.12}
-                                dot={false}
-                                activeDot={{ r: 4, stroke: 'var(--card)', strokeWidth: 2 }}
-                                isAnimationActive={false}
-                                connectNulls
-                            />
-                        );
-                    })}
-                    {series.map((line, i) =>
-                        line.band ? (
-                            <Line key={`p${i}`} dataKey={`p${i}`} stroke={SERIES[line.color] ?? SERIES.accent} strokeOpacity={0.45} strokeWidth={1} strokeDasharray="3 3" dot={false} activeDot={false} isAnimationActive={false} connectNulls legendType="none" />
-                        ) : null,
-                    )}
-                    {config.threshold && (
-                        <ReferenceLine y={config.threshold.value} stroke="var(--warning)" strokeWidth={1.5} strokeDasharray="6 4" ifOverflow="extendDomain" />
-                    )}
-                    {markers.map((mark, i) => (
-                        <ReferenceLine key={`m${i}`} x={mark.t} stroke={MARK[mark.kind] ?? MARK.ok} strokeWidth={1} strokeDasharray={mark.kind === 'deploy' ? '2 3' : undefined} />
-                    ))}
-                </ComposedChart>
-            </ResponsiveContainer>
+                        })}
+                        {series.map((line, i) =>
+                            line.band ? (
+                                <Line key={`p${i}`} dataKey={`p${i}`} stroke={SERIES[line.color] ?? SERIES.accent} strokeOpacity={0.45} strokeWidth={1} strokeDasharray="3 3" dot={false} activeDot={false} isAnimationActive={false} connectNulls legendType="none" />
+                            ) : null,
+                        )}
+                        {config.threshold && (
+                            <ReferenceLine y={config.threshold.value} stroke="var(--warning)" strokeWidth={1.5} strokeDasharray="6 4" ifOverflow="extendDomain" />
+                        )}
+                        {markers.map((mark, i) => (
+                            <ReferenceLine key={`m${i}`} x={mark.t} stroke={MARK[mark.kind] ?? MARK.ok} strokeWidth={1} strokeDasharray={mark.kind === 'deploy' ? '2 3' : undefined} />
+                        ))}
+                    </ComposedChart>
+                </ResponsiveContainer>
+            </div>
         </div>
     );
 }

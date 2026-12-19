@@ -12,12 +12,14 @@ use CipiGui\Screens\Concerns\ManagesClone;
 use CipiGui\Screens\Concerns\ManagesPreviews;
 use CipiGui\Screens\Concerns\ManagesCustomCertificate;
 use CipiGui\Screens\Concerns\ManagesDeployKey;
+use CipiGui\Screens\Concerns\ManagesOps;
 use CipiGui\Screens\Concerns\ManagesPhpIni;
 use CipiGui\Screens\Concerns\ManagesWebhook;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
+use CipiGui\Support\Ops;
 use CipiGui\Support\AppEnv;
 use CipiGui\Support\BuildCommand;
 use CipiGui\Support\Clock;
@@ -50,6 +52,7 @@ class AppDetail extends Screen
     use ManagesDeployKey;
     use ManagesPhpIni;
     use ManagesWebhook;
+    use ManagesOps;
 
     /** The lists the panel ships with; what the tabs show is Presets::get(), which an admin can edit. */
     public const ARTISAN_PRESETS = Presets::DEFAULTS[Presets::ARTISAN];
@@ -58,12 +61,38 @@ class AppDetail extends Screen
 
     /** The section column groups tabs() under these headings, in this order. */
     public const TAB_GROUPS = [
-        'General' => ['overview', 'health', 'metrics', 'logs'],
-        'Web' => ['domains', 'routing', 'cache', 'php', 'octane', 'access'],
+        'General' => ['overview', 'health', 'metrics', 'traffic', 'analytics', 'logs'],
+        'Web' => ['domains', 'routing', 'cache', 'optimizer', 'php', 'octane', 'access'],
+        'Security' => ['shield', 'scanner'],
         'Deploy' => ['deploy', 'previews', 'yml', 'sbom', 'env', 'authjson'],
-        'Services' => ['aws', 'serverless'],
+        'Services' => ['wordpress', 'aws', 'serverless'],
         'Tools' => ['artisan', 'run'],
     ];
+
+    /**
+     * The sections Cipi 6 added, with the reads each one opens on:
+     * section => slot => [operation, inputs]. The first read decides whether
+     * the server knows the feature at all.
+     */
+    protected const SIX_TABS = [
+        'shield' => ['shield' => ['shield.show'], 'wafTop' => ['waf.top', ['range' => '24h']], 'wafEvents' => ['waf.events', ['limit' => 50]]],
+        'scanner' => ['scanner' => ['secscan.status'], 'issues' => ['secscan.issues'], 'reports' => ['secscan.reports'], 'tools' => ['secscan.tools']],
+        'optimizer' => ['optimizer' => ['optimizer.status'], 'rules' => ['optimizer.show'], 'versions' => ['optimizer.versions'], 'engine' => ['optimizer.engine']],
+        'analytics' => ['analytics' => ['analytics.show', ['range' => '7d']]],
+        'traffic' => ['traffic' => ['traffic.show', ['range' => '24h']], 'timing' => ['traffic.timing']],
+        'wordpress' => ['wordpress' => ['wp.status'], 'snapshots' => ['wp.snapshots']],
+    ];
+
+    /** What an operation of Cipi 6 asks of the person, beyond seeing the app: operation => abilities. */
+    protected const SIX_NEEDS = [
+        // What visitors did — addresses, paths: the app's logs, said another way.
+        'waf.events' => ['logs'], 'waf.top' => ['logs'], 'analytics.show' => ['logs'], 'traffic.show' => ['logs'], 'secscan.errors' => ['logs'],
+        // A link that signs in to WordPress as an administrator: as much as running a command in the app.
+        'wp.login' => ['edit', 'run'],
+    ];
+
+    /** What an app's page may read of a feature as a whole: the engine's state, never the other apps. */
+    protected const SIX_ENGINE_READS = ['waf.status', 'secscan.tools', 'optimizer.engine', 'traffic.timing', 'analytics.geo'];
 
     /**
      * The app this page is about, from the route. Locked: Livewire applies what
@@ -668,6 +697,23 @@ class AppDetail extends Screen
         if (! $isNode && $can('env')) {
             $tabs['authjson'] = 'Composer auth';
         }
+        if ($can('view')) {
+            // Cipi 6. Shield: rate limits, IP rules, blocked paths, bots and the WAF, for this app.
+            $tabs['shield'] = 'Shield';
+            // The Security Scanner: what is exposed, outdated or misconfigured — issues and reports.
+            $tabs['scanner'] = 'Security scanner';
+            // The Optimizer: what nginx sends is rewritten by rules — SEO, translations, images.
+            $tabs['optimizer'] = 'Optimizer';
+        }
+        if ($can('view') && $can('logs')) {
+            // What visitors did: requests, statuses, addresses — from the access log, and kept for months when turned on.
+            $tabs['traffic'] = 'Traffic';
+            $tabs['analytics'] = 'Analytics';
+        }
+        if ($can('view') && $this->appFramework($app) === 'wordpress') {
+            // Core, plugins and themes: what is outdated, updated with a snapshot to go back to.
+            $tabs['wordpress'] = 'WordPress';
+        }
         if ($can('view') && in_array($this->appType($app), ['laravel', 'symfony', 'wordpress', 'custom'], true)) {
             // Mail through SES and files on S3, on a server on EC2: Laravel, Symfony, WordPress
             // (a custom app is one when it has a wp-config.php — the server says).
@@ -789,8 +835,42 @@ class AppDetail extends Screen
             'access' => [$this->loadBasicAuth(), $this->loadDisableFunctions()],
             'aws' => $this->loadAppAws(),
             'serverless' => $this->loadAppServerless(),
-            default => null,
+            default => isset(self::SIX_TABS[$tab]) ? $this->opsSection($tab, self::SIX_TABS[$tab]) : null,
         };
+    }
+
+    // ── Cipi 6: the operations of this app ({@see ManagesOps}) ────────
+
+    protected function opsApp(): ?string
+    {
+        return $this->appName;
+    }
+
+    protected function opsReload(): void
+    {
+        $this->loadTab($this->activeTab);
+    }
+
+    /**
+     * On an app's page an operation is about this app, and asks for an
+     * ability on it: seeing it to read, Edit to change — and Logs for what
+     * visitors did. Of a feature as a whole the page reads the engine's
+     * state only: a list of every app of the server is the server's page.
+     *
+     * @param  array{method: string, path: string, level: string, job: bool, in: list<string>, what: string, secret: ?string}  $op
+     */
+    protected function opsMay(string $id, array $op): bool
+    {
+        if (! Ops::ofApp($id)) {
+            return in_array($id, self::SIX_ENGINE_READS, true) && $this->allowed('view');
+        }
+        foreach (self::SIX_NEEDS[$id] ?? [$op['level'] === 'manage' ? 'edit' : 'view'] as $ability) {
+            if (! $this->allowed($ability)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     protected function loadDeployTab(): void
@@ -3539,7 +3619,7 @@ class AppDetail extends Screen
             'php' => $this->loadPhpIni(),   // a setting was written, or taken back
             'aws' => $this->loadAppAws(),   // mail or files turned on or off, a key rotated
             'serverless' => $this->loadAppServerless(),   // Lambda on or off, deployed, cut over
-            default => null,
+            default => isset(self::SIX_TABS[$this->activeTab]) ? $this->loadTab($this->activeTab) : null,   // Cipi 6: the rules applied, a scan ended…
         };
 
         // The job reported the deploy; the status must not report it a second time.

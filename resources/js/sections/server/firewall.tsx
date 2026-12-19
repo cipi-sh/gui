@@ -822,7 +822,7 @@ function CrowdSec({ s, ask }: P) {
                                     <li key={net} className="flex min-h-11 items-center justify-between gap-3 px-3 py-1">
                                         <span className="font-mono text-[0.8125rem]">{net}</span>
                                         {d.canManage && (
-                                            <Button variant="ghost" size="sm" className="-mr-1 text-danger" disabled={s.isBusy('crowdsecUnallow')} onClick={() => ask({ title: t('Let CrowdSec ban :net again?', { net }), confirm: t('Remove'), run: () => void s.call('crowdsecUnallow', net) })}>
+                                            <Button variant="ghost" size="sm" className="-mr-2.5 text-danger" disabled={s.isBusy('crowdsecUnallow')} onClick={() => ask({ title: t('Let CrowdSec ban :net again?', { net }), confirm: t('Remove'), run: () => void s.call('crowdsecUnallow', net) })}>
                                                 {t('Remove')}
                                             </Button>
                                         )}

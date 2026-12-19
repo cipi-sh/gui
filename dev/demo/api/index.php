@@ -119,6 +119,16 @@ function handle(string $method, string $route, array $body, array $query, string
         return [200, ['data' => jobView($state, $p(1))]];
     }
 
+    // Cipi 6: Shield and the WAF, and what follows (not on the staging profile)
+    require_once __DIR__.'/six.php';
+    if (($answer = demoSixRoute($method, $route, $body, $query, $s, $state, $profile)) !== null) {
+        if ($answer[0] >= 400) {
+            throw new DemoHttpError($answer[0], (string) ($answer[1]['error'] ?? 'Error'));
+        }
+
+        return $answer;
+    }
+
     // Apps
     if ($method === 'GET' && $r('/apps')) {
         return [200, ['data' => array_values(array_map(fn ($a) => publicApp($a['info'], false), $s['apps']))]];
@@ -2289,6 +2299,12 @@ function runJob(array &$s, string $type, array $p): array
     $a = $app !== null && isset($s['apps'][$app]) ? $s['apps'][$app] : null;
     $domain = $a['info']['domain'] ?? '';
     $ts = gmdate('Y-m-d H:i:s');
+
+    if (str_starts_with($type, 'six:')) {
+        require_once __DIR__.'/six.php';
+
+        return demoSixJob($s, substr($type, 4), $p);
+    }
 
     switch ($type) {
         case 'app-create':
