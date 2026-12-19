@@ -66,6 +66,13 @@ trait ManagesBackups
     #[Locked]
     public bool $bpHadExcludePaths = false;
 
+    /** The buckets of Cipi Storage a profile keeps, comma-separated (Cipi 6.0.0). */
+    public string $bpBuckets = '';
+
+    /** The profile being edited had buckets: an emptied field clears them. */
+    #[Locked]
+    public bool $bpHadBuckets = false;
+
     /** every | cron */
     public string $bpSchedule = 'every';
 
@@ -147,6 +154,21 @@ trait ManagesBackups
         } catch (CipiApiException) {
             // A poll that fails keeps what is shown.
         }
+    }
+
+    /**
+     * The server keeps the buckets of Cipi Storage in its profiles (Cipi 6.0.0):
+     * its status gives every profile a `buckets` list, an empty one included.
+     */
+    public function backupKnowsBuckets(): bool
+    {
+        foreach ($this->backup['profiles'] ?? [] as $profile) {
+            if (is_array($profile) && array_key_exists('buckets', $profile)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function backupRunning(): bool
@@ -669,7 +691,7 @@ trait ManagesBackups
         if ($existing) {
             $this->backupEditing = $profile;
             $this->bpName = $profile;
-            $this->bpScope = in_array($existing['scope'] ?? '', ['all', 'files', 'db'], true) ? $existing['scope'] : 'all';
+            $this->bpScope = in_array($existing['scope'] ?? '', ['all', 'files', 'db', 'storage'], true) ? $existing['scope'] : 'all';
             $this->bpApps = implode(', ', array_filter((array) ($existing['apps'] ?? []), 'is_string'));
             $this->bpDatabases = implode(', ', array_filter((array) ($existing['databases'] ?? []), 'is_string'));
             $this->bpExcludeDatabases = implode(', ', array_filter((array) ($existing['exclude_databases'] ?? []), 'is_string'));
@@ -677,6 +699,9 @@ trait ManagesBackups
             $paths = array_values(array_filter((array) ($existing['exclude_paths'] ?? []), 'is_string'));
             $this->bpExcludePaths = implode(', ', $paths);
             $this->bpHadExcludePaths = $paths !== [];
+            $buckets = array_values(array_filter((array) ($existing['buckets'] ?? []), 'is_string'));
+            $this->bpBuckets = implode(', ', $buckets);
+            $this->bpHadBuckets = $buckets !== [];
             $every = self::backupEveryFor($existing);
             $this->bpSchedule = $every !== null ? 'every' : 'cron';
             $this->bpEvery = $every ?? '1d';
@@ -688,7 +713,7 @@ trait ManagesBackups
             $this->bpEncrypt = (bool) ($existing['encrypt'] ?? false);
         } else {
             $this->backupEditing = null;
-            $this->reset(['bpName', 'bpScope', 'bpApps', 'bpDatabases', 'bpExcludeDatabases', 'bpExcludeTables', 'bpExcludePaths', 'bpHadExcludePaths', 'bpSchedule', 'bpEvery', 'bpCron', 'bpKeep', 'bpKeepDays', 'bpKeepWeeks', 'bpEncrypt']);
+            $this->reset(['bpName', 'bpScope', 'bpApps', 'bpDatabases', 'bpExcludeDatabases', 'bpExcludeTables', 'bpExcludePaths', 'bpHadExcludePaths', 'bpBuckets', 'bpHadBuckets', 'bpSchedule', 'bpEvery', 'bpCron', 'bpKeep', 'bpKeepDays', 'bpKeepWeeks', 'bpEncrypt']);
             // This server, and every destination added elsewhere.
             $this->bpDestinations = $destinations;
         }
@@ -714,13 +739,19 @@ trait ManagesBackups
 
         $destinations = array_values(array_filter(array_map(fn ($d) => is_string($d['name'] ?? null) ? $d['name'] : '', $this->backup['destinations'] ?? [])));
         $glob = 'regex:/^[A-Za-z0-9_.*?\[\]-]{1,64}(\s*[,\s]\s*[A-Za-z0-9_.*?\[\]-]{1,64})*$/';
+        $bucketGlob = 'regex:/^[a-z0-9.*-]{1,63}(\s*[,\s]\s*[a-z0-9.*-]{1,63})*$/';
+        $buckets = $this->backupKnowsBuckets();
+        if (! $buckets && $this->bpScope === 'storage') {
+            $this->bpScope = 'all';
+        }
         $tableGlob = 'regex:/^[A-Za-z0-9_.*?\[\]-]{1,128}(\s*[,\s]\s*[A-Za-z0-9_.*?\[\]-]{1,128})*$/';
 
         $this->validate([
             'bpName' => $isEdit ? ['required'] : ['required', 'regex:/^[a-z][a-z0-9-]{1,31}$/', 'not_in:'.implode(',', $this->backupProfileNames())],
-            'bpScope' => ['required', 'in:all,files,db'],
-            'bpApps' => [$this->bpScope === 'db' ? 'nullable' : 'required', $glob],
-            'bpDatabases' => [$this->bpScope === 'files' ? 'nullable' : 'required', $glob],
+            'bpScope' => ['required', $buckets ? 'in:all,files,db,storage' : 'in:all,files,db'],
+            'bpApps' => [in_array($this->bpScope, ['db', 'storage'], true) ? 'nullable' : 'required', $glob],
+            'bpDatabases' => [in_array($this->bpScope, ['files', 'storage'], true) ? 'nullable' : 'required', $glob],
+            'bpBuckets' => [$this->bpScope === 'storage' ? 'required' : 'nullable', $bucketGlob],
             'bpExcludeDatabases' => ['nullable', $glob],
             'bpExcludeTables' => ['nullable', $tableGlob],
             'bpExcludePaths' => ['nullable', 'string', 'max:4000'],
@@ -739,6 +770,8 @@ trait ManagesBackups
             'bpApps.required' => 'Say which apps: * for every app.',
             'bpDatabases.regex' => 'Database names or globs separated by commas: shop, tenant_*  (* for every database).',
             'bpDatabases.required' => 'Say which databases: * for every database.',
+            'bpBuckets.regex' => 'Bucket names or globs separated by commas: media, docs-*  (* for every bucket).',
+            'bpBuckets.required' => 'Say which buckets: * for every bucket.',
             'bpExcludeDatabases.regex' => 'Database names or globs separated by commas.',
             'bpExcludeTables.regex' => 'Patterns like database.table separated by commas: *.jobs, shop.telescope_*',
             'bpCron.regex' => 'Five fields of digits and * / , - : for example 0 2 * * *',
@@ -772,7 +805,7 @@ trait ManagesBackups
             'keep_weeks' => (int) $this->bpKeepWeeks,
             'encrypt' => $this->bpEncrypt,
         ];
-        if ($this->bpScope !== 'db') {
+        if (! in_array($this->bpScope, ['db', 'storage'], true)) {
             $payload['apps'] = $list($this->bpApps);
             // Sent only when there is something to set or to clear: a server
             // before Cipi 5.13.0 / API 1.43 knows nothing of it.
@@ -780,8 +813,17 @@ trait ManagesBackups
                 $payload['exclude_paths'] = $excludePaths;
             }
         }
-        if ($this->bpScope !== 'files') {
+        if (! in_array($this->bpScope, ['files', 'storage'], true)) {
             $payload['databases'] = $list($this->bpDatabases);
+        }
+        // Buckets (Cipi 6.0.0): only to a server that knows them, and only when
+        // there is something to set or to clear. Files only and databases only
+        // keep none: an emptied list is sent so a change of scope clears them.
+        if ($buckets) {
+            $keep = in_array($this->bpScope, ['all', 'storage'], true) ? $list($this->bpBuckets) : [];
+            if ($keep !== [] || $this->bpHadBuckets) {
+                $payload['buckets'] = $keep;
+            }
         }
         if ($this->bpSchedule === 'every') {
             $payload['every'] = $this->bpEvery;
@@ -851,7 +893,7 @@ trait ManagesBackups
         $dbKey = fn ($d) => ($d['engine'] ?? '').'/'.($d['name'] ?? '');
         $uncoveredApps = array_values(array_filter((array) ($backup['uncovered']['apps'] ?? []), 'is_string'));
         $uncoveredDbs = array_map($dbKey, array_values(array_filter((array) ($backup['uncovered']['databases'] ?? []), 'is_array')));
-        $scopes = ['all' => 'files + databases', 'files' => 'files', 'db' => 'databases'];
+        $scopes = ['all' => 'files + databases', 'files' => 'files', 'db' => 'databases', 'storage' => 'buckets'];
 
         $columns = [];
         $covers = [];
@@ -862,7 +904,8 @@ trait ManagesBackups
                 'dbs' => array_flip(array_map($dbKey, array_filter((array) ($p['covers']['databases'] ?? []), 'is_array'))),
             ];
             $scope = (string) ($p['scope'] ?? 'all');
-            $leftOut = $scope !== 'db' ? array_values(array_filter((array) ($p['exclude_paths'] ?? []), 'is_string')) : [];
+            $leftOut = ! in_array($scope, ['db', 'storage'], true) ? array_values(array_filter((array) ($p['exclude_paths'] ?? []), 'is_string')) : [];
+            $keepsBuckets = in_array($scope, ['all', 'storage'], true) ? array_values(array_filter((array) ($p['buckets'] ?? []), 'is_string')) : [];
             $epoch = (int) ($p['last']['epoch'] ?? 0);
             $columns[] = [
                 'name' => $name,
@@ -871,6 +914,7 @@ trait ManagesBackups
                 'running' => ! empty($p['running']),
                 'takes' => $scopes[$scope] ?? $scope,
                 'leftOut' => $leftOut,
+                'buckets' => $keepsBuckets,
                 'when' => $this->backupScheduleLabel($p),
                 'cron' => (string) ($p['cron'] ?? ''),
                 'where' => array_values(array_filter((array) ($p['destinations'] ?? []), 'is_string')),
@@ -962,6 +1006,7 @@ trait ManagesBackups
         return ['backups' => [
             'configured' => true,
             'running' => $this->backupRunning(),
+            'buckets' => $this->backupKnowsBuckets(),
             'uncovered' => ['apps' => $uncoveredApps, 'databases' => array_map(fn ($key) => explode('/', $key, 2)[1] ?? $key, $uncoveredDbs)],
             'destinations' => $destinations,
             'onlyLocal' => collect($destinations)->every(fn ($d) => $d['type'] === 'local'),

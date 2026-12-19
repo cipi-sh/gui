@@ -541,6 +541,50 @@ async def server_storage(page):
     demo('DELETE', '/nyc1/api/six/_demo')
 
 
+async def backup_buckets(page):
+    """A backup profile keeps the buckets of Cipi Storage: buckets only, or with the rest."""
+    try:
+        demo('DELETE', '/fra1/api/backups/profiles/media-keep')
+    except Exception:
+        pass
+    await page.goto(BASE + '/server/1?tab=backups', wait_until='networkidle')
+    await page.get_by_role('button', name='New profile').click()
+    form = page.get_by_role('dialog')
+    await expect(form.get_by_text('Buckets only')).to_be_visible(timeout=8000)
+    check('backups: a Cipi 6 server offers "Buckets only"', True)
+    await form.locator('#bp-name').fill('media-keep')
+    await form.get_by_text('Buckets only').click()
+    await expect(form.locator('#bp-apps')).to_have_count(0, timeout=8000)
+    await expect(form.locator('#bp-dbs')).to_have_count(0)
+    check('backups: buckets only — no apps, no databases asked', await form.locator('#bp-buckets').count() == 1)
+    await form.get_by_role('button', name=re.compile('^(Create|Save)')).click()
+    await expect(form.get_by_text('Say which buckets: * for every bucket.')).to_be_visible(timeout=8000)
+    check('backups: buckets only with none named — said under the field', True)
+    await form.locator('#bp-buckets').fill('Media!')
+    await form.get_by_role('button', name=re.compile('^(Create|Save)')).click()
+    await expect(form.get_by_text('Bucket names or globs separated by commas')).to_be_visible(timeout=8000)
+    check('backups: a bucket name that is none — refused', True)
+    await form.locator('#bp-buckets').fill('media, docs-*')
+    await form.get_by_role('button', name=re.compile('^(Create|Save)')).click()
+    await expect(page.get_by_role('dialog')).to_have_count(0, timeout=12000)
+    head = page.get_by_text('media-keep', exact=True).first
+    await expect(head).to_be_visible(timeout=12000)
+    check('backups: the profile is there, and takes "buckets"', await page.get_by_text('buckets', exact=True).count() > 0)
+    # Changed to files and databases, the buckets kept with them.
+    await page.goto(BASE + '/server/1?tab=backups', wait_until='networkidle')
+    await page.locator('th', has_text='media-keep').get_by_role('button', name='Edit').click()
+    form = page.get_by_role('dialog')
+    await expect(form.locator('#bp-buckets')).to_have_value('media, docs-*', timeout=8000)
+    await form.get_by_text('Files and databases').click()
+    await expect(form.locator('#bp-apps')).to_be_visible(timeout=8000)
+    check('backups: editing — the buckets read back; with files and databases, the field stays (optional)', await form.locator('#bp-buckets').count() == 1)
+    await form.get_by_role('button', name=re.compile('^(Create|Save)')).click()
+    await expect(page.get_by_role('dialog')).to_have_count(0, timeout=12000)
+    await expect(page.get_by_text('+2 buckets').first).to_be_visible(timeout=12000)
+    check('backups: files + databases, +2 buckets', True)
+    demo('DELETE', '/fra1/api/backups/profiles/media-keep')
+
+
 async def main():
     async with signed_in() as page:
         await shield(page)
@@ -557,6 +601,7 @@ async def main():
         await server_balancers(page)
         await server_mailer(page)
         await server_storage(page)
+        await backup_buckets(page)
         done(page)
 
 asyncio.run(main())

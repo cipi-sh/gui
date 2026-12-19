@@ -616,7 +616,7 @@ function handle(string $method, string $route, array $body, array $query, string
 
     // Backups: the status, the setup on the server, destinations — S3 buckets
     // and SFTP servers on a par — the encryption key and the retention (Cipi 5.19)
-    if ($r('/backups(/runs|/destinations|/destinations/test|/destinations/[a-z0-9_-]+(?:/key)?|/config|/key|/key/rotate|/prune)?')) {
+    if ($r('/backups(/runs|/destinations|/destinations/test|/destinations/[a-z0-9_-]+(?:/key)?|/config|/key|/key/rotate|/prune|/profiles|/profiles/[a-z0-9-]+(?:/enable|/disable)?)?')) {
         return backupsRoute($method, $p(1), $body, $s, $state, $profile);
     }
     // How the server updates Cipi (Cipi 5.18): signature check and delay
@@ -1803,12 +1803,33 @@ function backupsRoute(string $method, string $sub, array $body, array &$s, array
     $b = &$s['backup_demo'];
     $apps = array_keys($s['apps']);
     $dbs = array_map(fn ($a) => ['engine' => 'mariadb', 'name' => $a], array_values(array_filter($apps, fn ($a) => empty($s['apps'][$a]['info']['node']))));
+    // Cipi 6 servers keep the buckets of Cipi Storage in a profile: every profile has a `buckets` list there.
+    $six = $profile !== 'staging';
     $profiles = $b['profile_to'] === null ? [] : [[
-        'name' => 'nightly', 'enabled' => true, 'scope' => 'all', 'apps' => '*', 'databases' => '*', 'every' => '1d', 'cron' => '0 2 * * *',
-        'destinations' => $b['profile_to'], 'keep_days' => 14, 'encrypt' => ($b['configured_at'] ?? null) === null, 'running' => false,
+        'name' => 'nightly', 'enabled' => true, 'scope' => 'all', 'apps' => ['*'], 'databases' => ['*'], 'every' => '1d', 'cron' => '0 2 * * *', 'interval_seconds' => 86400,
+        'destinations' => $b['profile_to'], 'retention' => ['keep' => 0, 'days' => 14, 'weeks' => 0], 'encrypt' => ($b['configured_at'] ?? null) === null, 'running' => false,
         'last' => ($b['configured_at'] ?? null) === null ? ['status' => 'ok', 'epoch' => time() - 6 * 3600, 'detail' => 'ok'] : ['status' => null, 'epoch' => null, 'detail' => null],
-        'covers' => ['apps' => $apps, 'databases' => $dbs],
-    ]];
+    ] + ($six ? ['buckets' => []] : [])];
+    // Profiles made or changed from the panel: kept over the generated ones.
+    foreach ($b['profiles'] ?? [] as $name => $made) {
+        $at = array_search($name, array_column($profiles, 'name'), true);
+        if ($made === null) {
+            if ($at !== false) { array_splice($profiles, $at, 1); }
+        } elseif ($at !== false) {
+            $profiles[$at] = $made + $profiles[$at];
+        } else {
+            $profiles[] = $made;
+        }
+    }
+    $globs = fn (array $list, string $name) => (bool) array_filter($list, fn ($g) => fnmatch((string) $g, $name));
+    foreach ($profiles as &$pr) {
+        $sc = $pr['scope'] ?? 'all';
+        $pr['covers'] = [
+            'apps' => in_array($sc, ['all', 'files'], true) ? array_values(array_filter($apps, fn ($a) => $globs((array) ($pr['apps'] ?? []), $a))) : [],
+            'databases' => in_array($sc, ['all', 'db'], true) ? array_values(array_filter($dbs, fn ($d) => $globs((array) ($pr['databases'] ?? []), $d['name']))) : [],
+        ];
+    }
+    unset($pr);
     $dests = array_map(function ($d) use ($profiles) {
         $d['profiles'] = array_values(array_map(fn ($p) => $p['name'], array_filter($profiles, fn ($p) => in_array($d['name'], $p['destinations'], true))));
 
@@ -1974,6 +1995,67 @@ function backupsRoute(string $method, string $sub, array $body, array &$s, array
         }
     }
 
+    // Profiles: what `cipi backup profile create|edit|delete|enable|disable` would do, with the API's checks.
+    if (preg_match('#^/profiles(?:/([a-z0-9-]+)(/enable|/disable)?)?$#', $sub, $pm)) {
+        $name = $pm[1] ?? (string) ($body['name'] ?? '');
+        $exists = in_array($name, array_column($profiles, 'name'), true);
+        if (! empty($pm[2]) && $method === 'POST') {
+            if (! $exists) { throw new DemoHttpError(404, "No profile '{$name}'"); }
+            $b['profiles'][$name] = ['enabled' => $pm[2] === '/enable'] + ($b['profiles'][$name] ?? []);
+
+            return [200, ['data' => ['name' => $name, 'enabled' => $pm[2] === '/enable']]];
+        }
+        if ($method === 'DELETE') {
+            if (! $exists) { throw new DemoHttpError(404, "No profile '{$name}'"); }
+            $b['profiles'][$name] = null;
+
+            return [200, ['data' => ['deleted' => $name]]];
+        }
+        $errors = [];
+        $scopes = $six ? ['all', 'files', 'db', 'storage'] : ['all', 'files', 'db'];
+        if (isset($body['scope']) && ! in_array($body['scope'], $scopes, true)) {
+            $errors['scope'] = ['scope must be one of: '.implode(', ', $scopes)];
+        }
+        if (array_key_exists('buckets', $body)) {
+            if (! $six) {
+                $errors['buckets'] = ['buckets (of Cipi Storage) needs Cipi 6.0.0+ on the server (cipi self-update)'];
+            } else {
+                foreach ((array) $body['buckets'] as $g) {
+                    if (! is_string($g) || ! preg_match('/^[a-z0-9.*-]{1,63}$/', $g)) { $errors['buckets'] = ["Invalid entry '".(is_string($g) ? $g : '?')."' in buckets"]; }
+                }
+            }
+        }
+        if ($errors !== []) {
+            return [422, ['message' => 'The given data was invalid.', 'errors' => $errors]];
+        }
+        $fields = array_intersect_key($body, array_flip(['scope', 'apps', 'databases', 'exclude_databases', 'exclude_tables', 'exclude_paths', 'buckets', 'destinations', 'encrypt', 'cron']));
+        if (isset($body['every'])) {
+            $fields['every'] = $body['every'];
+            $fields['interval_seconds'] = ['30m' => 1800, '1h' => 3600, '6h' => 21600, '12h' => 43200, '1d' => 86400, '7d' => 604800][$body['every']] ?? 86400;
+        }
+        if (isset($body['keep']) || isset($body['keep_days']) || isset($body['keep_weeks'])) {
+            $fields['retention'] = ['keep' => (int) ($body['keep'] ?? 0), 'days' => (int) ($body['keep_days'] ?? 0), 'weeks' => (int) ($body['keep_weeks'] ?? 0)];
+        }
+        $scope = $fields['scope'] ?? ($exists ? ($profiles[array_search($name, array_column($profiles, 'name'), true)]['scope'] ?? 'all') : 'all');
+        $keep = $fields['buckets'] ?? ($exists ? (array) ($profiles[array_search($name, array_column($profiles, 'name'), true)]['buckets'] ?? []) : []);
+        if ($scope === 'storage' && $keep === []) {
+            return [422, ['message' => "--scope=storage needs the buckets to keep: --buckets=media (or '*' for every one)"]];
+        }
+        if ($method === 'POST') {
+            if ($exists) { return [422, ['message' => "A profile '{$name}' exists already"]]; }
+            $b['profiles'][$name] = ['name' => $name, 'enabled' => true, 'scope' => 'all', 'apps' => ['*'], 'databases' => ['*'], 'running' => false, 'last' => ['status' => null, 'epoch' => null, 'detail' => null]]
+                + ($six ? ['buckets' => []] : []) + $fields;
+            $b['profiles'][$name] = $fields + $b['profiles'][$name];
+
+            return [201, ['data' => ['name' => $name]]];
+        }
+        if ($method === 'PUT') {
+            if (! $exists) { throw new DemoHttpError(404, "No profile '{$name}'"); }
+            $b['profiles'][$name] = $fields + ($b['profiles'][$name] ?? []);
+
+            return [200, ['data' => ['name' => $name]]];
+        }
+    }
     throw new DemoHttpError(404, "No demo route for {$method} /api/backups{$sub}");
 }
 

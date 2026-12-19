@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 import type { SectionProps } from './types';
 
 type Destination = { name: string; type: string; where: string; title: string; short: string; used: number };
-type Profile = { name: string; state: string; enabled: boolean; running: boolean; takes: string; leftOut: string[]; when: string; cron: string; where: string[]; encrypted: boolean; keeps: string; last: string | null; failed: boolean; detail: string };
+type Profile = { name: string; state: string; enabled: boolean; running: boolean; takes: string; leftOut: string[]; buckets: string[]; when: string; cron: string; where: string[]; encrypted: boolean; keeps: string; last: string | null; failed: boolean; detail: string };
 
 const STATE: Record<string, ['low' | 'muted' | 'medium' | 'high' | 'success' | 'outline', string]> = {
     running: ['low', 'Running'],
@@ -348,9 +348,13 @@ function ProfileHead({ s, ask, profile, running }: SectionProps & { profile: Pro
             <dl className="grid gap-0.5 text-xs leading-5">
                 <div className={row}>
                     <dt className={dt}>{t('Takes')}</dt>
-                    <dd className={dd} title={profile.leftOut.length > 0 ? t('Left out of the app archives: :paths', { paths: profile.leftOut.join(', ') }) : undefined}>
+                    <dd
+                        className={dd}
+                        title={[profile.leftOut.length > 0 ? t('Left out of the app archives: :paths', { paths: profile.leftOut.join(', ') }) : '', profile.buckets.length > 0 ? t('Buckets: :buckets', { buckets: profile.buckets.join(', ') }) : ''].filter(Boolean).join(' · ') || undefined}
+                    >
                         {t(profile.takes)}
                         {profile.leftOut.length > 0 && <span className="text-muted-foreground"> · {tn(profile.leftOut.length, ':count path left out', ':count paths left out')}</span>}
+                        {profile.takes !== 'buckets' && profile.buckets.length > 0 && <span className="text-muted-foreground"> · {tn(profile.buckets.length, '+:count bucket', '+:count buckets')}</span>}
                     </dd>
                 </div>
                 <div className={row}>
@@ -754,17 +758,18 @@ function ProfileForm({ s }: SectionProps) {
                     <Field label={t('What it takes')}>
                         <Choices
                             label={t('What it takes')}
-                            cols="sm:grid-cols-3"
+                            cols={d.buckets ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}
                             options={[
-                                { value: 'all', title: t('Files and databases'), text: t('Everything a restore needs') },
+                                { value: 'all', title: t('Files and databases'), text: d.buckets ? t('Everything a restore needs — and the buckets you name') : t('Everything a restore needs') },
                                 { value: 'files', title: t('Files only'), text: t('shared/ of Laravel apps, htdocs/ of custom ones') },
                                 { value: 'db', title: t('Databases only'), text: t('Cheap enough to run often') },
+                                ...(d.buckets ? [{ value: 'storage', title: t('Buckets only'), text: t('The buckets of Cipi Storage: objects and settings') }] : []),
                             ]}
                             value={st.bpScope ?? 'all'}
                             onChange={(scope) => s.set('bpScope', scope, true)}
                         />
                     </Field>
-                    {st.bpScope !== 'db' && (
+                    {st.bpScope !== 'db' && st.bpScope !== 'storage' && (
                         <Fields cols={2}>
                             <Field label={t('Apps')} htmlFor="bp-apps" error={s.error('bpApps')} hint={tx('Names or globs, comma-separated. `*` is every app, also the ones created later.')}>
                                 <Input id="bp-apps" className="font-mono" placeholder="*" {...b.text('bpApps')} />
@@ -783,7 +788,7 @@ function ProfileForm({ s }: SectionProps) {
                             </Field>
                         </Fields>
                     )}
-                    {st.bpScope !== 'files' && (
+                    {st.bpScope !== 'files' && st.bpScope !== 'storage' && (
                         <Fields cols={2}>
                             <Field label={t('Databases')} htmlFor="bp-dbs" error={s.error('bpDatabases')} hint={tx('Names or globs: `shop, tenant_*`. `*` is every database.')}>
                                 <Input id="bp-dbs" className="font-mono" placeholder="*" {...b.text('bpDatabases')} />
@@ -812,6 +817,20 @@ function ProfileForm({ s }: SectionProps) {
                                 <Input id="bp-extbl" className="font-mono" placeholder="*.jobs, *.telescope_*" {...b.text('bpExcludeTables')} />
                             </Field>
                         </Fields>
+                    )}
+                    {d.buckets && (st.bpScope === 'all' || st.bpScope === 'storage') && (
+                        <Field
+                            label={
+                                <>
+                                    {t('Buckets')} {st.bpScope === 'all' && <Optional />}
+                                </>
+                            }
+                            htmlFor="bp-buckets"
+                            error={s.error('bpBuckets')}
+                            hint={tx('The buckets of Cipi Storage to keep: names or globs, comma-separated; `*` is every bucket. None until named — a bucket can be many times the size of everything else.')}
+                        >
+                            <Input id="bp-buckets" className="font-mono" placeholder={st.bpScope === 'storage' ? '*' : 'media, docs-*'} autoComplete="off" spellCheck={false} {...b.text('bpBuckets')} />
+                        </Field>
                     )}
                     <Fields cols={2}>
                         <Field label={t('When')} htmlFor="bp-schedule">
