@@ -4,6 +4,10 @@
 #
 #   ./dev/demo.sh            # demo API on :8787, panel on :8000
 #   ./dev/demo.sh --reset    # also forget every change made in the demo
+#   ./dev/demo.sh --providers   # also the integrations: Cloudflare, DigitalOcean, AWS, Sentry,
+#                               # Oh Dear, Aikido, Mailgun answered by dev/demo/providers.php
+#   ./dev/demo.sh --shots       # also what the screenshots show: the admin's passkeys and
+#                               # two-factor sign-in, a team and a pending invite (dev/screenshots.py)
 #
 # With Laravel Herd you can serve the demo API on real-looking hostnames:
 #   (cd dev/demo/api && herd link cipi-demo && herd secure cipi-demo)
@@ -14,20 +18,32 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${ROOT}/dev/host"
 API_PORT="${CIPI_DEMO_API_PORT:-8787}"
 GUI_PORT="${CIPI_DEMO_GUI_PORT:-8000}"
-URL_PATTERN="${CIPI_DEMO_URL:-http://127.0.0.1:${API_PORT}/{profile}}"
+# Not in one ${…:-…}: the brace of {profile} would close it, and a URL given would end in "}".
+DEFAULT_URL="http://127.0.0.1:${API_PORT}/{profile}"
+URL_PATTERN="${CIPI_DEMO_URL:-$DEFAULT_URL}"
 
 if [[ ! -f "${HOST}/artisan" ]]; then
     "${ROOT}/dev/setup.sh"
 fi
 
-if [[ "${1:-}" == "--reset" ]]; then
+PROVIDERS=false
+SHOTS=false
+for arg in "$@"; do
+    [[ "$arg" == "--providers" ]] && PROVIDERS=true
+    [[ "$arg" == "--shots" ]] && SHOTS=true
+done
+ENV_FILE="${HOST}/.env"
+sed -i.bak '/^CIPI_DEMO_PROVIDERS=/d' "${ENV_FILE}" && rm -f "${ENV_FILE}.bak"
+[[ "${PROVIDERS}" == true ]] && echo 'CIPI_DEMO_PROVIDERS=1' >> "${ENV_FILE}"
+
+if [[ " $* " == *" --reset "* ]]; then
     rm -f "${ROOT}/dev/demo/storage/state.json"
     echo "==> Demo state reset"
 fi
 mkdir -p "${ROOT}/dev/demo/storage"
 
 echo "==> Registering demo servers (${URL_PATTERN})"
-php "${ROOT}/dev/demo/seed.php" "${URL_PATTERN}"
+php "${ROOT}/dev/demo/seed.php" "${URL_PATTERN}" $([[ "${PROVIDERS}" == true ]] && echo --providers) $([[ "${SHOTS}" == true ]] && echo --shots)
 
 pids=()
 cleanup() { for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done; }

@@ -2,15 +2,15 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\ServerManage;
-use CipiGui\Livewire\Settings;
+use CipiGui\Screens\ServerManage;
+use CipiGui\Screens\Settings;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\TwoFactorService;
 use CipiGui\Support\Theme;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -70,7 +70,7 @@ class Release421Test extends TestCase
 
     private function backupsTab()
     {
-        return Livewire::withQueryParams(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::query(['tab' => 'backups'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
     }
 
     // ── Backups: "not configured" is the server's to say ──────────────
@@ -92,11 +92,10 @@ class Release421Test extends TestCase
             'destinations' => [], 'profiles' => [], 'apps' => [], 'databases' => [], 'uncovered' => ['apps' => [], 'databases' => []]]], 200];
 
         $this->backupsTab()
-            ->assertSee('Backups are not configured on this server')
+            ->assertPageSays('Backups are not configured on this server')
             ->assertSee('fra1.example.com')
-            ->assertSee('ls -l /etc/cipi/backup.json')
-            ->assertSee('Check again')
-            ->assertDontSee('could not be read');
+            ->assertData('tab.backups.configFile', '/etc/cipi/backup.json')
+            ->assertPageSays(['Check again', 'Already configured? Check that this is the server you configured']);
     }
 
     #[Test]
@@ -106,7 +105,7 @@ class Release421Test extends TestCase
         $this->answers['/api/backups'] = [['data' => ['configured' => false]], 200];
 
         $this->backupsTab()
-            ->assertSee('Backups are not configured on this server')
+            ->assertPageSays('Backups are not configured on this server')
             ->assertSee('/etc/cipi/backup.json');
     }
 
@@ -119,9 +118,9 @@ class Release421Test extends TestCase
 
             $this->backupsTab()
                 ->assertDontSee('Backups are not configured on this server')
-                ->assertSee('The backup status could not be read')
+                ->assertPageSays('The backup status could not be read')
                 ->assertSee('answered without a backup status')
-                ->assertSee('Try again');
+                ->assertPageSays('Try again');
         }
     }
 
@@ -133,7 +132,7 @@ class Release421Test extends TestCase
 
             $this->backupsTab()
                 ->assertDontSee('Backups are not configured on this server')
-                ->assertSee('The backup status could not be read')
+                ->assertPageSays('The backup status could not be read')
                 ->assertSee('HTTP '.$status)
                 ->assertDontSee('New profile');
         }
@@ -143,7 +142,7 @@ class Release421Test extends TestCase
     public function trying_again_reads_the_server_again(): void
     {
         $this->answers['/api/backups'] = [['message' => 'Server Error'], 500];
-        $page = $this->backupsTab()->assertSee('The backup status could not be read');
+        $page = $this->backupsTab()->assertPageSays('The backup status could not be read');
 
         unset($this->answers['/api/backups']);
         $page->call('refresh')
@@ -170,17 +169,17 @@ class Release421Test extends TestCase
         $this->answers['/api/backups'] = [['error' => $reason], 503];
 
         $this->backupsTab()
-            ->assertSee('Not available on this server')
+            ->assertPageSays('Not available on this server')
             // What the server answered, without the versions it names (4.7.0).
             ->assertSee('Backup management from the panel needs an update of Cipi on this server')
             ->assertDontSee('5.8.5')
-            ->assertSee('Check again')
+            ->assertPageSays('Check again')
             ->assertDontSee('Backups are not configured on this server')
             ->assertDontSee('could not be read');
 
         // The sudoers rule the panel runs cipi through is older than the command.
         $this->answers['/api/backups'] = [['error' => 'sudo: a password is required'], 503];
-        $this->backupsTab()->assertSee('Not available on this server')->assertSee('sudo: a password is required');
+        $this->backupsTab()->assertPageSays('Not available on this server')->assertSee('sudo: a password is required');
     }
 
     #[Test]
@@ -188,14 +187,14 @@ class Release421Test extends TestCase
     {
         $this->answers['/api/dbs/engines'] = [['message' => 'Server Error'], 500];
 
-        Livewire::withQueryParams(['tab' => 'engines'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('This section could not be read')
+        TestableScreen::query(['tab' => 'engines'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+            ->assertPageSays('This section could not be read')
             ->assertSee('HTTP 500');
 
         unset($this->answers['/api/dbs/engines']);
-        Livewire::withQueryParams(['tab' => 'engines'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+        TestableScreen::query(['tab' => 'engines'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
             ->assertDontSee('This section could not be read')
-            ->assertSee('MariaDB')->assertSee('port 3306');
+            ->assertSee('MariaDB')->assertPageSays('port 3306');
     }
 
     // ── Versions: what a server runs, not a number typed into a view ──
@@ -203,28 +202,28 @@ class Release421Test extends TestCase
     #[Test]
     public function the_server_page_shows_the_api_version_the_server_reports(): void
     {
-        Livewire::test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('Cipi 5.9.0')
-            ->assertDontSee('· API');   // API 1.39.0 and older do not report theirs
+        TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+            ->assertSet('status.system.cipi', '5.9.0')
+            ->assertSet('status.system.api', null);   // API 1.39.0 and older do not report theirs
 
         $this->answers['/api/status'] = [['data' => ['system' => ['hostname' => 'fra1', 'cipi' => '5.9.0', 'api' => '1.39.1'], 'resources' => [], 'services' => [], 'apps' => 1]], 200];
-        Livewire::test(ServerManage::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSee('Cipi 5.9.0')
-            ->assertSee('API 1.39.1');
+        TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])->call('init')
+            ->assertSet('status.system.cipi', '5.9.0')
+            ->assertSet('status.system.api', '1.39.1');
     }
 
     #[Test]
     public function settings_no_longer_claim_an_api_version_nobody_checked(): void
     {
-        Livewire::test(Settings::class)
+        TestableScreen::open(Settings::class)
             ->assertDontSee('1.31 ready')
             // 4.7.0: no API version claimed at all — the panel is version-agnostic.
             ->assertDontSee('Built for Cipi API')
             ->assertDontSee(Theme::API.'+')
-            ->assertSee('Each server shows the Cipi and API versions it runs');
+            ->assertPageSays('Each server shows the Cipi and API versions it runs');
 
         $this->assertMatchesRegularExpression('/^\d+\.\d+$/', Theme::API);
-        $this->assertStringNotContainsString('1.31 ready', (string) file_get_contents(Theme::packageRoot().'/resources/views/livewire/settings.blade.php'));
+        $this->assertStringNotContainsString('1.31 ready', \CipiGui\Screens\Testing\PageSource::of('settings'));
     }
 
     // ── The name: Cipi, whatever APP_NAME holds ───────────────────────
@@ -234,25 +233,23 @@ class Release421Test extends TestCase
     {
         config(['app.name' => 'Laravel']);
 
-        $this->get(route('cipi-gui.settings'))->assertOk()
-            ->assertSee('<title>Settings — Cipi</title>', false)
-            ->assertDontSee('Laravel</title>', false);
+        // The page as it is sent is Cipi's; the page then names itself — "Settings — Cipi" (app.tsx).
+        $this->get(route('cipi-gui.settings'))->assertOk()->assertSee('<title>Cipi</title>', false)->assertDontSee('Laravel</title>', false);
+        $this->assertSame('Settings', $this->screenOf($this->get(route('cipi-gui.settings')), 'settings')['title']);
+        $this->assertStringContainsString("title: (title) => (title ? `\${title} — Cipi` : 'Cipi'),", (string) file_get_contents(dirname(__DIR__, 2).'/resources/js/app.tsx'));
 
         auth()->logout();
-        $this->get(route('cipi-gui.login'))->assertOk()
-            ->assertSee('<title>Sign in — Cipi</title>', false)
-            ->assertDontSee('Laravel</title>', false);
+        $this->get(route('cipi-gui.login'))->assertOk()->assertSee('<title>Cipi</title>', false)->assertDontSee('Laravel</title>', false);
     }
 
     #[Test]
     public function no_layout_takes_its_title_from_app_name(): void
     {
-        foreach (['app', 'guest'] as $layout) {
-            $source = (string) file_get_contents(Theme::packageRoot().'/resources/views/layouts/'.$layout.'.blade.php');
-            $this->assertSame(1, preg_match('/<title>.*<\/title>/', $source, $m), $layout);
-            $this->assertStringNotContainsString('app.name', $m[0], $layout);
-            $this->assertStringContainsString('Theme::NAME', $m[0], $layout);
-        }
+        // One root view for every page, signed in or not: its title is Cipi's, and app.tsx adds the page's.
+        $source = (string) file_get_contents(Theme::packageRoot().'/resources/views/app.blade.php');
+        $this->assertSame(1, preg_match('/<title>.*<\/title>/', $source, $m));
+        $this->assertStringNotContainsString('app.name', $m[0]);
+        $this->assertStringContainsString('Theme::NAME', $m[0]);
         $this->assertSame('Cipi', Theme::NAME);
     }
 

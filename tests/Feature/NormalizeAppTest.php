@@ -2,7 +2,7 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Concerns\InteractsWithCipiServer;
+use CipiGui\Screens\Concerns\InteractsWithCipiServer;
 use CipiGui\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 

@@ -15,10 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
  *    a session that was open when it was turned on. SSO sessions are left to
  *    the identity provider's MFA.
  *
- * Also a persistent Livewire middleware (CipiGuiServiceProvider): an action
- * from a page that was open before the requirement is refused the same way.
- * Livewire runs it on a request of its own making, which may carry neither
- * the user nor the session: both are taken from the application then.
+ * The actions of a page (POST /_screen, a screen mounted in it) are routes of
+ * their own behind it too: an action from a page that was open before the
+ * requirement is refused the same way.
  */
 class EnsureTwoFactorVerified
 {
@@ -37,9 +36,8 @@ class EnsureTwoFactorVerified
         }
 
         if (TwoFactorService::setupRequired($user, $session)) {
-            // A page asked for is opened once the setup is done; an action is not
-            // repeated. Livewire's own request is the application's, not $request.
-            $action = ! $request->isMethod('GET') || $request->hasHeader('X-Livewire') || request()->hasHeader('X-Livewire');
+            // A page asked for is opened once the setup is done; an action is not repeated.
+            $action = ! $request->isMethod('GET');
 
             return $action ? redirect()->route('cipi-gui.2fa.setup') : redirect()->guest(route('cipi-gui.2fa.setup'));
         }

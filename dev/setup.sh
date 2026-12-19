@@ -57,6 +57,30 @@ echo "==> Publishing config & migrating..."
 rm -rf "${HOST}/resources/views/vendor/cipi-gui" 2>/dev/null || true
 (cd "${HOST}" && php artisan cipi:gui-refresh-theme 2>/dev/null) || (cd "${HOST}" && php artisan view:clear)
 
+echo "==> Demo integrations hook..."
+# The demo's stand-ins for the providers of the integrations (dev/demo/providers.php): loaded only
+# when the host's .env says CIPI_DEMO_PROVIDERS=1 (./dev/demo.sh --providers writes it).
+cat > "${HOST}/app/Providers/CipiDemoServiceProvider.php" <<'PHP'
+<?php
+
+namespace App\Providers;
+
+use Illuminate\Support\ServiceProvider;
+
+class CipiDemoServiceProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        $providers = dirname(base_path()).'/demo/providers.php';
+        if (env('CIPI_DEMO_PROVIDERS') && is_file($providers)) {
+            (require $providers)();
+        }
+    }
+}
+PHP
+grep -q 'CipiDemoServiceProvider' "${HOST}/bootstrap/providers.php" || sed -i.bak 's|^\];|    App\\Providers\\CipiDemoServiceProvider::class,\n];|' "${HOST}/bootstrap/providers.php"
+rm -f "${HOST}/bootstrap/providers.php.bak"
+
 echo "==> Seeding admin user..."
 (cd "${HOST}" && php artisan package:discover --ansi >/dev/null)
 (cd "${HOST}" && php artisan cipi:seed-gui-user --password=admin)

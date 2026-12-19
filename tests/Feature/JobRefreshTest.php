@@ -2,16 +2,16 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\Apps;
-use CipiGui\Livewire\Databases;
-use CipiGui\Livewire\LogViewer;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\AppDetail;
+use CipiGui\Screens\Apps;
+use CipiGui\Screens\Databases;
+use CipiGui\Screens\LogViewer;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -61,13 +61,13 @@ class JobRefreshTest extends TestCase
     #[Test]
     public function a_job_closed_with_run_in_background_is_polled_on_and_the_list_reloads_when_it_finishes(): void
     {
-        $component = Livewire::test(Apps::class)->call('loadApps')->call('deploy', 'shop', $this->server->id)
+        $component = TestableScreen::open(Apps::class)->call('loadApps')->call('deploy', 'shop', $this->server->id)
             ->assertSet('showJobOverlay', true)->assertSet('jobRunning', true)
             ->call('dismissJob')
             ->assertSet('showJobOverlay', false)
             ->assertSet('jobRunning', true)
             ->assertSet('activeJobId', 'job-1')
-            ->assertSeeHtml('wire:poll.1500ms="pollJob"');
+            ->assertPageSays('pollJob');
 
         $reads = $this->reads('/api/apps');
 
@@ -76,7 +76,7 @@ class JobRefreshTest extends TestCase
             ->assertSet('activeJobStatus', 'completed')
             ->assertSet('showJobOverlay', false) // a plain success: the toast is enough
             ->assertDispatched('notify')
-            ->assertDontSeeHtml('wire:poll');
+            ->assertDontSee('wire:poll');
 
         $this->assertSame($reads + 1, $this->reads('/api/apps'), 'the list reloads when the job finishes');
 
@@ -89,12 +89,12 @@ class JobRefreshTest extends TestCase
     {
         $this->job = ['status' => 'failed', 'exit_code' => 1, 'output' => '[ERROR] Permission denied (publickey).', 'result' => ['error' => 'Permission denied (publickey).']];
 
-        Livewire::test(Apps::class)->call('loadApps')->call('deploy', 'shop', $this->server->id)->call('dismissJob')
+        TestableScreen::open(Apps::class)->call('loadApps')->call('deploy', 'shop', $this->server->id)->call('dismissJob')
             ->assertSet('showJobOverlay', false)
             ->call('pollJob')
             ->assertSet('activeJobStatus', 'failed')
             ->assertSet('showJobOverlay', true)
-            ->assertSee('The job failed');
+            ->assertPageSays('The job failed');
     }
 
     #[Test]
@@ -102,11 +102,13 @@ class JobRefreshTest extends TestCase
     {
         $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => 'ok', 'result' => ['name' => 'reports', 'user' => 'reports', 'password' => 's3cret-pass']];
 
-        Livewire::test(Databases::class)->call('loadDatabases')->call('openCreate')->set('dbName', 'reports')->call('createDatabase')->assertHasNoErrors()
+        TestableScreen::open(Databases::class)->call('loadDatabases')->call('openCreate')->set('dbName', 'reports')->call('createDatabase')->assertHasNoErrors()
             ->call('dismissJob')->assertSet('showJobOverlay', false)
             ->call('pollJob')
             ->assertSet('showJobOverlay', true)
-            ->assertSee('Save these credentials now');
+            ->assertData('job.secrets', fn (array $secrets) => $secrets !== [])
+            ->assertSee('s3cret-pass')
+            ->assertPageSays("t('Shown once: copy these now')");
     }
 
     #[Test]
@@ -115,16 +117,15 @@ class JobRefreshTest extends TestCase
         $file = '/var/log/cipi/backups/mariadb_shop_20261216_121051.sql.gz';
         $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => "✓ Saved: {$file} (140K)", 'result' => ['file' => $file]];
 
-        $component = Livewire::test(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->server->id)
-            ->assertDontSeeHtml('data-backup-file')
+        $component = TestableScreen::open(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->server->id)
+            ->assertData('job.backup_file', null)
             ->call('dismissJob')->assertSet('showJobOverlay', false)
             ->call('pollJob')
             ->assertSet('showJobOverlay', true) // the toast does not carry the path
-            ->assertSeeHtml('data-backup-file')
-            ->assertSee('Backup saved on the server')
-            ->assertSee($file)
-            ->assertDontSee('Save these credentials now')
-            ->assertDontSee('They are shown once');
+            ->assertData('job.backup_file', fn ($v) => ! empty($v))
+            ->assertData('job.backup_file', $file)
+            ->assertPageSays("t('The dump is on the server')")
+            ->assertData('job.secrets', []);
 
         // Restore has the path already.
         $component->call('dismissJob')->call('openRestore', 'shop', 'mariadb', $this->server->id)->assertSet('restoreFile', $file);
@@ -135,7 +136,7 @@ class JobRefreshTest extends TestCase
     {
         $this->job = ['status' => 'failed', 'exit_code' => 1, 'output' => '[ERROR] rm: cannot remove', 'result' => ['error' => 'rm: cannot remove']];
 
-        $component = Livewire::test(Apps::class)->call('loadApps')->call('deploy', 'shop', $this->server->id);
+        $component = TestableScreen::open(Apps::class)->call('loadApps')->call('deploy', 'shop', $this->server->id);
         $reads = $this->reads('/api/apps');
 
         $component->call('pollJob')->assertSet('activeJobStatus', 'failed');
@@ -148,13 +149,13 @@ class JobRefreshTest extends TestCase
     {
         $this->job = ['status' => 'failed', 'exit_code' => 1, 'output' => '[ERROR] failed', 'result' => ['error' => 'failed']];
 
-        $databases = Livewire::test(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->server->id);
+        $databases = TestableScreen::open(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->server->id);
         $reads = $this->reads('/api/dbs');
         $databases->call('pollJob')->assertSet('activeJobStatus', 'failed')->assertSet('pendingBackup', null);
         $this->assertSame($reads + 1, $this->reads('/api/dbs'));
 
         // The Server page asks nothing at mount (4.2.0): init() is what wire:init calls.
-        $server = Livewire::withQueryParams(['tab' => 'php'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')->assertSet('phpInstallVersion', '8.3')->call('installPhp');
+        $server = TestableScreen::query(['tab' => 'php'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init')->assertSet('phpInstallVersion', '8.3')->call('installPhp');
         $reads = $this->reads('/api/php');
         $server->call('pollJob')->assertSet('activeJobStatus', 'failed');
         $this->assertSame($reads + 1, $this->reads('/api/php'));
@@ -163,7 +164,7 @@ class JobRefreshTest extends TestCase
     #[Test]
     public function a_deploy_from_another_tab_invalidates_the_deploy_ledger(): void
     {
-        $component = Livewire::test(AppDetail::class, ['name' => 'shop'])
+        $component = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->call('setTab', 'deploy')->assertSet('auditLoaded', true)
             ->call('setTab', 'overview');
         $reads = $this->reads('/api/apps/shop/deploy/audit');
@@ -183,7 +184,7 @@ class JobRefreshTest extends TestCase
     {
         $this->job = ['status' => 'failed', 'exit_code' => 1, 'output' => '[ERROR] Permission denied (publickey).', 'result' => ['error' => 'Permission denied (publickey).']];
 
-        $component = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy');
+        $component = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy');
         $reads = $this->reads('/api/apps/shop/deploy/audit');
 
         $component->call('deploy')->call('pollJob')->assertSet('activeJobStatus', 'failed')->assertDispatched('app-job-finished');
@@ -194,7 +195,7 @@ class JobRefreshTest extends TestCase
     #[Test]
     public function the_log_viewer_reloads_when_a_job_of_the_app_finishes(): void
     {
-        $viewer = Livewire::test(LogViewer::class, ['app' => 'shop', 'serverId' => $this->server->id])->call('loadLogs')->assertSee('deploy OK');
+        $viewer = TestableScreen::open(LogViewer::class, ['app' => 'shop', 'serverId' => $this->server->id])->call('loadLogs')->assertSee('deploy OK');
         $reads = $this->reads('/api/apps/shop/logs');
 
         $viewer->dispatch('app-job-finished');

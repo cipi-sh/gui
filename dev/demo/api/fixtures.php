@@ -217,7 +217,7 @@ return [
                 'hostname' => 'fra1-prod',
                 'os' => 'Ubuntu 24.04.3 LTS',
                 'uptime' => 'up 6 weeks, 2 days, 4 hours, 11 minutes',
-                'cipi' => '5.5.0',
+                'cipi' => '6.0.0',
             ],
             'resources' => [
                 'cpu' => ['usage_percent' => 18],
@@ -499,7 +499,7 @@ return [
                 'hostname' => 'nyc1-clients',
                 'os' => 'Ubuntu 26.04 LTS',
                 'uptime' => 'up 3 weeks, 1 day, 7 hours, 52 minutes',
-                'cipi' => '5.5.0',
+                'cipi' => '6.0.0',
             ],
             'resources' => [
                 'cpu' => ['usage_percent' => 7],
@@ -638,6 +638,32 @@ return [
                 'basic_auth' => ['enabled' => false, 'users' => []],
                 'health' => ['enabled' => false, 'url' => null, 'expect' => null, 'state' => null, 'failcount' => 0],
             ],
+            // A Symfony app and a WordPress one made as such (cipi app create --symfony | --wordpress): their own commands, logs and settings.
+            'billing' => [
+                'info' => $app([
+                    'app' => 'billing', 'domain' => 'billing.example.org', 'repository' => 'git@github.com:example-agency/billing.git',
+                    'framework' => 'symfony', 'engine' => 'mariadb', 'created_at' => '2026-10-08', 'php' => '8.4',
+                ]),
+                'env' => $laravelEnv('billing', 'billing.example.org'),
+                'auth' => null,
+                'deploy_config' => $deployConfig(['node_build' => '']),
+                'audit' => $audit('billing', [['at' => $now - 2 * $day, 'release' => '31', 'commit' => '5b7d9f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d']]),
+                'basic_auth' => ['enabled' => false, 'users' => []],
+                'health' => ['enabled' => true, 'url' => 'https://billing.example.org/health', 'expect' => 200, 'state' => 'ok', 'failcount' => 0],
+            ],
+            'journal' => [
+                'info' => $app([
+                    'app' => 'journal', 'domain' => 'journal.example.org', 'repository' => 'git@github.com:example-agency/journal.git',
+                    'framework' => 'wordpress', 'engine' => 'mariadb', 'created_at' => '2026-11-12', 'php' => '8.4', 'docroot' => 'web',
+                    'aliases' => ['www.journal.example.org'], 'www_redirect' => 'to-root',
+                ]),
+                'env' => $laravelEnv('journal', 'journal.example.org'),
+                'auth' => null,
+                'deploy_config' => $deployConfig(['node_build' => '']),
+                'audit' => $audit('journal', [['at' => $now - 5 * $day, 'release' => '12', 'commit' => '2c4e6a8d0f1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f']]),
+                'basic_auth' => ['enabled' => false, 'users' => []],
+                'health' => ['enabled' => true, 'url' => 'https://journal.example.org/', 'expect' => 200, 'state' => 'ok', 'failcount' => 0],
+            ],
             'portfolio' => [
                 'info' => $app([
                     'app' => 'portfolio', 'domain' => 'studio.example.net', 'repository' => 'git@github.com:example-agency/portfolio.git',
@@ -659,7 +685,7 @@ return [
                 'hostname' => 'staging',
                 'os' => 'Ubuntu 24.04.3 LTS',
                 'uptime' => 'up 4 days, 22 hours, 3 minutes',
-                'cipi' => '5.5.0',
+                'cipi' => '5.34.0',
             ],
             'resources' => [
                 'cpu' => ['usage_percent' => 3],

@@ -27,6 +27,12 @@ const JOB_PENDING_SECONDS = 0.6;
 const JOB_RUNNING_SECONDS = 2.4;
 /** The RAM of a demo server, for the share every cache in memory may take (a quarter). */
 const DEMO_RAM_MB = 4096;
+/** A dump upload: the largest file a demo server accepts, and the size of a piece. */
+const DEMO_UPLOAD_MAX = 2147483648;
+const DEMO_UPLOAD_CHUNK = 8388608;
+
+/** The php.ini values a server installed by Cipi starts with, before anyone sets one. */
+const DEMO_INI_CIPI = ['memory_limit' => '256M', 'upload_max_filesize' => '256M', 'post_max_size' => '256M', 'max_execution_time' => '300', 'max_input_time' => '300', 'expose_php' => 'Off'];
 
 $statePath = getenv('CIPI_DEMO_STATE') ?: dirname(__DIR__).'/storage/state.json';
 
@@ -47,6 +53,12 @@ if (preg_match('#^/([a-z0-9-]+)(/api/.*)$#', $path, $m)) {
     $path = $m[2];
 } elseif (! filter_var($host, FILTER_VALIDATE_IP) && substr_count($host, '.') >= 2) {
     $profile = explode('.', $host)[0];
+}
+
+// A stand-in provider, for the page of an integration: http://<demo>/boogle as the address of a Boogle account.
+if ($profile === 'boogle') {
+    require __DIR__.'/boogle.php';
+    boogleHandle($method, $path, $body, $query, $statePath);
 }
 
 if ($path === '/' || $path === '') {
@@ -105,6 +117,16 @@ function handle(string $method, string $route, array $body, array $query, string
     }
     if ($method === 'GET' && $r('/jobs/([0-9a-f-]+)')) {
         return [200, ['data' => jobView($state, $p(1))]];
+    }
+
+    // Cipi 6: Shield and the WAF, and what follows (not on the staging profile)
+    require_once __DIR__.'/six.php';
+    if (($answer = demoSixRoute($method, $route, $body, $query, $s, $state, $profile)) !== null) {
+        if ($answer[0] >= 400) {
+            throw new DemoHttpError($answer[0], (string) ($answer[1]['error'] ?? 'Error'));
+        }
+
+        return $answer;
     }
 
     // Apps
@@ -277,7 +299,73 @@ function handle(string $method, string $route, array $body, array $query, string
         $engine = $query['engine'] ?? null;
         $dbs = array_values(array_filter($s['dbs'], fn ($d) => $engine === null || $d['engine'] === $engine));
 
-        return [200, ['data' => $dbs]];
+        return [200, ['data' => array_map(fn (array $db) => demoDbRow($db, $s), $dbs)]];
+    }
+
+    // A dump sent from the browser in pieces (API 1.39+): its limits, its start, each chunk in order, its end.
+    if ($method === 'GET' && $r('/dbs/uploads/limits')) {
+        return [200, ['data' => ['max_size' => DEMO_UPLOAD_MAX, 'chunk_size' => DEMO_UPLOAD_CHUNK, 'extensions' => ['sql', 'sql.gz']]]];
+    }
+    if ($method === 'POST' && $r('/dbs/uploads')) {
+        $filename = (string) ($body['filename'] ?? '');
+        $size = (int) ($body['size'] ?? 0);
+        if (! preg_match('/\.sql(\.gz)?$/i', $filename)) {
+            throw new DemoHttpError(422, 'Only .sql and .sql.gz files can be restored.');
+        }
+        if ($size < 1 || $size > DEMO_UPLOAD_MAX) {
+            throw new DemoHttpError(422, 'The dump is larger than this server accepts.');
+        }
+        $id = demoUuid();
+        $s['uploads'][$id] = ['filename' => basename($filename), 'size' => $size, 'received' => 0, 'next' => 0];
+
+        return [201, ['data' => ['upload_id' => $id, 'size' => $size, 'chunk_size' => DEMO_UPLOAD_CHUNK, 'chunks' => (int) ceil($size / DEMO_UPLOAD_CHUNK), 'max_size' => DEMO_UPLOAD_MAX]]];
+    }
+    if ($method === 'POST' && $r('/dbs/uploads/([0-9a-f-]{36})/chunks')) {
+        $id = $p(1);
+        if (! isset($s['uploads'][$id])) {
+            throw new DemoHttpError(404, 'Upload not found');
+        }
+        $index = (int) ($_POST['index'] ?? -1);
+        $upload = $s['uploads'][$id];
+        if ($index !== $upload['next']) {
+            throw new DemoHttpError(409, "Chunk {$index} is out of order: the next one is {$upload['next']}");
+        }
+        // The demo counts the bytes and keeps none of them.
+        $upload['received'] = min($upload['size'], $upload['received'] + (int) ($_FILES['chunk']['size'] ?? 0));
+        $upload['next']++;
+        $s['uploads'][$id] = $upload;
+
+        return [200, ['data' => ['upload_id' => $id, 'received' => $upload['received'], 'size' => $upload['size'], 'next' => $upload['next'], 'complete' => $upload['received'] >= $upload['size']]]];
+    }
+    if ($method === 'DELETE' && $r('/dbs/uploads/([0-9a-f-]{36})')) {
+        unset($s['uploads'][$p(1)]);
+
+        return [200, ['data' => ['deleted' => true]]];
+    }
+
+    // A database shown as an app's (cipi db link): a label kept with the database, nothing written to the app.
+    if ($r('/dbs/([a-z0-9_]+)/link') && in_array($method, ['POST', 'DELETE'], true)) {
+        $engine = $body['engine'] ?? ($query['engine'] ?? null);
+        foreach ($s['dbs'] as $i => $db) {
+            if ($db['name'] !== $p(1) || ($engine !== null && $engine !== '' && $db['engine'] !== $engine)) {
+                continue;
+            }
+            if ($method === 'DELETE') {
+                unset($s['dbs'][$i]['app']);
+            } else {
+                $app = (string) ($body['app'] ?? '');
+                if (! isset($s['apps'][$app])) {
+                    throw new DemoHttpError(404, "App '{$app}' not found");
+                }
+                if (isset($s['apps'][$db['name']])) {
+                    throw new DemoHttpError(422, "'{$db['name']}' is the database of the app of the same name: it cannot be linked to another");
+                }
+                $s['dbs'][$i]['app'] = $app;
+            }
+
+            return [200, ['data' => demoDbRow($s['dbs'][$i], $s)]];
+        }
+        throw new DemoHttpError(404, "Database '{$p(1)}' not found");
     }
     if ($method === 'POST' && $r('/dbs')) {
         $name = (string) ($body['name'] ?? '');
@@ -290,11 +378,29 @@ function handle(string $method, string $route, array $body, array $query, string
             }
         }
 
-        return [202, dispatchJob($state, $profile, 'db-create', ['name' => $name, 'engine' => $body['engine'] ?? $s['engines']['default']])];
+        $app = (string) ($body['app'] ?? '');
+        if ($app !== '' && ! isset($s['apps'][$app])) {
+            throw new DemoHttpError(404, "App '{$app}' not found");
+        }
+
+        return [202, dispatchJob($state, $profile, 'db-create', ['name' => $name, 'engine' => $body['engine'] ?? $s['engines']['default'], 'app' => $app !== '' ? $app : null])];
     }
     if ($method === 'POST' && $r('/dbs/([a-z0-9_]+)/(backup|restore|password)')) {
         $params = ['name' => $p(1), 'engine' => $body['engine'] ?? null];
-        if ($p(2) === 'restore') {
+        if ($p(2) === 'restore' && isset($body['upload_id'])) {
+            $id = (string) $body['upload_id'];
+            $upload = $s['uploads'][$id] ?? null;
+            if ($upload === null) {
+                throw new DemoHttpError(404, 'Upload not found');
+            }
+            if ($upload['received'] < $upload['size']) {
+                throw new DemoHttpError(409, 'The upload is not complete yet.');
+            }
+            // The restore takes the upload with it: it is deleted when the job ends, whatever the outcome.
+            unset($s['uploads'][$id]);
+            $params['file'] = '/var/lib/cipi/uploads/'.$id.'/'.$upload['filename'];
+            $params['uploaded'] = true;
+        } elseif ($p(2) === 'restore') {
             $file = (string) ($body['file'] ?? '');
             if (! preg_match('#^[/\w.\-]+\.sql\.gz$#', $file)) {
                 throw new DemoHttpError(422, 'Invalid backup file path. Must be a .sql.gz file with safe characters.');
@@ -316,6 +422,19 @@ function handle(string $method, string $route, array $body, array $query, string
         }
 
         return [202, dispatchJob($state, $profile, 'php-install', ['version' => $version])];
+    }
+    // The server's PHP settings: `cipi ini list --json`, set and unset as jobs (API 1.63+ / Cipi 5.35.0+)
+    if ($method === 'GET' && $r('/php/ini')) {
+        return [200, ['data' => demoIniView($s, null)]];
+    }
+    if ($method === 'GET' && $r('/php/ini/keys')) {
+        return [200, ['data' => ['keys' => array_map(fn ($row) => array_intersect_key($row, array_flip(['key', 'type', 'description'])), demoIniView($s, null)['settings'])]]];
+    }
+    if ($method === 'PUT' && $r('/php/ini')) {
+        return [202, dispatchJob($state, $profile, 'php-ini-set', ['settings' => demoIniSettings($body['settings'] ?? null)])];
+    }
+    if ($method === 'DELETE' && $r('/php/ini')) {
+        return [202, dispatchJob($state, $profile, 'php-ini-unset', ['keys' => demoIniKeys($body['keys'] ?? $query['keys'] ?? null)])];
     }
 
     // Node runtimes
@@ -404,6 +523,36 @@ function handle(string $method, string $route, array $body, array $query, string
         return [202, dispatchJob($state, $profile, 'frankenphp-upgrade', ['app' => $body['app'] ?? null])];
     }
 
+    // The audit trail: the API's own and the server's ledger
+    require_once __DIR__.'/audit.php';
+    if (($answer = demoAuditRoute($method, $route, $query, $s, $profile)) !== null) {
+        if ($answer[0] >= 400) {
+            throw new DemoHttpError($answer[0], (string) ($answer[1]['error'] ?? 'Error'));
+        }
+
+        return $answer;
+    }
+
+    // AWS and Lambda for the apps of a server
+    require_once __DIR__.'/aws.php';
+    if (($answer = demoAwsRoute($method, $route, $body, $s, $state, $profile)) !== null) {
+        if ($answer[0] >= 400) {
+            throw new DemoHttpError($answer[0], (string) ($answer[1]['error'] ?? 'Error'));
+        }
+
+        return $answer;
+    }
+
+    // Notifications: channels, triggers, how they are written (not on the staging profile)
+    require_once __DIR__.'/notifications.php';
+    if (($answer = demoNotificationsRoute($method, $route, $body, $s, $profile)) !== null) {
+        if ($answer[0] >= 400) {
+            throw new DemoHttpError($answer[0], (string) ($answer[1]['error'] ?? 'Error'));
+        }
+
+        return $answer;
+    }
+
     // SMTP
     if ($r('/smtp(/enable|/disable|/test)?')) {
         return smtpRoute($method, $p(1), $body, $s);
@@ -467,7 +616,7 @@ function handle(string $method, string $route, array $body, array $query, string
 
     // Backups: the status, the setup on the server, destinations — S3 buckets
     // and SFTP servers on a par — the encryption key and the retention (Cipi 5.19)
-    if ($r('/backups(/runs|/destinations|/destinations/test|/destinations/[a-z0-9_-]+(?:/key)?|/config|/key|/key/rotate|/prune)?')) {
+    if ($r('/backups(/_demo|/runs|/destinations|/destinations/test|/destinations/[a-z0-9_-]+(?:/key)?|/config|/key|/key/rotate|/prune|/profiles|/profiles/[a-z0-9-]+(?:/enable|/disable)?)?')) {
         return backupsRoute($method, $p(1), $body, $s, $state, $profile);
     }
     // How the server updates Cipi (Cipi 5.18): signature check and delay
@@ -491,6 +640,11 @@ function handle(string $method, string $route, array $body, array $query, string
     // IP whitelist
     if ($r('/ip-whitelist(/allow-all)?')) {
         return ipWhitelistRoute($method, $p(1), $body, $s);
+    }
+
+    // Metrics: the last minute, the history, uptime, events, the collector's settings
+    if ($r('/metrics(/series|/uptime|/events|/settings|/heartbeat|/heartbeat/test)?')) {
+        return metricsRoute($method, $p(1), $body, $query, $s);
     }
 
     throw new DemoHttpError(404, "No demo route for {$method} /api{$route}");
@@ -577,10 +731,12 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
 
             return $job('preview-create', ['branch' => $branch, 'keep' => (bool) ($body['keep'] ?? false), 'db' => (string) ($body['db'] ?? 'empty')]);
         case $sub === '/run-commands' && $method === 'GET':
-            $type = $isNode ? 'node' : ($isCustom ? 'custom' : 'laravel');
+            $type = $isNode ? 'node' : (in_array($info['framework'] ?? null, ['symfony', 'wordpress'], true) ? $info['framework'] : ($isCustom ? 'custom' : 'laravel'));
 
             return [200, ['data' => ['app' => $name, 'type' => $type, 'commands' => ['composer', 'npm', 'php', 'node', 'wp', 'git', 'ls', 'du'], 'suggested' => match ($type) {
                 'node' => ['npm ci', 'npm run build', 'npm ls --depth=0', 'node --version', 'du -sh .'],
+                'symfony' => ['php bin/console about', 'php bin/console cache:clear', 'php bin/console doctrine:migrations:status', 'php bin/console messenger:stats', 'php bin/console debug:router', 'composer install --no-dev --no-interaction'],
+                'wordpress' => ['wp core version', 'wp plugin list', 'wp theme list', 'wp cache flush', 'wp cron event list', 'wp option get siteurl'],
                 'custom' => ['ls -al', 'du -sh .', 'git status', 'composer install --no-dev --no-interaction', 'php -v'],
                 default => ['composer install --no-dev --no-interaction', 'composer dump-autoload --optimize', 'npm ci', 'npm run build', 'ls -al', 'du -sh .'],
             }]]];
@@ -871,6 +1027,32 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
             $info['page_cache'] = ['exclude' => pageCacheExclude($body['exclude'])] + ($info['page_cache'] ?? []);
 
             return [200, ['data' => pageCacheView($name, $info, $s)]];
+        // The cookies of its own that keep a request out of the cache: the whole list, cache on or off (API 1.63+ / Cipi 5.35.0+).
+        case $sub === '/cache/cookies' && $method === 'PUT':
+            if ($isNode) {
+                throw new DemoHttpError(422, "'{$name}' is a Node app: its pages come from its own server, and the page cache is written for PHP apps");
+            }
+            if (! is_array($body['cookies'] ?? null)) {
+                throw new DemoHttpError(422, 'The cookies field must be present.');
+            }
+            $info['page_cache'] = ['cookies' => pageCacheCookies($body['cookies'])] + ($info['page_cache'] ?? []);
+
+            return [200, ['data' => pageCacheView($name, $info, $s)]];
+        // The app's PHP settings: `cipi ini list --app=<app> --json`, set and unset as jobs (API 1.63+ / Cipi 5.35.0+).
+        case $sub === '/ini' && $method === 'GET':
+            if ($isNode) {
+                throw new DemoHttpError(422, "'{$name}' is a Node app: it has no PHP settings");
+            }
+
+            return [200, ['data' => demoIniView($s, $name)]];
+        case $sub === '/ini' && $method === 'PUT':
+            if ($isNode) {
+                throw new DemoHttpError(422, "'{$name}' is a Node app: it has no PHP settings");
+            }
+
+            return $job('app-ini-set', ['settings' => demoIniSettings($body['settings'] ?? null)]);
+        case $sub === '/ini' && $method === 'DELETE':
+            return $job('app-ini-unset', ['keys' => demoIniKeys($body['keys'] ?? $query['keys'] ?? null)]);
         case $sub === '/cache/clear' && $method === 'POST':
             $cleared = (int) (pageCacheView($name, $info, $s)['files'] ?? 0);
             if (isset($info['page_cache'])) {
@@ -1138,6 +1320,30 @@ function appRoute(string $method, string $sub, string $name, array $body, array 
             }
 
             return [200, ['data' => ['app' => $name, 'enabled' => $sub === '/search/enable']]];
+    }
+
+    if ($method === 'GET' && $sub === '/status') {
+        return [200, ['data' => demoAppStatus($name, $a, $s)]];
+    }
+    if ($method === 'GET' && $sub === '/sbom') {
+        return [200, demoAppSbom($name, $a, (string) ($query['format'] ?? 'summary'), ! empty($query['dev']))];
+    }
+    if ($method === 'GET' && $sub === '/metrics') {
+        return [200, ['data' => demoSeries($name, array_filter(explode(',', (string) ($query['metrics'] ?? ''))), (string) ($query['range'] ?? '24h'), $a)]];
+    }
+    if ($sub === '/disable-functions') {
+        $a['disable_functions'] ??= [];
+        if ($method === 'POST') {
+            $names = array_values(array_filter(array_map('strval', (array) ($body['functions'] ?? [])), fn ($f) => preg_match('/^[a-z_][a-z0-9_]*$/', $f) === 1));
+            if ($names === []) {
+                throw new DemoHttpError(422, 'Name at least one PHP function to disable.');
+            }
+
+            return $job('app-disable-functions', ['functions' => $names]);
+        }
+        if ($method === 'GET') {
+            return [200, ['data' => ['app' => $name, 'functions' => $a['disable_functions'], 'suggested' => ['exec', 'passthru', 'shell_exec', 'system', 'proc_open', 'popen']]]];
+        }
     }
 
     throw new DemoHttpError(404, "No demo route for {$method} /api/apps/{$name}{$sub}");
@@ -1596,15 +1802,42 @@ function backupsRoute(string $method, string $sub, array $body, array &$s, array
         'encryption_key' => 'q8Vd2kLx0Rf7Tn3Yb6Wm1Pz9Hs4Gc5Ja8Ue2Io7Kl0Mn3Bv6Cx9Zq1Wd4Ef7Rt2Yu',
         'profile_to' => ['local', 's3'], 'configured_at' => null,
     ];
+    // The demo's own reset (dev/screenshots.py): backups as the server starts, not set up on staging.
+    if ($sub === '/_demo' && $method === 'DELETE') {
+        unset($s['backup_demo']);
+
+        return [200, ['data' => ['reset' => true]]];
+    }
     $b = &$s['backup_demo'];
     $apps = array_keys($s['apps']);
     $dbs = array_map(fn ($a) => ['engine' => 'mariadb', 'name' => $a], array_values(array_filter($apps, fn ($a) => empty($s['apps'][$a]['info']['node']))));
+    // Cipi 6 servers keep the buckets of Cipi Storage in a profile: every profile has a `buckets` list there.
+    $six = $profile !== 'staging';
     $profiles = $b['profile_to'] === null ? [] : [[
-        'name' => 'nightly', 'enabled' => true, 'scope' => 'all', 'apps' => '*', 'databases' => '*', 'every' => '1d', 'cron' => '0 2 * * *',
-        'destinations' => $b['profile_to'], 'keep_days' => 14, 'encrypt' => ($b['configured_at'] ?? null) === null, 'running' => false,
+        'name' => 'nightly', 'enabled' => true, 'scope' => 'all', 'apps' => ['*'], 'databases' => ['*'], 'every' => '1d', 'cron' => '0 2 * * *', 'interval_seconds' => 86400,
+        'destinations' => $b['profile_to'], 'retention' => ['keep' => 0, 'days' => 14, 'weeks' => 0], 'encrypt' => ($b['configured_at'] ?? null) === null, 'running' => false,
         'last' => ($b['configured_at'] ?? null) === null ? ['status' => 'ok', 'epoch' => time() - 6 * 3600, 'detail' => 'ok'] : ['status' => null, 'epoch' => null, 'detail' => null],
-        'covers' => ['apps' => $apps, 'databases' => $dbs],
-    ]];
+    ] + ($six ? ['buckets' => []] : [])];
+    // Profiles made or changed from the panel: kept over the generated ones.
+    foreach ($b['profiles'] ?? [] as $name => $made) {
+        $at = array_search($name, array_column($profiles, 'name'), true);
+        if ($made === null) {
+            if ($at !== false) { array_splice($profiles, $at, 1); }
+        } elseif ($at !== false) {
+            $profiles[$at] = $made + $profiles[$at];
+        } else {
+            $profiles[] = $made;
+        }
+    }
+    $globs = fn (array $list, string $name) => (bool) array_filter($list, fn ($g) => fnmatch((string) $g, $name));
+    foreach ($profiles as &$pr) {
+        $sc = $pr['scope'] ?? 'all';
+        $pr['covers'] = [
+            'apps' => in_array($sc, ['all', 'files'], true) ? array_values(array_filter($apps, fn ($a) => $globs((array) ($pr['apps'] ?? []), $a))) : [],
+            'databases' => in_array($sc, ['all', 'db'], true) ? array_values(array_filter($dbs, fn ($d) => $globs((array) ($pr['databases'] ?? []), $d['name']))) : [],
+        ];
+    }
+    unset($pr);
     $dests = array_map(function ($d) use ($profiles) {
         $d['profiles'] = array_values(array_map(fn ($p) => $p['name'], array_filter($profiles, fn ($p) => in_array($d['name'], $p['destinations'], true))));
 
@@ -1770,6 +2003,67 @@ function backupsRoute(string $method, string $sub, array $body, array &$s, array
         }
     }
 
+    // Profiles: what `cipi backup profile create|edit|delete|enable|disable` would do, with the API's checks.
+    if (preg_match('#^/profiles(?:/([a-z0-9-]+)(/enable|/disable)?)?$#', $sub, $pm)) {
+        $name = $pm[1] ?? (string) ($body['name'] ?? '');
+        $exists = in_array($name, array_column($profiles, 'name'), true);
+        if (! empty($pm[2]) && $method === 'POST') {
+            if (! $exists) { throw new DemoHttpError(404, "No profile '{$name}'"); }
+            $b['profiles'][$name] = ['enabled' => $pm[2] === '/enable'] + ($b['profiles'][$name] ?? []);
+
+            return [200, ['data' => ['name' => $name, 'enabled' => $pm[2] === '/enable']]];
+        }
+        if ($method === 'DELETE') {
+            if (! $exists) { throw new DemoHttpError(404, "No profile '{$name}'"); }
+            $b['profiles'][$name] = null;
+
+            return [200, ['data' => ['deleted' => $name]]];
+        }
+        $errors = [];
+        $scopes = $six ? ['all', 'files', 'db', 'storage'] : ['all', 'files', 'db'];
+        if (isset($body['scope']) && ! in_array($body['scope'], $scopes, true)) {
+            $errors['scope'] = ['scope must be one of: '.implode(', ', $scopes)];
+        }
+        if (array_key_exists('buckets', $body)) {
+            if (! $six) {
+                $errors['buckets'] = ['buckets (of Cipi Storage) needs Cipi 6.0.0+ on the server (cipi self-update)'];
+            } else {
+                foreach ((array) $body['buckets'] as $g) {
+                    if (! is_string($g) || ! preg_match('/^[a-z0-9.*-]{1,63}$/', $g)) { $errors['buckets'] = ["Invalid entry '".(is_string($g) ? $g : '?')."' in buckets"]; }
+                }
+            }
+        }
+        if ($errors !== []) {
+            return [422, ['message' => 'The given data was invalid.', 'errors' => $errors]];
+        }
+        $fields = array_intersect_key($body, array_flip(['scope', 'apps', 'databases', 'exclude_databases', 'exclude_tables', 'exclude_paths', 'buckets', 'destinations', 'encrypt', 'cron']));
+        if (isset($body['every'])) {
+            $fields['every'] = $body['every'];
+            $fields['interval_seconds'] = ['30m' => 1800, '1h' => 3600, '6h' => 21600, '12h' => 43200, '1d' => 86400, '7d' => 604800][$body['every']] ?? 86400;
+        }
+        if (isset($body['keep']) || isset($body['keep_days']) || isset($body['keep_weeks'])) {
+            $fields['retention'] = ['keep' => (int) ($body['keep'] ?? 0), 'days' => (int) ($body['keep_days'] ?? 0), 'weeks' => (int) ($body['keep_weeks'] ?? 0)];
+        }
+        $scope = $fields['scope'] ?? ($exists ? ($profiles[array_search($name, array_column($profiles, 'name'), true)]['scope'] ?? 'all') : 'all');
+        $keep = $fields['buckets'] ?? ($exists ? (array) ($profiles[array_search($name, array_column($profiles, 'name'), true)]['buckets'] ?? []) : []);
+        if ($scope === 'storage' && $keep === []) {
+            return [422, ['message' => "--scope=storage needs the buckets to keep: --buckets=media (or '*' for every one)"]];
+        }
+        if ($method === 'POST') {
+            if ($exists) { return [422, ['message' => "A profile '{$name}' exists already"]]; }
+            $b['profiles'][$name] = ['name' => $name, 'enabled' => true, 'scope' => 'all', 'apps' => ['*'], 'databases' => ['*'], 'running' => false, 'last' => ['status' => null, 'epoch' => null, 'detail' => null]]
+                + ($six ? ['buckets' => []] : []) + $fields;
+            $b['profiles'][$name] = $fields + $b['profiles'][$name];
+
+            return [201, ['data' => ['name' => $name]]];
+        }
+        if ($method === 'PUT') {
+            if (! $exists) { throw new DemoHttpError(404, "No profile '{$name}'"); }
+            $b['profiles'][$name] = $fields + ($b['profiles'][$name] ?? []);
+
+            return [200, ['data' => ['name' => $name]]];
+        }
+    }
     throw new DemoHttpError(404, "No demo route for {$method} /api/backups{$sub}");
 }
 
@@ -1832,13 +2126,23 @@ function firewallRoute(string $method, string $action, array $body, array &$s, a
         return preg_match('/^(\d{1,5})(?::(\d{1,5}))?$/', (string) $v, $m) && (int) $m[1] >= 1 && (int) $m[1] <= 65535 ? (string) $v : null;
     };
     $done = function (string $message) use (&$fw): array {
-        return [200, ['data' => $fw, 'message' => $message]];
+        $out = $fw;
+        if (($GLOBALS['profile'] ?? null) !== 'staging' && isset($out['real_ip'])) {
+            $out['real_ip']['sources'] = demoRealIpSources();   // as the server's status has it (Cipi 6)
+        }
+
+        return [200, ['data' => $out, 'message' => $message]];
     };
 
     if ($action === '' && $method === 'GET') {
         $fw['real_ip'] ??= demoFirewall()['real_ip'];
+        // Cipi 6: every source nginx can be told it is behind (not on the older staging server).
+        $out = $fw;
+        if (($GLOBALS['profile'] ?? null) !== 'staging') {
+            $out['real_ip']['sources'] = demoRealIpSources();
+        }
 
-        return [200, ['data' => $fw]];
+        return [200, ['data' => $out]];
     }
     if ($action === '/real-ip' || $action === '/real-ip/refresh') {
         $fw['real_ip'] ??= demoFirewall()['real_ip'];
@@ -2095,6 +2399,12 @@ function runJob(array &$s, string $type, array $p): array
     $a = $app !== null && isset($s['apps'][$app]) ? $s['apps'][$app] : null;
     $domain = $a['info']['domain'] ?? '';
     $ts = gmdate('Y-m-d H:i:s');
+
+    if (str_starts_with($type, 'six:')) {
+        require_once __DIR__.'/six.php';
+
+        return demoSixJob($s, substr($type, 4), $p);
+    }
 
     switch ($type) {
         case 'app-create':
@@ -2358,7 +2668,7 @@ function runJob(array &$s, string $type, array $p): array
             $name = $p['name'];
             $engine = $p['engine'] ?: 'mariadb';
             $pass = randomSecret(24);
-            $s['dbs'][] = ['engine' => $engine, 'name' => $name, 'user' => $name, 'size' => '0.02 MB'];
+            $s['dbs'][] = array_filter(['engine' => $engine, 'name' => $name, 'user' => $name, 'size' => '0.02 MB', 'app' => $p['app'] ?? null]);
             $url = ($engine === 'pgsql' ? 'postgresql' : 'mysql')."://{$name}:{$pass}@127.0.0.1:".($engine === 'pgsql' ? 5432 : 3306)."/{$name}";
 
             return [true, "→ Creating database '{$name}' on ".engineLabel($engine)."...\n\n  Engine: {$engine}  Database: {$name}  User: {$name}  Password: {$pass}\n  URL: {$url}\n\n✓ Database created", ['engine' => $engine, 'database' => $name, 'user' => $name, 'password' => $pass, 'url' => $url]];
@@ -2370,7 +2680,10 @@ function runJob(array &$s, string $type, array $p): array
             return [true, "→ Backing up '{$p['name']}'...\n  ✓ Dump compressed (gzip -6)\n  Backup: {$file}\n\n✓ Backup completed", ['file' => $file]];
 
         case 'db-restore':
-            return [true, "→ Restoring '{$p['name']}' from {$p['file']}...\n  ✓ Pre-restore snapshot saved\n  ✓ Import finished\n\n✓ Database '{$p['name']}' restored successfully", ['database' => $p['name'], 'restored' => true]];
+            $from = empty($p['uploaded']) ? $p['file'] : 'the uploaded dump '.basename($p['file']);
+            $gone = empty($p['uploaded']) ? '' : "  ✓ Uploaded dump deleted\n";
+
+            return [true, "→ Restoring '{$p['name']}' from {$from}...\n  ✓ Pre-restore snapshot saved\n  ✓ Import finished\n{$gone}\n✓ Database '{$p['name']}' restored successfully", ['database' => $p['name'], 'restored' => true]];
 
         case 'db-password':
             $pass = randomSecret(24);
@@ -2473,6 +2786,73 @@ function runJob(array &$s, string $type, array $p): array
                 ? [true, "→ Installing {$p['package']}: {$list}\n  ✓ apt packages\n\n✓ {$p['package']} installed", ['package' => $p['package'], 'installed' => true]]
                 : [true, "→ Removing {$p['package']}: {$list}\n  ✓ Nothing else needs them\n\n✓ {$p['package']} removed", ['package' => $p['package'], 'installed' => false]];
 
+        case 'php-ini-set':
+        case 'app-ini-set':
+            // As `cipi ini set` and the API's parser: what was written, what was raised with it, which PHP-FPM restarted.
+            $own = $type === 'app-ini-set';
+            $where = $own ? "app '{$app}'" : 'server-wide, FPM + CLI';
+            $lines = [];
+            $raised = [];
+            foreach ($p['settings'] as $key => $value) {
+                if ($own) {
+                    $s['apps'][$app]['info']['ini'][$key] = $value;
+                } else {
+                    $s['php_ini'][$key] = $value;
+                }
+                $lines[] = "  ✓ {$key} = {$value}  ({$where})";
+            }
+            // An upload size takes the body and the memory with it when they would cap it.
+            if (isset($p['settings']['upload_max_filesize'])) {
+                $upload = $p['settings']['upload_max_filesize'];
+                $now = array_column(demoIniView($s, $own ? $app : null)['settings'], 'value', 'key');
+                foreach (['post_max_size', 'memory_limit'] as $with) {
+                    $has = demoIniBytes((string) ($now[$with] ?? ''));
+                    if ($has !== -1 && $has < demoIniBytes($upload)) {
+                        if ($own) {
+                            $s['apps'][$app]['info']['ini'][$with] = $upload;
+                        } else {
+                            $s['php_ini'][$with] = $upload;
+                        }
+                        $raised[$with] = $upload;
+                        $lines[] = "  [INFO] {$with} was {$now[$with]}, below upload_max_filesize={$upload} — raising it to {$upload} as well";
+                    }
+                }
+            }
+            $versions = $own ? [(string) ($s['apps'][$app]['info']['php'] ?? '')] : array_values(array_column((array) $s['php']['versions'], 'version'));
+            foreach ($versions as $version) {
+                $lines[] = "  ✓ php{$version}-fpm restarted";
+            }
+
+            return [true, implode("\n", $lines), ['scope' => $own ? 'app' : 'server'] + ($own ? ['app' => $app] : []) + ['settings' => $p['settings'], 'raised' => $raised, 'restarted' => $versions]];
+
+        case 'php-ini-unset':
+        case 'app-ini-unset':
+            $own = $type === 'app-ini-unset';
+            $lines = [];
+            foreach ($p['keys'] as $key) {
+                if ($own) {
+                    unset($s['apps'][$app]['info']['ini'][$key]);
+                    $lines[] = "  ✓ {$key} removed for '{$app}' — it follows the server's value again";
+                } else {
+                    unset($s['php_ini'][$key]);
+                    $lines[] = "  ✓ {$key} removed server-wide — PHP's own default again";
+                }
+            }
+            $versions = $own ? [(string) ($s['apps'][$app]['info']['php'] ?? '')] : array_values(array_column((array) $s['php']['versions'], 'version'));
+            foreach ($versions as $version) {
+                $lines[] = "  ✓ php{$version}-fpm restarted";
+            }
+
+            return [true, implode("\n", $lines), ['scope' => $own ? 'app' : 'server'] + ($own ? ['app' => $app] : []) + ['unset' => array_values($p['keys']), 'restarted' => $versions]];
+
+        case 'app-disable-functions':
+            $have = (array) ($s['apps'][$app]['disable_functions'] ?? []);
+            $s['apps'][$app]['disable_functions'] = array_values(array_unique(array_merge($have, (array) $p['functions'])));
+            $version = (string) ($s['apps'][$app]['info']['php'] ?? '');
+
+            return [true, "  ✓ disable_functions of '{$app}': ".implode(', ', $s['apps'][$app]['disable_functions'])."\n  ✓ php{$version}-fpm restarted",
+                ['app' => $app, 'functions' => $s['apps'][$app]['disable_functions'], 'restarted' => [$version]]];
+
         case 'php-install':
             $v = $p['version'];
             foreach ($s['php']['versions'] as $row) {
@@ -2545,6 +2925,16 @@ function runJob(array &$s, string $type, array $p): array
             unset($svc);
 
             return [true, "→ Restarting {$p['service']}...\n  ✓ {$p['service']} active (running)", ['service' => $p['service'], 'restarted' => true]];
+
+        case 'aws-install':
+            $s['aws'] = ['installed' => true, 'guard' => true, 'installed_at' => time()] + ($s['aws'] ?? []);
+
+            return [true, "→ Role of the instance: cipi-server\n  ✓ may create users under /cipi/ with the boundary cipi-app-boundary\n→ Instance metadata: reachable by root only\n  ✓ firewall rule written\n✓ AWS is set up on this server", ['installed' => true]];
+
+        case 'serverless-setup':
+            $s['aws'] = ['sls' => true, 'sls_at' => time(), 'nat' => $p['nat']] + ($s['aws'] ?? []);
+
+            return [true, "→ Subnet of the functions: 172.31.201.0/26\n  ✓ in place\n→ Security groups\n  ✓ the functions reach this server, and nothing else does\n→ Way out: ".($p['nat'] === 'gateway' ? 'a NAT gateway' : 'through this server')."\n→ Proxy for offloaded routes\n  ✓ running\n✓ Lambda is set up on this server", ['setup' => true, 'nat' => $p['nat']]];
 
         case 'server-domain-set':
             $s['server_domain'] = $p['domain'];
@@ -2882,7 +3272,7 @@ function deployKeyView(array &$s, string $name): array
 
 function publicApp(array $info, bool $show): array
 {
-    $keys = ['app', 'domain', 'php', 'branch', 'env', 'repository', 'aliases', 'engine', 'octane', 'octane_port', 'node', 'node_mode', 'node_version', 'www_redirect', 'redirect', 'redirects', 'proxies', 'force_https', 'suspended', 'basic_auth', 'created_at'];
+    $keys = ['app', 'domain', 'php', 'branch', 'env', 'repository', 'aliases', 'engine', 'octane', 'octane_port', 'node', 'node_mode', 'node_version', 'framework', 'www_redirect', 'redirect', 'redirects', 'proxies', 'force_https', 'suspended', 'basic_auth', 'created_at'];
     if ($show) {
         $keys = array_merge($keys, ['custom', 'docroot', 'horizon']);
     }
@@ -2933,6 +3323,155 @@ function pageCacheExclude(array $paths): array
     return $out;
 }
 
+/** The cookies of its own an app keeps out of its cache, with `cipi cache`'s rule: a name, or the start of one with a * at its end. */
+function pageCacheCookies(array $names): array
+{
+    if (count($names) > 20) {
+        throw new DemoHttpError(422, 'cookies: 20 names at most — one with a * covers many (pll_*)');
+    }
+    $out = [];
+    foreach ($names as $name) {
+        if (! is_string($name) || preg_match('/^[A-Za-z0-9_-]{1,64}\*?$/', $name) !== 1) {
+            throw new DemoHttpError(422, 'cookies: a name is letters, digits, _ and -, 64 characters at most, with a * at its end for every name that starts so (pll_*)');
+        }
+        if (! in_array(strtolower($name), array_map('strtolower', $out), true)) {
+            $out[] = $name;
+        }
+    }
+
+    return $out;
+}
+
+/** The settings `cipi ini` writes: key => [type, description, PHP's own default]. */
+function demoIniCatalog(): array
+{
+    return [
+        'memory_limit' => ['size', 'Memory a single request may allocate', '128M'],
+        'upload_max_filesize' => ['size', 'Largest accepted uploaded file', '2M'],
+        'post_max_size' => ['size', 'Largest POST body (must be >= upload_max_filesize)', '8M'],
+        'max_execution_time' => ['int', 'Seconds a request may run', '30'],
+        'max_input_time' => ['int', 'Seconds spent parsing request input', '60'],
+        'max_input_vars' => ['int', 'Maximum input variables per request', '1000'],
+        'max_file_uploads' => ['int', 'Maximum files in a single upload', '20'],
+        'default_socket_timeout' => ['int', 'Default timeout for socket streams', '60'],
+        'date.timezone' => ['tz', 'Default timezone', 'UTC'],
+        'display_errors' => ['flag', 'Print errors in the response (keep Off in production)', 'Off'],
+        'log_errors' => ['flag', 'Write errors to the error log', 'On'],
+        'output_buffering' => ['int', 'Output buffer size in bytes (0 = off)', '4096'],
+        'zlib.output_compression' => ['flag', 'gzip output from PHP itself', 'Off'],
+        'session.gc_maxlifetime' => ['int', 'Session lifetime in seconds', '1440'],
+        'realpath_cache_size' => ['size', 'Realpath cache size', '4096K'],
+        'realpath_cache_ttl' => ['int', 'Realpath cache lifetime in seconds', '120'],
+        'expose_php' => ['flag', 'Advertise PHP in the X-Powered-By header', 'On'],
+        'opcache.enable' => ['flag', 'Enable OPcache', 'On'],
+        'opcache.enable_cli' => ['flag', 'Enable OPcache for the CLI SAPI', 'Off'],
+        'opcache.memory_consumption' => ['int', 'OPcache memory in megabytes', '128'],
+        'opcache.interned_strings_buffer' => ['int', 'OPcache interned strings buffer in megabytes', '8'],
+        'opcache.max_accelerated_files' => ['int', 'Maximum files OPcache keeps', '10000'],
+        'opcache.validate_timestamps' => ['flag', 'Re-check files for changes (Off in production)', 'On'],
+        'opcache.revalidate_freq' => ['int', 'Seconds between timestamp checks', '2'],
+        'opcache.jit' => ['jit', 'JIT mode (off, tracing, function, or a 4-digit spec)', 'disable'],
+        'opcache.jit_buffer_size' => ['size', 'JIT buffer size', '64M'],
+    ];
+}
+
+/** What `cipi ini list [--app=<app>] --json` answers: each setting with its value and who set it. */
+function demoIniView(array $s, ?string $app): array
+{
+    $server = (array) ($s['php_ini'] ?? []);
+    $info = $app !== null ? (array) ($s['apps'][$app]['info'] ?? []) : [];
+    $own = (array) ($info['ini'] ?? []);
+    $settings = [];
+    foreach (demoIniCatalog() as $key => [$type, $description, $default]) {
+        [$value, $source] = match (true) {
+            isset($server[$key]) => [$server[$key], 'server'],
+            isset(DEMO_INI_CIPI[$key]) => [DEMO_INI_CIPI[$key], 'cipi'],
+            default => [$default, 'default'],
+        };
+        $row = ['key' => $key, 'type' => $type, 'description' => $description];
+        $settings[] = $app === null
+            ? $row + ['value' => $value, 'source' => $source, 'set' => isset($server[$key])]
+            : $row + ['value' => $own[$key] ?? $value, 'source' => isset($own[$key]) ? 'app' : $source, 'set' => isset($own[$key]), 'server_value' => $value];
+    }
+    $versions = array_values(array_column((array) ($s['php']['versions'] ?? []), 'version'));
+
+    return [
+        'scope' => $app === null ? 'server' : 'app', 'app' => $app,
+        'php' => $app === null ? (string) ($s['php']['default'] ?? end($versions)) : (string) ($info['php'] ?? ''),
+        'versions' => $versions, 'fpm' => $app === null || empty($info['octane']), 'settings' => $settings,
+    ];
+}
+
+/** key => value pairs as `cipi ini set` takes them: a setting of the catalog, a value of its type. */
+function demoIniSettings(mixed $settings): array
+{
+    if (! is_array($settings) || $settings === []) {
+        throw new DemoHttpError(422, 'settings: an object of setting => value, one at least');
+    }
+    $catalog = demoIniCatalog();
+    $out = [];
+    foreach ($settings as $key => $value) {
+        if (! is_string($key) || ! isset($catalog[$key])) {
+            throw new DemoHttpError(422, "settings: '".(is_string($key) ? $key : '?')."' is not a setting Cipi writes (GET /php/ini/keys)");
+        }
+        $value = is_scalar($value) ? trim((string) $value) : '';
+        $ok = match ($catalog[$key][0]) {
+            'size' => preg_match('/^(-1|[0-9]+[KkMmGg]?)$/', $value) === 1,
+            'int' => preg_match('/^-?[0-9]+$/', $value) === 1,
+            'flag' => in_array(strtolower($value), ['on', 'off', '1', '0', 'true', 'false', 'yes', 'no'], true),
+            'tz' => in_array($value, timezone_identifiers_list(DateTimeZone::ALL_WITH_BC), true),
+            default => preg_match('/^(off|on|disable|tracing|function|[0-9]{4})$/i', $value) === 1,
+        };
+        if (! $ok) {
+            throw new DemoHttpError(422, "settings: '{$value}' is not a value {$key} takes");
+        }
+        $out[$key] = $catalog[$key][0] === 'flag' ? (in_array(strtolower($value), ['on', '1', 'true', 'yes'], true) ? 'On' : 'Off') : $value;
+    }
+
+    return $out;
+}
+
+/** The names `cipi ini unset` takes: settings of the catalog. */
+function demoIniKeys(mixed $keys): array
+{
+    $keys = is_string($keys) ? [$keys] : $keys;
+    if (! is_array($keys) || $keys === []) {
+        throw new DemoHttpError(422, 'keys: a list of settings, one at least');
+    }
+    foreach ($keys as $key) {
+        if (! is_string($key) || ! isset(demoIniCatalog()[$key])) {
+            throw new DemoHttpError(422, 'keys: not a setting Cipi writes (GET /php/ini/keys)');
+        }
+    }
+
+    return array_values(array_unique($keys));
+}
+
+/** A php.ini size in bytes; -1 is no limit. */
+function demoIniBytes(string $size): int
+{
+    if ($size === '-1' || preg_match('/^([0-9]+)([KkMmGg]?)$/', $size, $m) !== 1) {
+        return -1;
+    }
+
+    return (int) $m[1] * ['' => 1, 'k' => 1024, 'm' => 1048576, 'g' => 1073741824][strtolower($m[2])];
+}
+
+/** `cipi nginx real-ip sources --json`. */
+function demoRealIpSources(): array
+{
+    return [
+        ['id' => 'cloudflare', 'kind' => 'cdn', 'header' => 'CF-Connecting-IP', 'label' => 'Cloudflare (proxy or tunnel)'],
+        ['id' => 'proxy', 'kind' => 'proxy', 'header' => 'X-Forwarded-For', 'label' => 'A proxy or load balancer of your own'],
+        ['id' => 'tunnel', 'kind' => 'tunnel', 'header' => 'X-Forwarded-For', 'label' => "A tunnel's agent on this server (ngrok, Tailscale Funnel, frp)"],
+        ['id' => 'fastly', 'kind' => 'cdn', 'header' => 'Fastly-Client-IP', 'label' => 'Fastly'],
+        ['id' => 'bunny', 'kind' => 'cdn', 'header' => 'X-Real-IP', 'label' => 'bunny.net'],
+        ['id' => 'cloudfront', 'kind' => 'cdn', 'header' => 'X-Forwarded-For', 'label' => 'Amazon CloudFront'],
+        ['id' => 'url', 'kind' => 'cdn', 'header' => 'X-Forwarded-For', 'label' => 'Addresses from a list of your own (a URL)'],
+        ['id' => 'proxy-protocol', 'kind' => 'proxy', 'header' => 'proxy_protocol', 'label' => 'PROXY protocol (a tunnel or balancer that forwards TCP)'],
+    ];
+}
+
 /** What `cipi cache <app> status --json` answers; the pages on disk grow with the minutes since the cache was emptied. */
 function pageCacheView(string $name, array $info, array $s = []): array
 {
@@ -2946,11 +3485,16 @@ function pageCacheView(string $name, array $info, array $s = []): array
         'enabled' => (bool) $cache['enabled'], 'active' => $cache['enabled'] && empty($info['suspended']),
         'ttl' => $cache['ttl'], 'ttl_seconds' => $seconds, 'size' => $cache['size'], 'clear_on_deploy' => (bool) $cache['clear_on_deploy'],
         'exclude' => array_values((array) $cache['exclude']), 'exclude_max' => 50,
+        'cookies' => array_values((array) ($cache['cookies'] ?? [])), 'cookies_max' => 20,
         'storage' => (string) $cache['storage'], 'in_memory' => $cache['enabled'] && $cache['storage'] === 'memory',
         'memory' => ['tmpfs_mb' => demoTmpfsMb((string) $cache['size']), 'ram_mb' => DEMO_RAM_MB, 'share_percent' => 25, 'limit_mb' => DEMO_RAM_MB / 4, 'others_mb' => demoMemoryCommitted($s, $name, 'page')],
         'files' => $files, 'bytes' => $files * 41800, 'path' => "/var/cache/nginx/cipi/{$name}",
         'suspended' => ! empty($info['suspended']), 'clear_command' => "sudo /usr/local/bin/cipi-cache-clear {$name}",
-    ];
+    ] + (($GLOBALS['profile'] ?? null) === 'staging' ? [] : [
+        // Cipi 6: the app's own tracking parameters, and warming after a purge or a deploy.
+        'params' => array_values((array) ($cache['params'] ?? ($name === 'shop' ? ['ref', 'mc_eid'] : []))), 'params_max' => 20,
+        'warm' => (bool) ($cache['warm'] ?? $name === 'shop'), 'warm_max' => (int) ($cache['warm_max'] ?? 30),
+    ]);
 }
 
 /** The tmpfs a page cache of this size takes in memory: the size and a quarter more, 32 MB at least. */
@@ -3466,6 +4010,26 @@ function loadState(string $path): array
     return ['servers' => require __DIR__.'/fixtures.php', 'jobs' => []];
 }
 
+/** A database as `GET /dbs` lists it: with the app it belongs to — its own, one it was linked to — and how. */
+function demoDbRow(array $db, array $s): array
+{
+    $own = isset($s['apps'][$db['name']]);
+    $linked = ! $own && isset($db['app']) && isset($s['apps'][$db['app']]);
+
+    return [
+        'engine' => $db['engine'], 'name' => $db['name'], 'user' => $db['user'] ?? $db['name'], 'size' => $db['size'] ?? null,
+        'app' => $own ? $db['name'] : ($linked ? $db['app'] : null),
+        'link' => $own ? 'own' : ($linked ? 'linked' : null),
+    ];
+}
+
+function demoUuid(): string
+{
+    $hex = bin2hex(random_bytes(16));
+
+    return sprintf('%s-%s-4%s-a%s-%s', substr($hex, 0, 8), substr($hex, 8, 4), substr($hex, 13, 3), substr($hex, 17, 3), substr($hex, 20, 12));
+}
+
 function saveState(string $path, array $state): void
 {
     file_put_contents($path.'.tmp', json_encode($state, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
@@ -3511,5 +4075,364 @@ function demoAcme(string $profile): array
 
     return ['ca' => 'custom', 'server' => 'https://ca.internal.example.com:9000/acme/acme/directory', 'eab' => false, 'eab_kid' => null,
         'set_at' => '2026-12-15T09:00:00Z', 'reachable' => true, 'error' => null, 'certificates' => ['shopstg.example.net', 'panel.staging.example.net']];
+}
+
+// ── Metrics (cipi metrics): invented, steady figures for the demo ────────────
+
+/** A number in [0, 1) that is always the same for the same words: the demo's figures do not jump at every read. */
+function demoNoise(string ...$parts): float
+{
+    return (hexdec(substr(md5(implode('|', $parts)), 0, 7)) % 100000) / 100000;
+}
+
+/** How busy the hour is, 0.25 at night to 1 in the afternoon. */
+function demoDayCurve(int $ts): float
+{
+    $hour = ($ts % 86400) / 3600;
+
+    return 0.25 + 0.75 * max(0.0, sin(($hour - 6) / 24 * 2 * M_PI)) ** 0.8;
+}
+
+/** One figure of a metric at a minute, for the server (subject "host") or an app. */
+function demoMetricAt(string $subject, string $metric, int $ts, array $app = []): ?float
+{
+    $slot = intdiv($ts, 300);
+    $n = demoNoise($subject, $metric, (string) $slot);
+    $day = demoDayCurve($ts);
+    $weight = 0.4 + demoNoise($subject, 'weight') * 1.6;    // how big the app is
+    $info = $app['info'] ?? [];
+    $isNode = ! empty($info['node']);
+
+    if ($subject === 'host') {
+        return match ($metric) {
+            'cpu' => round(8 + 30 * $day + 9 * $n, 1),
+            'mem' => round(57 + 6 * $day + 2 * $n, 1),
+            'mem_used_mb' => round(4600 + 500 * $day + 160 * $n),
+            'load1' => round(0.25 + 1.2 * $day + 0.35 * $n, 2),
+            'disk' => 43.0,
+            'net_rx' => round(40000 + 900000 * $day * (0.6 + 0.8 * $n)),
+            'net_tx' => round(90000 + 2400000 * $day * (0.6 + 0.8 * $n)),
+            'swap' => 3.0,
+            default => null,
+        };
+    }
+
+    $req = round((6 + 220 * $day * (0.7 + 0.6 * $n)) * $weight);
+    $slow = demoNoise($subject, 'slow', (string) intdiv($ts, 3600)) > 0.96;
+    $hasHealth = ! empty($app['health']['enabled']);
+
+    return match ($metric) {
+        'req' => $req,
+        'http_5xx' => demoNoise($subject, '5xx', (string) $slot) > 0.93 ? (float) (1 + (int) (3 * $n)) : 0.0,
+        'http_ms' => $hasHealth ? round((70 + 60 * $day + 40 * $n) * ($slow ? 3.2 : 1)) : null,
+        'http_ok' => $hasHealth ? 1.0 : null,
+        'cpu' => round((2 + 22 * $day * (0.6 + 0.8 * $n)) * min(1.6, $weight), 1),
+        'mem_mb' => round((150 + 70 * $day + 25 * $n) * (0.7 + 0.4 * $weight)),
+        'fpm_procs' => $isNode || ! empty($info['octane']) ? null : (float) max(2, round(2 + 6 * $day * $weight * (0.6 + 0.6 * $n))),
+        'fpm_max' => $isNode || ! empty($info['octane']) ? null : 12.0,
+        'fpm_saturated' => $isNode || ! empty($info['octane']) ? null : (demoNoise($subject, 'sat', (string) $slot) > 0.985 ? 1.0 : 0.0),
+        'workers_up' => $isNode || ! empty($info['custom']) ? null : 2.0,
+        'workers_total' => $isNode || ! empty($info['custom']) ? null : 2.0,
+        default => null,
+    };
+}
+
+/** ~240 points of [ts, avg, max] per metric, as `cipi metrics series` gives them. */
+function demoSeries(string $subject, array $metrics, string $range, array $app = []): array
+{
+    $seconds = ['1h' => 3600, '6h' => 21600, '24h' => 86400, '7d' => 604800, '30d' => 2592000][$range] ?? 86400;
+    $step = max(60, (int) (ceil($seconds / 240 / 60) * 60));
+    $to = intdiv(time(), $step) * $step;
+    $from = $to - $seconds;
+    $series = [];
+    foreach ($metrics as $metric) {
+        $points = [];
+        for ($t = $from; $t <= $to; $t += $step) {
+            $v = demoMetricAt($subject, $metric, $t, $app);
+            if ($v === null) {
+                continue;
+            }
+            // The peak of the points a rollup stands for: a little over their average.
+            $peak = $step > 60 ? round($v * (1.08 + 0.25 * demoNoise($subject, $metric, 'peak', (string) $t)), 2) : $v;
+            $points[] = [$t, $v, $peak];
+        }
+        $series[$metric] = $points;
+    }
+
+    return ['subject' => $subject, 'range' => $range, 'step' => $step, 'from' => $from, 'to' => $to, 'series' => $series];
+}
+
+/** The days of the last month an app answered its healthcheck, in percent; a day or two below 100. */
+function demoUptimeDays(string $app): array
+{
+    $today = intdiv(time(), 86400);
+    $days = [];
+    for ($i = 29; $i >= 0; $i--) {
+        $day = $today - $i;
+        $n = demoNoise($app, 'uptime', (string) $day);
+        $days[] = [$day * 86400, $n > 0.95 ? round(97.5 + 2 * demoNoise($app, 'dip', (string) $day), 2) : ($n > 0.88 ? 99.93 : 100.0)];
+    }
+
+    return $days;
+}
+
+function demoMetricsEvents(array $s, ?string $app): array
+{
+    $now = intdiv(time(), 60) * 60;
+    $events = [];
+    foreach ($s['apps'] as $name => $a) {
+        if ($app !== null && $app !== $name) {
+            continue;
+        }
+        foreach (array_slice($a['audit'] ?? [], 0, 4) as $record) {
+            $ts = strtotime((string) ($record['ts'] ?? '')) ?: 0;
+            if ($ts > 0) {
+                $failed = ($record['event'] ?? '') === 'failed';
+                $events[] = ['ts' => $ts, 'source' => 'deploy', 'subject' => $name, 'status' => $failed ? 'crit' : 'ok',
+                    'summary' => 'deploy — release '.($record['release'] ?? '?').($failed ? ' failed' : ' is live')];
+            }
+        }
+        if (! empty($a['health']['enabled']) && demoNoise($name, 'incident') > 0.5) {
+            $at = $now - 3600 * (5 + (int) (40 * demoNoise($name, 'incident-at')));
+            $events[] = ['ts' => $at, 'source' => 'health', 'subject' => $name, 'status' => 'crit', 'summary' => 'down — HTTP 502 from '.($a['health']['url'] ?? '')];
+            $events[] = ['ts' => $at + 240, 'source' => 'health', 'subject' => $name, 'status' => 'ok', 'summary' => 'back up — after 4 min'];
+        }
+    }
+    if ($app === null) {
+        $events[] = ['ts' => $now - 3600 * 9, 'source' => 'monitor', 'subject' => 'disk', 'status' => 'warn', 'summary' => '/ at 81%: above the 80% threshold'];
+        $events[] = ['ts' => $now - 3600 * 7, 'source' => 'monitor', 'subject' => 'disk', 'status' => 'ok', 'summary' => '/ back to 43% after the log rotation'];
+    }
+    usort($events, fn ($x, $y) => $y['ts'] <=> $x['ts']);
+
+    return $events;
+}
+
+function metricsRoute(string $method, string $sub, array $body, array $query, array &$s): array
+{
+    $s['metrics'] ??= [
+        'enabled' => true, 'probe' => true,
+        'retention' => ['raw_days' => 7, 'rollup_days' => 30, 'resolution_minutes' => 15, 'events_days' => 90],
+        'heartbeat' => ['enabled' => false, 'every' => 1],
+        'openmetrics' => ['enabled' => false],
+    ];
+    $m = &$s['metrics'];
+    $now = intdiv(time(), 60) * 60;
+    $appName = isset($query['app']) && is_string($query['app']) && isset($s['apps'][$query['app']]) ? $query['app'] : null;
+
+    if ($method === 'GET' && $sub === '') {
+        $apps = [];
+        foreach ($s['apps'] as $name => $a) {
+            $health = ! empty($a['health']['enabled']) ? ['url' => $a['health']['url'], 'expect' => (int) ($a['health']['expect'] ?? 200)] : null;
+            $values = [];
+            foreach (['cpu', 'mem_mb', 'req', 'http_5xx', 'http_ms', 'http_ok', 'fpm_procs', 'fpm_max', 'workers_up', 'workers_total'] as $metric) {
+                $v = demoMetricAt($name, $metric, $now, $a);
+                if ($v !== null) {
+                    $values[$metric] = $v;
+                }
+            }
+            if ($health !== null) {
+                $values['http_code'] = $health['expect'];
+            }
+            $days = array_column(demoUptimeDays($name), 1);
+            $spark = [];
+            for ($t = $now - 3540; $t <= $now; $t += 60) {
+                $spark[] = demoMetricAt($name, 'req', $t, $a);
+            }
+            $apps[] = [
+                'app' => $name,
+                'suspended' => ! empty($a['info']['suspended']),
+                'health' => $health,
+                'values' => $values,
+                'uptime' => $health ? ['24h' => end($days), '7d' => round(array_sum(array_slice($days, -7)) / 7, 2), '30d' => round(array_sum($days) / count($days), 2)] : [],
+                'spark' => ['req' => $spark],
+            ];
+        }
+        $host = [];
+        foreach (['cpu', 'mem', 'mem_used_mb', 'load1', 'disk', 'net_rx', 'net_tx', 'swap'] as $metric) {
+            $host[$metric] = demoMetricAt('host', $metric, $now);
+        }
+
+        return [200, ['data' => [
+            'collector' => ['enabled' => (bool) $m['enabled'], 'sqlite' => true, 'last_run' => $m['enabled'] ? $now : $now - 7200],
+            'host' => ['ts' => $now, 'values' => $host],
+            'apps' => $apps,
+        ]]];
+    }
+    if ($method === 'GET' && $sub === '/series') {
+        return [200, ['data' => demoSeries('host', array_filter(explode(',', (string) ($query['metrics'] ?? ''))), (string) ($query['range'] ?? '24h'))]];
+    }
+    if ($method === 'GET' && $sub === '/events') {
+        return [200, ['data' => ['events' => array_slice(demoMetricsEvents($s, $appName), 0, max(1, min(500, (int) ($query['limit'] ?? 100))))]]];
+    }
+    if ($method === 'GET' && $sub === '/uptime') {
+        $one = function (string $name) use ($s): array {
+            $days = demoUptimeDays($name);
+            $pcts = array_column($days, 1);
+            $uptime = round(array_sum($pcts) / count($pcts), 3);
+            $down = (int) round((100 - $uptime) / 100 * 30 * 1440);
+
+            return ['app' => $name, 'days' => $days, 'uptime' => $uptime, 'checks' => 30 * 1440, 'down_minutes' => $down,
+                'avg_ms' => demoMetricAt($name, 'http_ms', intdiv(time(), 300) * 300, $s['apps'][$name]), 'incidents' => $down > 0 ? max(1, intdiv($down, 12)) : 0,
+                'events' => array_values(array_filter(demoMetricsEvents($s, $name), fn ($e) => $e['source'] === 'health'))];
+        };
+        if ($appName !== null) {
+            return [200, ['data' => empty($s['apps'][$appName]['health']['enabled']) ? [] : $one($appName)]];
+        }
+        $rows = [];
+        foreach ($s['apps'] as $name => $a) {
+            if (! empty($a['health']['enabled'])) {
+                $rows[] = array_diff_key($one($name), ['events' => true]);
+            }
+        }
+
+        return [200, ['data' => ['apps' => $rows]]];
+    }
+    if ($sub === '/settings') {
+        if ($method !== 'GET') {
+            foreach (['enabled', 'probe'] as $flag) {
+                if (array_key_exists($flag, $body)) {
+                    $m[$flag] = (bool) $body[$flag];
+                }
+            }
+            foreach (['raw_days' => [1, 90], 'rollup_days' => [1, 400], 'resolution_minutes' => [5, 60], 'events_days' => [7, 730]] as $key => [$min, $max]) {
+                if (isset($body[$key])) {
+                    $m['retention'][$key] = max($min, min($max, (int) $body[$key]));
+                }
+            }
+        }
+
+        return [200, ['data' => $m + ['database' => ['bytes' => 18874368, 'samples' => 10080, 'rollups' => 2880, 'events' => 214]]]];
+    }
+    if ($sub === '/heartbeat') {
+        if ($method === 'DELETE') {
+            $m['heartbeat'] = ['enabled' => false, 'every' => 1];
+        } else {
+            $url = (string) ($body['url'] ?? '');
+            if (! preg_match('#^https://[^/\s]+#', $url, $hm)) {
+                throw new DemoHttpError(422, 'The heartbeat URL must be an https:// address.');
+            }
+            $m['heartbeat'] = ['enabled' => true, 'every' => max(1, min(60, (int) ($body['every'] ?? 1))), 'url_host' => parse_url($url, PHP_URL_HOST), 'last_ok' => true, 'last_code' => 200];
+        }
+
+        return [200, ['data' => $m['heartbeat']]];
+    }
+    if ($method === 'POST' && $sub === '/heartbeat/test') {
+        return [200, ['data' => ['code' => 200, 'host' => $m['heartbeat']['url_host'] ?? '', 'ok' => true]]];
+    }
+
+    throw new DemoHttpError(404, "No demo route for {$method} /api/metrics{$sub}");
+}
+
+// ── App → Health and SBOM (cipi app status, cipi app sbom) ───────────────────
+
+/** How the app is doing inside: scheduler, processes, databases, Valkey, what its .env gets wrong. */
+function demoAppStatus(string $name, array $a, array $s): array
+{
+    $info = $a['info'];
+    $isNode = ! empty($info['node']);
+    $isCustom = ! empty($info['custom']);
+    $isLaravel = ! $isNode && ! $isCustom;
+    $now = time();
+    $checks = [];
+    if ($isLaravel && ($a['env']['APP_DEBUG'] ?? 'false') === 'true') {
+        $checks[] = ['check' => 'app_debug', 'level' => 'crit', 'message' => 'APP_DEBUG=true in production: errors show the code, the queries and the environment to every visitor.'];
+    }
+    if ($isLaravel && ($a['env']['LOG_LEVEL'] ?? '') === 'debug') {
+        $checks[] = ['check' => 'log_level', 'level' => 'warn', 'message' => 'LOG_LEVEL=debug: the log grows by megabytes a day.'];
+    }
+    if ($isLaravel && ($a['env']['SESSION_DRIVER'] ?? '') === 'file') {
+        $checks[] = ['check' => 'session_driver', 'level' => 'info', 'message' => 'SESSION_DRIVER=file: sessions are lost at every deploy. Valkey keeps them.'];
+    }
+    $processes = [];
+    if ($isLaravel) {
+        $processes[] = ['name' => "{$name}-worker-default:{$name}-worker-default_00", 'role' => 'queue worker', 'state' => 'RUNNING'];
+        $processes[] = ['name' => "{$name}-worker-default:{$name}-worker-default_01", 'role' => 'queue worker', 'state' => 'RUNNING'];
+        if (! empty($info['octane'])) {
+            $processes[] = ['name' => "{$name}-octane", 'role' => 'octane', 'state' => 'RUNNING'];
+        }
+    } elseif ($isNode && ($info['node_mode'] ?? '') === 'ssr') {
+        $processes[] = ['name' => "{$name}-node", 'role' => 'node server', 'state' => 'RUNNING'];
+    }
+    $databases = [];
+    if ($isLaravel) {
+        $databases[] = ['name' => $name, 'engine' => $info['engine'] ?? 'mariadb', 'bytes' => (int) (48e6 + 9e8 * demoNoise($name, 'db')), 'tables' => 24 + (int) (60 * demoNoise($name, 'tables'))];
+    }
+    foreach ((array) ($info['databases'] ?? []) as $db) {
+        $databases[] = ['name' => $db['name'] ?? '', 'engine' => $db['engine'] ?? 'mariadb', 'bytes' => (int) (2e7 + 2e8 * demoNoise((string) ($db['name'] ?? ''), 'db')), 'tables' => 12];
+    }
+
+    return [
+        'app' => $name,
+        'checked_at' => gmdate('c', $now),
+        'summary' => ['crit' => count(array_filter($checks, fn ($c) => $c['level'] === 'crit')), 'warn' => count(array_filter($checks, fn ($c) => $c['level'] === 'warn'))],
+        'checks' => $checks,
+        'scheduler' => $isLaravel
+            ? ['state' => 'ok', 'enabled' => true, 'last_run' => gmdate('c', $now - 23), 'age_seconds' => 23, 'last_exit' => 0]
+            : ['state' => 'n/a', 'enabled' => false],
+        'processes' => $processes,
+        'databases' => $databases,
+        'valkey' => $isLaravel ? [
+            'reachable' => true, 'target' => (($s['valkey'][$name] ?? 'shared') === 'own') ? 'own' : 'shared', 'port' => (($s['valkey'][$name] ?? 'shared') === 'own') ? 6381 : 6379,
+            'used_memory' => (int) (6e6 + 4e7 * demoNoise($name, 'valkey')), 'maxmemory' => 268435456, 'keys' => 900 + (int) (9000 * demoNoise($name, 'keys')),
+        ] : null,
+    ];
+}
+
+/** What the release is made of, as `cipi app sbom` reads it from the lock files: a summary, or a CycloneDX / SPDX document. */
+function demoAppSbom(string $name, array $a, string $format, bool $dev): array
+{
+    $info = $a['info'];
+    $isNode = ! empty($info['node']);
+    $composer = [
+        ['laravel/framework', 'v13.2.0', 'MIT'], ['laravel/octane', 'v2.9.1', 'MIT'], ['laravel/horizon', 'v5.33.0', 'MIT'], ['laravel/scout', 'v10.15.2', 'MIT'],
+        ['livewire/livewire', 'v3.6.4', 'MIT'], ['filament/filament', 'v4.1.3', 'MIT'], ['spatie/laravel-permission', '6.21.0', 'MIT'], ['spatie/laravel-medialibrary', '11.13.0', 'MIT'],
+        ['guzzlehttp/guzzle', '7.10.0', 'MIT'], ['monolog/monolog', '3.9.0', 'MIT'], ['nesbot/carbon', '3.10.1', 'MIT'], ['symfony/http-foundation', 'v7.3.4', 'MIT'],
+        ['league/flysystem', '3.30.0', 'MIT'], ['meilisearch/meilisearch-php', 'v1.15.0', 'MIT'], ['cipi/agent', '2.4.0', 'MIT'], ['ramsey/uuid', '4.9.0', 'MIT'],
+    ];
+    $composerDev = [['phpunit/phpunit', '12.3.8', 'BSD-3-Clause'], ['laravel/pint', 'v1.24.0', 'MIT'], ['fakerphp/faker', 'v1.24.1', 'MIT'], ['mockery/mockery', '1.6.12', 'BSD-3-Clause']];
+    $npm = [['vite', '7.1.5', 'MIT'], ['tailwindcss', '4.1.13', 'MIT'], ['alpinejs', '3.15.0', 'MIT'], ['axios', '1.12.2', 'MIT'], ['laravel-vite-plugin', '2.0.1', 'MIT']];
+    if ($isNode) {
+        $composer = $composerDev = [];
+        $npm = [['next', '15.5.3', 'MIT'], ['react', '19.1.1', 'MIT'], ['react-dom', '19.1.1', 'MIT'], ['tailwindcss', '4.1.13', 'MIT'], ['zod', '4.1.8', 'MIT'], ['typescript', '5.9.2', 'Apache-2.0']];
+    }
+    $components = [];
+    foreach ($composer as [$n, $v, $l]) {
+        [$group, $pkg] = explode('/', $n);
+        $components[] = ['ecosystem' => 'composer', 'group' => $group, 'name' => $pkg, 'version' => $v, 'licenses' => [$l], 'purl' => "pkg:composer/{$n}@{$v}", 'dev' => false];
+    }
+    if ($dev) {
+        foreach ($composerDev as [$n, $v, $l]) {
+            [$group, $pkg] = explode('/', $n);
+            $components[] = ['ecosystem' => 'composer', 'group' => $group, 'name' => $pkg, 'version' => $v, 'licenses' => [$l], 'purl' => "pkg:composer/{$n}@{$v}", 'dev' => true];
+        }
+    }
+    foreach ($npm as [$n, $v, $l]) {
+        $components[] = ['ecosystem' => 'npm', 'group' => '', 'name' => $n, 'version' => $v, 'licenses' => [$l], 'purl' => "pkg:npm/{$n}@{$v}", 'dev' => false];
+    }
+    $release = (string) (($a['audit'][0]['release'] ?? null) ?: '1');
+    $commit = (string) ($a['audit'][0]['commit'] ?? '');
+    $counts = [];
+    foreach ($components as $c) {
+        $counts[$c['ecosystem']] = ($counts[$c['ecosystem']] ?? 0) + 1;
+    }
+
+    if ($format === 'cyclonedx') {
+        return ['bomFormat' => 'CycloneDX', 'specVersion' => '1.6', 'version' => 1,
+            'metadata' => ['timestamp' => gmdate('c'), 'component' => ['type' => 'application', 'name' => $name, 'version' => $release]],
+            'components' => array_map(fn ($c) => ['type' => 'library', 'name' => ($c['group'] !== '' ? $c['group'].'/' : '').$c['name'], 'version' => $c['version'], 'purl' => $c['purl'],
+                'licenses' => array_map(fn ($l) => ['license' => ['id' => $l]], $c['licenses'])], $components)];
+    }
+    if ($format === 'spdx') {
+        return ['spdxVersion' => 'SPDX-2.3', 'dataLicense' => 'CC0-1.0', 'SPDXID' => 'SPDXRef-DOCUMENT', 'name' => "{$name}-{$release}",
+            'creationInfo' => ['created' => gmdate('c'), 'creators' => ['Tool: cipi']],
+            'packages' => array_map(fn ($c, $i) => ['SPDXID' => 'SPDXRef-Package-'.$i, 'name' => ($c['group'] !== '' ? $c['group'].'/' : '').$c['name'], 'versionInfo' => $c['version'],
+                'licenseConcluded' => implode(' OR ', $c['licenses']), 'downloadLocation' => 'NOASSERTION'], $components, array_keys($components))];
+    }
+
+    return ['data' => [
+        'app' => $name, 'release' => $release, 'commit' => $commit, 'generated_at' => gmdate('c'),
+        'sources' => array_values(array_filter([$composer ? 'composer.lock' : null, 'package-lock.json'])),
+        'total' => count($components), 'counts' => $counts, 'components' => $components, 'warnings' => [],
+    ]];
 }
 

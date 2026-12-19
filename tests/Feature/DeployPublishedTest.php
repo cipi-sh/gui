@@ -2,11 +2,11 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
+use CipiGui\Screens\AppDetail;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -65,7 +65,7 @@ class DeployPublishedTest extends TestCase
         // What cipi/api returns for Cipi < 5.8.1: exit 1, the success line as the error.
         $this->job = ['status' => 'failed', 'exit_code' => 1, 'output' => self::PUBLISHED, 'result' => ['error' => 'Deploy completed  (release 4, 11s)']];
 
-        $component = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy');
+        $component = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'deploy');
         $reads = $this->auditReads;
 
         $component->call('deploy')->call('pollJob')
@@ -73,8 +73,8 @@ class DeployPublishedTest extends TestCase
             ->assertSet('jobRunning', false)
             ->assertSet('activeJobError', 'The release is live, but cipi deploy exited with code 1 afterwards without saying why. '
                 .'Check the deploy log. Cipi before 5.8.1 exits 1 after every successful deploy: run sudo cipi self-update on the server.')
-            ->assertSee('The release is live, but the command then failed')
-            ->assertSee('What to check')
+            ->assertPageSays('The release is live, but the command then failed')
+            ->assertPageSays('What to check')
             ->assertSee('nothing was rolled back')
             ->assertDontSee('The job failed')
             ->assertDontSee('Deploy troubleshooting')
@@ -89,9 +89,9 @@ class DeployPublishedTest extends TestCase
         $this->job = ['status' => 'failed', 'exit_code' => 1, 'output' => self::PUBLISHED
             ."\n\n→ Post-deploy steps (cipi.yml)...\n\e[0;31m[ERROR]\e[0m Post-deploy: 1 of 2 failed (warn)\n[WARN] Post-deploy steps failed — see the deploy log."];
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('deploy')->call('pollJob')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('deploy')->call('pollJob')
             ->assertSet('activeJobError', 'The release is live, but cipi deploy exited with code 1 afterwards: Post-deploy: 1 of 2 failed (warn)')
-            ->assertSee('The release is live, but the command then failed');
+            ->assertPageSays('The release is live, but the command then failed');
     }
 
     #[Test]
@@ -100,10 +100,10 @@ class DeployPublishedTest extends TestCase
         $this->job = ['status' => 'failed', 'exit_code' => 1, 'result' => ['error' => 'Permission denied (publickey).'],
             'output' => "➤ Executing task deploy:update_code\n\e[0;31m[ERROR]\e[0m Permission denied (publickey)."];
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('deploy')->call('pollJob')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('deploy')->call('pollJob')
             ->assertSet('activeJobError', 'Permission denied (publickey).')
-            ->assertSee('The job failed')
-            ->assertSee('Deploy troubleshooting')
+            ->assertPageSays('The job failed')
+            ->assertPageSays('Deploy troubleshooting')
             ->assertDontSee('The release is live');
     }
 
@@ -112,7 +112,7 @@ class DeployPublishedTest extends TestCase
     {
         $this->job = ['status' => 'completed', 'exit_code' => 0, 'output' => self::PUBLISHED, 'result' => ['app' => 'shop', 'deployed' => true]];
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('deploy')->call('pollJob')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('deploy')->call('pollJob')
             ->assertSet('activeJobStatus', 'completed')
             ->assertSet('activeJobError', null)
             ->assertDontSee('The release is live, but');

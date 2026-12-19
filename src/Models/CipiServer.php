@@ -184,4 +184,25 @@ class CipiServer extends Model
 
         $this->forceFill(['last_error' => $message])->save();
     }
+
+    /**
+     * What a page reads of a server: its name and address, how it is doing.
+     * Never its token, nor what it gives Cloudflare Access.
+     *
+     * @return array<string, mixed>
+     */
+    public function forPage(): array
+    {
+        return [
+            'id' => (int) $this->id,
+            'name' => (string) $this->name,
+            'host' => $this->host,
+            'url' => $this->base_url,
+            'ip' => $this->ip ?: null,
+            'machine_name' => $this->machine_name,
+            'is_active' => (bool) $this->is_active,
+            'error' => $this->last_error ? (string) $this->last_error : null,
+            'last_connected_at' => $this->last_connected_at?->toIso8601String(),
+        ];
+    }
 }

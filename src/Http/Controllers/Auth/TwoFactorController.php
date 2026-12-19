@@ -6,6 +6,7 @@ use CipiGui\Services\AuthThrottle;
 use CipiGui\Services\OidcClient;
 use CipiGui\Services\Passkeys;
 use CipiGui\Services\TwoFactorService;
+use Inertia\Inertia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -24,9 +25,15 @@ class TwoFactorController
             return redirect()->route('cipi-gui.dashboard');
         }
 
-        return view('cipi-gui::auth.2fa', [
+        return Inertia::render('auth/two-factor', [
             'totp' => (bool) ($user->two_factor_enabled ?? false),
             'passkey' => Passkeys::enabled() && Passkeys::has($user),
+            'urls' => [
+                'verify' => route('cipi-gui.2fa.verify', [], false),
+                'passkeyOptions' => route('cipi-gui.2fa.passkey.options', [], false),
+                'passkey' => route('cipi-gui.2fa.passkey', [], false),
+                'logout' => route('cipi-gui.logout', [], false),
+            ],
         ]);
     }
 
@@ -78,13 +85,19 @@ class TwoFactorController
             $request->session()->put(TwoFactorService::SETUP_SECRET, $secret);
         }
 
-        return view('cipi-gui::auth.2fa-setup', [
+        return Inertia::render('auth/two-factor-setup', [
             'email' => (string) ($user->email ?? ''),
             'secret' => $secret,
             'qrCodeSvg' => $twoFactor->qrCodeSvg($user, $secret),
             'sso' => OidcClient::configured(),
             'ssoLabel' => OidcClient::label(),
             'passkeys' => Passkeys::enabled() && Passkeys::ready(),
+            'urls' => [
+                'enable' => route('cipi-gui.2fa.enable', [], false),
+                'passkeyOptions' => route('cipi-gui.passkeys.register.options', [], false),
+                'passkeyRegister' => route('cipi-gui.passkeys.register', [], false),
+                'logout' => route('cipi-gui.logout', [], false),
+            ],
         ]);
     }
 

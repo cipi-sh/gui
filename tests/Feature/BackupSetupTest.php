@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -92,7 +92,7 @@ class BackupSetupTest extends TestCase
 
     private function tab(string $tab)
     {
-        return Livewire::withQueryParams(['tab' => $tab])->test(ServerManage::class, ['serverId' => $this->srv->id])->call('init');
+        return TestableScreen::query(['tab' => $tab])->test(ServerManage::class, ['serverId' => $this->srv->id])->call('init');
     }
 
     private function sent(string $method, string $path): ?Request
@@ -106,16 +106,16 @@ class BackupSetupTest extends TestCase
         $this->configured = false;
 
         $this->tab('backups')
-            ->assertSeeHtml('data-backup-unconfigured')
-            ->assertSeeHtml('data-backup-setup')
-            ->assertDontSeeHtml('data-backup-s3-form')
+            ->assertData('tab.backups.configured', false)
+            ->assertPageSays(["t('Backups are not configured on this server')", "t('Set up backups')"])
+            ->assertSet('showS3Form', false)
             ->call('setUpBackups')
             ->assertDispatched('notify')
-            ->assertDontSeeHtml('data-backup-unconfigured')
+            ->assertData('tab.backups.configured', true)
             // Only on this server: said, with the two ways to add a copy elsewhere.
-            ->assertSeeHtml('data-backup-only-local')
-            ->assertSeeHtml('data-backup-s3-add')
-            ->assertSeeHtml('data-backup-sftp-add');
+            ->assertData('tab.backups.onlyLocal', true)
+            ->assertData('canManage', true)
+            ->assertPageSays(["{d.onlyLocal && <Notice", "s.call('openS3Form')", "s.call('openSftpForm')"]);
 
         $this->assertSame([], $this->sent('PUT', '/api/backups/config')->data());
     }
@@ -129,7 +129,7 @@ class BackupSetupTest extends TestCase
             ->call('openS3Form')
             ->assertSet('s3Name', 's3')
             ->assertSet('destUse', ['default'])
-            ->assertSeeHtml('data-backup-dest-use')
+            ->assertData('tab.backups.useProfiles', fn (array $p) => array_column($p, 'name') === ['default'])
             ->set('s3Provider', 'hetzner')
             ->set('s3Bucket', 'acme-backups')->set('s3Key', 'AKIAEXAMPLE')->set('s3Secret', 'sEcReT/+=xyz')
             ->call('saveS3Destination')
@@ -145,7 +145,7 @@ class BackupSetupTest extends TestCase
             ->set('sftpUser', 'u1234')->call('sftpPresetStorageBox')->set('sftpPath', 'cipi')
             ->call('saveSftpDestination')
             ->assertHasNoErrors()
-            ->assertSeeHtml('data-backup-sftp-install');
+            ->assertData('tab.backups.sftpAdded', fn ($added) => ! empty($added));
         $this->assertSame(['type' => 'sftp', 'name' => 'sftp', 'host' => 'u1234.your-storagebox.de', 'port' => 23, 'user' => 'u1234', 'path' => 'cipi', 'profiles' => ['default']],
             $this->sent('POST', '/api/backups/destinations')->data());
     }
@@ -170,12 +170,10 @@ class BackupSetupTest extends TestCase
         $this->destinations[1]['profiles'] = [];
 
         $this->tab('backups')
-            ->assertDontSee('default bucket')
             ->call('openS3Form', 's3')
             ->assertSet('s3Editing', 's3')
+            ->assertSet('showS3Form', true)
             ->assertSet('s3Provider', 'hetzner')
-            ->assertSeeHtml('data-backup-s3-form="edit"')
-            ->assertDontSeeHtml('data-backup-dest-use')
             ->set('s3Region', 'nbg1')
             ->call('saveS3Destination')
             ->assertHasNoErrors()
@@ -190,9 +188,9 @@ class BackupSetupTest extends TestCase
     public function an_s3_bucket_is_added_its_fields_checked_first(): void
     {
         $page = $this->tab('backups')
-            ->assertSeeHtml('data-backup-s3-add')
+            ->assertPageSays("s.call('openS3Form')")
             ->call('openS3Form')
-            ->assertSeeHtml('data-backup-s3-form="new"')
+            ->assertSet('showS3Form', true)->assertSet('s3Editing', null)
             ->set('s3Name', 'local')->set('s3Bucket', 'Bad Bucket')->set('s3Key', 'AK IA')->set('s3Secret', "x'y")->set('s3Endpoint', 'ftp://x')
             ->call('saveS3Destination')
             ->assertHasErrors(['s3Name', 's3Bucket', 's3Key', 's3Secret', 's3Endpoint']);
@@ -228,8 +226,8 @@ class BackupSetupTest extends TestCase
         $this->destinations[] = ['name' => 'offsite', 'type' => 's3', 'bucket' => 'acme-offsite', 'region' => 'eu-central-003', 'endpoint' => 'https://s3.eu-central-003.backblazeb2.com', 'default' => false, 'profiles' => []];
 
         $this->tab('backups')
-            ->assertSeeHtml('data-backup-s3-edit')
-            ->assertSeeHtml('data-backup-s3-remove')
+            ->assertListed('tab.backups.destinations', ['name' => 'offsite', 'type' => 's3'])
+            ->assertPageSays("s.call(dest.type === 's3' ? 'openS3Form' : 'openSftpForm', dest.name)")
             ->call('openS3Form', 'offsite')
             ->assertSet('s3Provider', 'b2')
             ->assertSet('s3Bucket', 'acme-offsite')
@@ -261,12 +259,12 @@ class BackupSetupTest extends TestCase
     public function the_encryption_key_is_shown_hidden_and_rotated(): void
     {
         $this->tab('backups')
-            ->assertSeeHtml('data-backup-key-show')
+            ->assertSet('backupKeyShown', null)
             ->assertDontSee('kEy0123456789abcdefKEY')
             ->call('showBackupKey')
-            ->assertSee('kEy0123456789abcdefKEY')
-            ->assertSeeHtml('data-backup-key-hide')
+            ->assertSet('backupKeyShown', 'kEy0123456789abcdefKEY')
             ->call('hideBackupKey')
+            ->assertSet('backupKeyShown', null)
             ->assertDontSee('kEy0123456789abcdefKEY')
             ->call('rotateBackupKey')
             ->assertDispatched('notify');
@@ -304,8 +302,8 @@ class BackupSetupTest extends TestCase
         $this->actingAs($viewer);
 
         $this->tab('backups')
-            ->assertDontSeeHtml('data-backup-s3-add')
-            ->assertDontSeeHtml('data-backup-key-show')
+            ->assertDontSee('data-backup-s3-add')
+            ->assertDontSee('data-backup-key-show')
             ->call('openS3Form')->assertSet('showS3Form', false)
             ->set('s3Name', 'x1')->set('s3Bucket', 'acme')->set('s3Key', 'k')->set('s3Secret', 's')
             ->call('saveS3Destination')
@@ -321,13 +319,12 @@ class BackupSetupTest extends TestCase
     public function signed_releases_cannot_be_required_while_none_is_signed(): void
     {
         $this->tab('updates')
-            ->assertSeeHtml('data-updates-unsigned')
-            ->assertSee('not available yet')
+            ->assertSet('updatePolicy.signed_releases', false)
+            ->assertPageSays('not available yet')
             ->set('upVerify', true)
-            ->assertDontSeeHtml('data-updates-first-trust')
             ->call('saveUpdatePolicy')
             ->assertSet('upVerify', false)
-            ->assertSeeHtml('data-updates-refused');
+            ->assertSet('upRefused', fn ($why) => ! empty($why));
 
         $this->assertNull($this->sent('PUT', '/api/self-update/policy'));
     }

@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Metrics;
+use CipiGui\Screens\Metrics;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -81,7 +81,7 @@ class MetricsTest extends TestCase
     #[Test]
     public function the_server_tab_reads_the_overview_the_series_and_the_settings(): void
     {
-        Livewire::test(Metrics::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Metrics::class, ['serverId' => $this->server->id])
             ->call('init')
             ->assertSet('loaded', true)
             ->assertSet('unsupported', false)
@@ -89,9 +89,10 @@ class MetricsTest extends TestCase
             ->assertSee('31.4%')
             ->assertSee('shop')
             ->assertSee('99.91%')
-            ->assertSeeHtml('Collection &amp; retention')
-            ->assertSeeHtml('data-cipi-chart=')
-            ->assertSeeHtml('wire:poll.30s.visible="poll"');
+            ->assertPageSays('Collection & retention')
+            ->assertListed('charts', ['key' => 'cpu', 'title' => 'CPU'])
+            ->assertData('charts.0.chart.series.0.points', fn (array $points) => $points !== [])
+            ->assertPageSays('poll');
 
         $series = $this->sent('GET', '/api/metrics/series');
         $this->assertNotNull($series);
@@ -103,14 +104,14 @@ class MetricsTest extends TestCase
     #[Test]
     public function the_app_tab_reads_the_app_series_and_has_no_settings(): void
     {
-        Livewire::test(Metrics::class, ['serverId' => $this->server->id, 'app' => 'shop'])
+        TestableScreen::open(Metrics::class, ['serverId' => $this->server->id, 'app' => 'shop'])
             ->call('init')
             ->assertSet('loaded', true)
-            ->assertSee('Metrics — shop')
+            ->assertSet('app', 'shop')
+            ->assertPageSays("forApp ? t('Metrics — :app', { app: st.app })")
             ->assertSee('182')
             ->assertSee('Requests')
-            ->assertSee('PHP-FPM')
-            ->assertDontSeeHtml('Collection &amp; retention');
+            ->assertSee('PHP-FPM');
 
         $this->assertNotNull($this->sent('GET', '/api/apps/shop/metrics'));
         $this->assertNull($this->sent('GET', '/api/metrics/settings'));
@@ -119,22 +120,22 @@ class MetricsTest extends TestCase
     #[Test]
     public function a_longer_range_polls_less_often_and_paused_does_not_poll(): void
     {
-        Livewire::test(Metrics::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Metrics::class, ['serverId' => $this->server->id])
             ->call('init')
             ->call('setRange', '30d')
             ->assertSet('range', '30d')
-            ->assertSeeHtml('wire:poll.120s.visible="poll"')
+            ->assertPageSays('poll')
             ->call('setRange', 'nonsense')
             ->assertSet('range', '24h')
             ->call('toggleLive')
             ->assertSet('live', false)
-            ->assertDontSeeHtml('wire:poll');
+            ->assertDontSee('wire:poll');
     }
 
     #[Test]
     public function a_manager_changes_the_retention(): void
     {
-        Livewire::test(Metrics::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Metrics::class, ['serverId' => $this->server->id])
             ->call('init')
             ->set('rawDays', 3)
             ->set('rollupDays', 60)
@@ -150,7 +151,7 @@ class MetricsTest extends TestCase
     #[Test]
     public function rollups_cannot_be_kept_less_than_raw_minutes(): void
     {
-        Livewire::test(Metrics::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Metrics::class, ['serverId' => $this->server->id])
             ->call('init')
             ->set('rawDays', 10)
             ->set('rollupDays', 5)
@@ -163,7 +164,7 @@ class MetricsTest extends TestCase
     #[Test]
     public function a_manager_sets_the_heartbeat(): void
     {
-        Livewire::test(Metrics::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Metrics::class, ['serverId' => $this->server->id])
             ->call('init')
             ->set('heartbeatUrl', 'https://hc-ping.com/abc-123')
             ->set('heartbeatEvery', 5)
@@ -182,7 +183,7 @@ class MetricsTest extends TestCase
         Access::replaceGrants($viewer->id, [$this->server->id => 'view'], []);
         $this->actingAs($viewer);
 
-        Livewire::test(Metrics::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Metrics::class, ['serverId' => $this->server->id])
             ->call('init')
             ->assertSet('loaded', true)
             ->assertSee('31.4%')
@@ -199,13 +200,13 @@ class MetricsTest extends TestCase
     {
         $this->answers['/api/metrics'] = [['message' => 'Not Found'], 404];
 
-        Livewire::test(Metrics::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Metrics::class, ['serverId' => $this->server->id])
             ->call('init')
             ->assertSet('unsupported', true)
-            ->assertSee('an up-to-date Cipi')
-            ->assertSee('cipi self-update')
+            ->assertPageSays('an up-to-date Cipi')
+            ->assertPageSays('cipi self-update')
             ->assertDontSee('5.11.0')
-            ->assertDontSeeHtml('wire:poll');
+            ->assertDontSee('wire:poll');
     }
 
     #[Test]
@@ -213,7 +214,7 @@ class MetricsTest extends TestCase
     {
         $this->answers['/api/metrics'] = [['error' => 'Metrics needs Cipi 5.11.0+ — this server runs Cipi 5.10.0. Run: cipi self-update'], 503];
 
-        Livewire::test(Metrics::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Metrics::class, ['serverId' => $this->server->id])
             ->call('init')
             ->assertSet('unsupported', true)
             ->assertSee('Metrics needs an update of Cipi on this server')

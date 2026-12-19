@@ -2,22 +2,20 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\LogViewer;
-use CipiGui\Livewire\ServerManage;
-use CipiGui\Livewire\Servers;
-use CipiGui\Livewire\Team;
+use CipiGui\Screens\AppDetail;
+use CipiGui\Screens\LogViewer;
+use CipiGui\Screens\ServerManage;
+use CipiGui\Screens\Servers;
+use CipiGui\Screens\Team;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Support\Theme;
 use CipiGui\Tests\Fixtures\User;
 use CipiGui\Tests\TestCase;
-use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
-use Livewire\Features\SupportTesting\Testable;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen as Testable;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -69,7 +67,7 @@ class LockedStateTest extends TestCase
     /** The app page of `shop` on production, as the signed-in user. */
     private function shop(): Testable
     {
-        return Livewire::withQueryParams(['server' => $this->prod->id])->test(AppDetail::class, ['name' => 'shop']);
+        return TestableScreen::query(['server' => $this->prod->id])->test(AppDetail::class, ['name' => 'shop']);
     }
 
     /**
@@ -78,25 +76,12 @@ class LockedStateTest extends TestCase
      * handler and the middleware switch for the length of a request and, on
      * Livewire 3, does not put them back when the request throws — so this does.
      */
+    /** A write the browser makes to a locked property is refused — the page is out of date (419) — and nothing changes. */
     private function assertLocked(Testable $component, string $property, mixed $value): void
     {
-        $handler = $this->app->make(ExceptionHandler::class);
-        $skipsMiddleware = $this->app->shouldSkipMiddleware();
-
-        try {
-            $component->set($property, $value);
-        } catch (CannotUpdateLockedPropertyException $e) {
-            $this->assertStringContainsString('['.explode('.', $property)[0].']', $e->getMessage());
-
-            return;
-        } finally {
-            $this->app->instance(ExceptionHandler::class, $handler);
-            if (! $skipsMiddleware) {
-                unset($this->app['middleware.disable']);
-            }
-        }
-
-        $this->fail("[{$property}] was written from the browser.");
+        $before = $component->get(explode('.', $property)[0]);
+        $component->set($property, $value)->assertStatus(419);
+        $this->assertSame($before, $component->get(explode('.', $property)[0]), "[{$property}] was written from the browser.");
     }
 
     private function assertNothingSentFor(string $app): void
@@ -211,14 +196,14 @@ class LockedStateTest extends TestCase
         Access::replaceGrants($this->user->id, [], [$this->prod->id => ['shop' => ['logs'], 'blog' => ['view']]]);
 
         // The viewer reads after it is on the page (4.2.0): loadLogs() is what wire:init calls.
-        $viewer = Livewire::test(LogViewer::class, ['app' => 'shop', 'serverId' => $this->prod->id])->call('loadLogs')->assertSee('deploy OK');
+        $viewer = TestableScreen::open(LogViewer::class, ['app' => 'shop', 'serverId' => $this->prod->id])->call('loadLogs')->assertSee('deploy OK');
 
         $this->assertLocked($viewer, 'appName', 'blog');
         $this->assertLocked($viewer, 'serverId', $this->staging->id);
         $viewer->call('refresh')->assertSee('deploy OK')->assertDontSee('blog secret line');
 
         // `view` on blog is not `logs` on blog: a viewer on it reads nothing.
-        Livewire::test(LogViewer::class, ['app' => 'blog', 'serverId' => $this->prod->id])
+        TestableScreen::open(LogViewer::class, ['app' => 'blog', 'serverId' => $this->prod->id])
             ->call('loadLogs')
             ->assertSet('error', self::DENIED)
             ->assertSet('files', [])
@@ -238,18 +223,19 @@ class LockedStateTest extends TestCase
         Access::replaceGrants($this->user->id, [], [$this->prod->id => ['blog' => ['view']]]);
 
         // The app page leaves its server in the session; /server used to pick it up from there.
-        $this->withSession(['cipi_gui_server_id' => $this->prod->id])->get('/server')
-            ->assertOk()->assertSee('No server selected')->assertDontSee('fra1');
-        // The page loads its data after it is sent (wire:init → init()): that call asks nothing either.
+        $screen = $this->screenOf($this->withSession(['cipi_gui_server_id' => $this->prod->id])->get('/server'), 'server-manage');
+        $this->assertNull($screen['state']['serverId']);
+        $this->assertStringNotContainsString('fra1', json_encode($screen));
+        // The page loads its data after it is sent (init()): that call asks nothing either.
         session(['cipi_gui_server_id' => $this->prod->id]);
-        Livewire::test(ServerManage::class)->call('init')->assertSee('No server selected')->assertDontSee('fra1');
+        TestableScreen::open(ServerManage::class)->call('init')->assertSet('serverId', null)->assertPageSays('No server selected')->assertDontSee('fra1');
         Http::assertNotSent(fn (Request $r) => str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/api/status'));
 
         // A level on the server still opens it, with or without the id in the URL.
         Access::replaceGrants($this->user->id, [$this->prod->id => 'view'], []);
         // The page is sent before the server is asked (4.2.0): its data arrives with init().
-        $this->withSession(['cipi_gui_server_id' => $this->prod->id])->get('/server')->assertOk()->assertSeeHtml('wire:init="init"');
-        $page = Livewire::test(ServerManage::class, ['serverId' => $this->prod->id])->call('init')->assertSee('fra1');
+        $this->assertSame($this->prod->id, $this->screenOf($this->withSession(['cipi_gui_server_id' => $this->prod->id])->get('/server'), 'server-manage')['state']['serverId']);
+        $page = TestableScreen::open(ServerManage::class, ['serverId' => $this->prod->id])->call('init')->assertSee('fra1');
         $this->assertLocked($page, 'serverId', $this->staging->id);
     }
 
@@ -259,8 +245,8 @@ class LockedStateTest extends TestCase
         $admin = $this->admin();
         $this->actingAs($admin);
 
-        $team = Livewire::test(Team::class)->call('openInvite')->assertSet('showInvite', true);
-        $connections = Livewire::test(Servers::class)->call('openAdd')->assertSet('showFormModal', true);
+        $team = TestableScreen::open(Team::class)->call('openInvite')->assertSet('showInvite', true);
+        $connections = TestableScreen::open(Servers::class)->call('openAdd')->assertSet('showFormModal', true);
 
         // No longer an admin, with both pages still open.
         $admin->update(['role' => 'user']);

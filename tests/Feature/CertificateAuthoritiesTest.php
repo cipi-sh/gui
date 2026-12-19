@@ -2,12 +2,12 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -61,7 +61,7 @@ class CertificateAuthoritiesTest extends TestCase
 
     private function page()
     {
-        return Livewire::withQueryParams(['tab' => 'certificates'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::query(['tab' => 'certificates'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
     }
 
     /** @return list<array{method: string, path: string, body: array<string, mixed>}> */
@@ -74,9 +74,9 @@ class CertificateAuthoritiesTest extends TestCase
     public function the_section_shows_where_certificates_come_from_and_the_trusted_cas(): void
     {
         $this->page()
-            ->assertSee('Where certificates come from')
-            ->assertSee("Let's Encrypt", false)
-            ->assertSee('Trusted certificate authorities')
+            ->assertPageSays('Where certificates come from')
+            ->assertPageSays('Let\'s Encrypt')
+            ->assertPageSays('Trusted certificate authorities')
             ->assertSee('acme-root-ca-2026')
             ->assertSee('CN=Acme Root CA 2026,O=Acme Corp')
             ->assertSee('2036-12-12');
@@ -117,7 +117,7 @@ class CertificateAuthoritiesTest extends TestCase
             ->set('acmeEabHmac', 'c2VjcmV0LWhtYWMta2V5')
             ->call('saveAcme')
             ->assertSet('acmeEabHmac', '')
-            ->assertSee('Refused — nothing changed')
+            ->assertPageSays('Refused — nothing changed')
             ->assertSee('unable to get local issuer certificate');
     }
 

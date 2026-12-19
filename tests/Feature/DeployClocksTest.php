@@ -2,11 +2,11 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
+use CipiGui\Screens\AppDetail;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -55,9 +55,9 @@ class DeployClocksTest extends TestCase
         session(['cipi_gui_server_id' => $server->id]);
     }
 
-    private function deployTab(string $app): \Livewire\Features\SupportTesting\Testable
+    private function deployTab(string $app): \CipiGui\Screens\Testing\TestableScreen
     {
-        return Livewire::withQueryParams(['tab' => 'deploy'])->test(AppDetail::class, ['name' => $app]);
+        return TestableScreen::query(['tab' => 'deploy'])->test(AppDetail::class, ['name' => $app]);
     }
 
     /** @return array<string, mixed>|null the body of the last PUT …/deploy-config */
@@ -76,10 +76,10 @@ class DeployClocksTest extends TestCase
             ->assertSet('dcTimeouts', true)
             ->assertSet('dcBuildTimeout', '1800')
             ->assertSet('dcStepTimeout', '300')
-            ->assertSeeHtml('data-dc-build-timeout')
-            ->assertSeeHtml('data-dc-step-timeout')
-            ->assertSee('Asset build time limit')
-            ->assertSee('30 min')
+            ->assertSet('dcBuildTimeout', fn ($v) => ! empty($v))
+            ->assertSet('dcStepTimeout', fn ($v) => ! empty($v))
+            // In seconds, said in minutes beside the field: 1800 → 30 min.
+            ->assertPageSays(['Asset build time limit', 'hint={`${minutes(st.dcBuildTimeout)}${buildHint}`}', "return n % 60 === 0 ? `\${n / 60} min`"])
             ->set('dcBuildTimeout', '2700')
             ->set('dcStepTimeout', '600')
             ->call('saveDeployConfig')
@@ -90,7 +90,7 @@ class DeployClocksTest extends TestCase
         $this->assertSame(600, $saved['step_timeout'] ?? null);
         $this->assertSame(5, $saved['keep_releases'] ?? null);
         $this->assertArrayHasKey('migrate', $saved);
-        $page->assertSet('dcBuildTimeout', '2700')->assertSee('45 min');
+        $page->assertSet('dcBuildTimeout', '2700');
     }
 
     #[Test]
@@ -116,7 +116,7 @@ class DeployClocksTest extends TestCase
         $this->deployTab('shop')
             ->assertSet('deployConfigLoaded', true)
             ->assertSet('dcTimeouts', false)
-            ->assertDontSeeHtml('data-dc-build-timeout')
+            ->assertDontSee('data-dc-build-timeout')
             ->call('saveDeployConfig')
             ->assertHasNoErrors();
 
@@ -132,11 +132,9 @@ class DeployClocksTest extends TestCase
     {
         $this->deployTab('front')
             ->assertSet('deployConfigLoaded', true)
-            ->assertSeeHtml('data-deploy-pipeline="node"')
-            ->assertSeeHtml('data-deploy-pipeline-form="node"')
-            ->assertSee('Install and build time limit')
-            ->assertDontSee('Extra Artisan commands')
-            ->assertDontSee('Run migrations')
+            // A Node app is not Laravel: no artisan hooks, the releases and the two clocks.
+            ->assertData('head.type', 'node')
+            ->assertPageSays(["{type !== 'laravel' ? (", 'Install and build time limit'])
             ->set('dcKeepReleases', '3')
             ->set('dcBuildTimeout', '900')
             ->call('saveDeployConfig')

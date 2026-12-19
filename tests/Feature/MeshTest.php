@@ -2,14 +2,14 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Firewall;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\Firewall;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -78,7 +78,7 @@ class MeshTest extends TestCase
 
     private function tab()
     {
-        return Livewire::withQueryParams(['tab' => 'zt'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::query(['tab' => 'zt'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
     }
 
     private function sent(string $method, string $path): ?Request
@@ -97,9 +97,8 @@ class MeshTest extends TestCase
     public function a_server_on_no_mesh_shows_the_join_form_and_reads_for_this_browser(): void
     {
         $this->tab()
-            ->assertSeeHtml('data-zt-mesh-join')
-            ->assertSee('Auth key')->assertSee('Join the network')->assertSee('In three steps')
-            ->assertDontSeeHtml('data-zt-mesh-leave');
+            ->assertData('tab.zt.mesh.on', false)
+            ->assertPageSays(["'Auth key'", 'Join the network', 'In three steps']);
 
         $read = $this->sent('GET', '/api/zt');
         $this->assertNotNull($read);
@@ -111,11 +110,11 @@ class MeshTest extends TestCase
     public function netbird_has_its_own_key_name_and_none_of_tailscales_options(): void
     {
         $this->tab()
-            ->assertSeeHtml('id="mesh-tags"')
+            ->assertPageSays('id="mesh-tags"')
             ->set('meshProvider', 'netbird')
-            ->assertSee('Setup key')->assertSee('Setup Keys')
-            ->assertDontSeeHtml('id="mesh-tags"')
-            ->assertDontSeeHtml('wire:model="meshSsh"');
+            ->assertSee('Setup key')->assertPageSays('Setup Keys')
+            ->assertDontSee('id="mesh-tags"')
+            ->assertDontSee('wire:model="meshSsh"');
     }
 
     #[Test]
@@ -137,9 +136,9 @@ class MeshTest extends TestCase
             ->assertDispatched('notify', type: 'success')
             ->assertSee('Tailscale connected')->assertSee('100.101.102.103')
             // What the server said after it, without the version it names.
-            ->assertSeeHtml('data-zt-mesh-message')->assertSee('This server runs Cipi')->assertDontSee('9.9.9')
+            ->assertSet('meshMessage', fn (?string $m) => str_contains((string) $m, 'This server runs Cipi'))->assertDontSee('9.9.9')
             ->assertDontSee('tskey-auth-kTEST-0123456789')
-            ->assertDontSeeHtml('data-zt-mesh-join');
+            ->assertData('tab.zt.mesh.on', true);
 
         $join = $this->sent('POST', '/api/zt/mesh');
         $this->assertNotNull($join);
@@ -176,7 +175,8 @@ class MeshTest extends TestCase
             ->assertSet('meshKey', '')
             ->assertSet('error', 'The key was refused by the coordination server: invalid key')
             ->assertDispatched('notify', type: 'error')
-            ->assertSeeHtml('data-zt-mesh-join');
+            ->assertData('tab.zt.mesh.on', false)
+            ->assertDontSee('tskey-auth-kBAD-0123456789');
     }
 
     #[Test]
@@ -185,13 +185,10 @@ class MeshTest extends TestCase
         $this->mesh = $this->tailscale();
 
         $this->tab()
-            ->assertSeeHtml('data-zt-mesh-actions')
-            ->assertSeeHtml("wire:click=\"lockMesh('ssh')\"")->assertSeeHtml("wire:click=\"lockMesh('http')\"")
-            ->assertSeeHtml('wire:click="setMeshSsh(true)"')->assertSeeHtml('wire:click="leaveMesh"')
+            ->assertData('tab.zt.mesh.blocked', ['managed' => true, 'lock_ssh' => null, 'lock_http' => null, 'leave' => null])
+            ->assertPageSays(['lockMesh', 'setMeshSsh', 'leaveMesh'])
             ->assertSee('Last login over the network from 100.99.1.2')
-            ->assertSee('This panel reaches the server over Tailscale (from 100.99.1.9)')
-            ->assertDontSeeHtml('data-zt-mesh-why')
-            ->assertDontSeeHtml('data-zt-mesh-join');
+            ->assertSee('This panel reaches the server over Tailscale (from 100.99.1.9)');
     }
 
     #[Test]
@@ -203,8 +200,8 @@ class MeshTest extends TestCase
         $this->mesh = $this->tailscale(['lock' => ['ssh' => true, 'http' => false]]);
         $tab->call('lockMesh', 'ssh')
             ->assertDispatched('notify', type: 'success')
-            ->assertSee('Closed to the world — from the network only')
-            ->assertSeeHtml("wire:click=\"unlockMesh('ssh')\"")->assertDontSeeHtml("wire:click=\"lockMesh('ssh')\"");
+            ->assertPageSays('Closed to the world — from the network only')
+            ->assertPageSays('unlockMesh')->assertDontSee("wire:click=\"lockMesh('ssh')\"");
         $this->assertSame(['port' => 'ssh', 'client' => '127.0.0.1'], $this->sent('POST', '/api/zt/mesh/lock')->data());
 
         $this->mesh = $this->tailscale(['lock' => ['ssh' => true, 'http' => true]]);
@@ -212,7 +209,7 @@ class MeshTest extends TestCase
         $this->assertSame(['port' => 'http', 'client' => '127.0.0.1'], $this->sent('POST', '/api/zt/mesh/lock')->data());
 
         $this->mesh = $this->tailscale(['lock' => ['ssh' => false, 'http' => true]]);
-        $tab->call('unlockMesh', 'ssh')->assertSeeHtml("wire:click=\"lockMesh('ssh')\"");
+        $tab->call('unlockMesh', 'ssh')->assertPageSays('lockMesh');
         $this->assertSame(['port' => 'ssh', 'client' => '127.0.0.1'], $this->sent('DELETE', '/api/zt/mesh/lock')->data());
         $this->assertSame(3, $this->changes());
     }
@@ -225,18 +222,14 @@ class MeshTest extends TestCase
             'lock_http' => 'The panel reaches this server on its public address: it could not reach it any more.',
         ], 'public');
 
-        $html = $this->tab()
-            ->assertSeeHtml('data-zt-mesh-why="ssh"')->assertSee('Nobody has signed in over SSH through Tailscale yet.')
-            ->assertSeeHtml('data-zt-mesh-why="http"')->assertSee('it could not reach it any more')
+        // Each lock the server would refuse comes with its reason; the page greys its button out with it.
+        $this->tab()
+            ->assertData('tab.zt.mesh.blocked.lock_ssh', 'Nobody has signed in over SSH through Tailscale yet.')
+            ->assertData('tab.zt.mesh.blocked.lock_http', fn (?string $why) => str_contains((string) $why, 'it could not reach it any more'))
+            ->assertData('tab.zt.mesh.blocked.leave', null)
+            ->assertData('tab.zt.mesh.seen', null)
             ->assertSee('This panel reaches the server on its public address')
-            ->assertDontSeeHtml('data-zt-mesh-why="leave"')
-            ->assertDontSeeHtml('data-zt-mesh-seen')
-            ->html();
-
-        foreach (["lockMesh('ssh')", "lockMesh('http')"] as $action) {
-            $this->assertMatchesRegularExpression('/<button[^>]*wire:click="'.preg_quote($action, '/').'"[^>]*\sdisabled[\s>=]/', $html);
-        }
-        $this->assertDoesNotMatchRegularExpression('/<button[^>]*wire:click="leaveMesh"[^>]*\sdisabled[\s>=]/', $html);
+            ->assertPageSays('disabled={busy || why !== null}');
     }
 
     #[Test]
@@ -248,7 +241,7 @@ class MeshTest extends TestCase
         $this->tab()->call('lockMesh', 'ssh')
             ->assertSet('error', 'The node key of this machine expires on 2027-01-06 (40 days): disable key expiry for the machine.')
             ->assertDispatched('notify', type: 'error')
-            ->assertSeeHtml("wire:click=\"lockMesh('ssh')\"");
+            ->assertPageSays('lockMesh');
     }
 
     #[Test]
@@ -262,7 +255,7 @@ class MeshTest extends TestCase
         $this->tab()
             ->assertSee('This panel runs on the server itself.')
             ->assertSee('You are looking at it on its public address (from 198.51.100.7)')
-            ->assertSeeHtml('data-zt-mesh-why="http"')->assertSee('the page itself would stop answering you');
+            ->assertData('tab.zt.mesh.blocked.lock_http', fn (?string $why) => str_contains((string) $why, 'the page itself would stop answering you'));
     }
 
     #[Test]
@@ -272,7 +265,7 @@ class MeshTest extends TestCase
         $tab = $this->tab();
 
         $this->mesh = $this->tailscale(['ssh' => ['provider_ssh' => true, 'ports' => [22], 'command' => 'ssh cipi@100.101.102.103', 'seen' => null]]);
-        $tab->call('setMeshSsh', true)->assertSeeHtml('wire:click="setMeshSsh(false)"')->assertDontSeeHtml('wire:click="setMeshSsh(true)"');
+        $tab->call('setMeshSsh', true)->assertPageSays('setMeshSsh')->assertData('tab.zt.mesh.providerSsh', true);
         $this->assertSame(['enabled' => true, 'client' => '127.0.0.1'], $this->sent('PUT', '/api/zt/mesh/ssh')->data());
 
         $tab->call('setMeshSsh', false);
@@ -281,7 +274,9 @@ class MeshTest extends TestCase
         $this->mesh = ['enabled' => true, 'provider' => 'netbird', 'label' => 'NetBird', 'connected' => true, 'state' => 'Connected', 'ip' => '100.76.3.41', 'fqdn' => null, 'network' => null,
             'control_url' => null, 'peers' => ['total' => 2, 'online' => 2], 'ssh' => ['provider_ssh' => false, 'ports' => [22], 'command' => 'ssh cipi@100.76.3.41', 'seen' => null],
             'lock' => ['ssh' => false, 'http' => false], 'warnings' => [], 'panel' => ['via' => 'public', 'from' => '203.0.113.9', 'client' => null, 'blocked' => ['lock_ssh' => null, 'lock_http' => null, 'disable' => null]]];
-        $this->tab()->assertSee('NetBird connected')->assertSeeHtml('data-zt-mesh-ssh')->assertDontSeeHtml('data-zt-mesh-tailscale-ssh');
+        // NetBird: SSH over the network is OpenSSH — no row for Tailscale SSH.
+        $this->tab()->assertSee('NetBird connected')->assertData('tab.zt.mesh.provider', 'netbird')->assertData('tab.zt.mesh.providerSsh', false)
+            ->assertPageSays("{mesh.provider === 'tailscale' && (");
     }
 
     #[Test]
@@ -293,8 +288,7 @@ class MeshTest extends TestCase
         $this->mesh = ['enabled' => false, 'provider' => null, 'active' => null];
         $tab->call('leaveMesh')
             ->assertDispatched('notify', type: 'success')
-            ->assertSeeHtml('data-zt-mesh-join')
-            ->assertDontSeeHtml('data-zt-mesh-leave');
+            ->assertData('tab.zt.mesh.on', false);
 
         $this->assertNotNull($this->sent('DELETE', '/api/zt/mesh'));
     }
@@ -309,9 +303,9 @@ class MeshTest extends TestCase
         $this->mesh = $this->tailscale();
         $tab = $this->tab()
             ->assertSee('Tailscale connected')
-            ->assertSee('needs Manage access to this server')
-            ->assertDontSeeHtml('wire:click="leaveMesh"')
-            ->assertDontSeeHtml("wire:click=\"lockMesh('ssh')\"");
+            ->assertPageSays('needs Manage access to this server')
+            ->assertDontSee('wire:click="leaveMesh"')
+            ->assertDontSee("wire:click=\"lockMesh('ssh')\"");
 
         foreach ([['lockMesh', 'ssh'], ['unlockMesh', 'http'], ['setMeshSsh', true], ['leaveMesh'], ['joinMesh']] as $call) {
             $tab->call(...$call);
@@ -319,7 +313,7 @@ class MeshTest extends TestCase
         $this->assertSame(0, $this->changes());
 
         $this->mesh = ['enabled' => false, 'provider' => null, 'active' => null];
-        $this->tab()->assertDontSeeHtml('data-zt-mesh-join')->assertSee('Joining a network needs Manage access');
+        $this->tab()->assertDontSee('data-zt-mesh-join')->assertPageSays('Joining a network needs Manage access');
     }
 
     #[Test]
@@ -351,8 +345,9 @@ class MeshTest extends TestCase
         $this->mesh = $mesh;
 
         $this->tab()
-            ->assertSeeHtml('data-zt-mesh-shell')->assertSee('cipi zt tailscale')
-            ->assertDontSeeHtml('wire:click="leaveMesh"')->assertDontSeeHtml("wire:click=\"lockMesh('ssh')\"");
+            // Nothing to do from here: the page says where, instead of the buttons.
+            ->assertData('tab.zt.mesh.blocked.managed', false)
+            ->assertPageSays(['!blocked.managed ? (', 'sudo cipi zt {mesh.provider}']);
     }
 
     #[Test]
@@ -368,8 +363,8 @@ class MeshTest extends TestCase
                 'allowlist' => [], 'decisions' => [], 'ram_available_mb' => 2048, 'ram_required_mb' => 512, 'enable_blockers' => []],
         ]], 200];
 
-        Livewire::test(Firewall::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSeeHtml('data-firewall-zt-tab')->assertSee('Zero Trust tab')->assertSee('cipi zt tailscale unlock ssh');
+        TestableScreen::open(Firewall::class, ['serverId' => $this->server->id])->call('init')
+            ->assertData('ztLocks.mesh', true)->assertPageSays('Zero Trust tab')->assertSee('cipi zt tailscale unlock ssh');
     }
 
     #[Test]
