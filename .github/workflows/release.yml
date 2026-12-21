@@ -1,0 +1,77 @@
+# A release, from CHANGELOG.md. When a push to main brings a new
+# "## [X.Y.Z] — YYYY-MM-DD" section, the tag X.Y.Z is made on that commit and the
+# GitHub release takes the section as its notes (Packagist reads the tag).
+#
+# Nothing is pushed to main: the version is decided in the pull request
+# (python3 .github/scripts/changelog.py release, or the section written by hand),
+# where the tests ran. A version that was in CHANGELOG.md before this push is
+# never tagged by it: Actions → release → Run workflow tags the current commit
+# of main with the version you give (empty: the latest of CHANGELOG.md).
+# cipi-template: the same file is in every Cipi repository that releases from its changelog.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "A version of CHANGELOG.md that has no tag yet (empty: the latest)"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Which version
+        id: which
+        env:
+          BEFORE: ${{ github.event.before }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            v="${INPUT_VERSION:-$(python3 .github/scripts/changelog.py latest)}"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+            v=""
+          else
+            v="$(python3 .github/scripts/changelog.py new-since "$BEFORE")"
+          fi
+          prefix="$(python3 -c 'import json, os; p = ".github/release.json"; print(json.load(open(p)).get("tag_prefix", "") if os.path.exists(p) else "")')"
+          tag="${v:+${prefix}${v}}"
+          if [ -n "$tag" ] && git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            echo "${tag} is tagged already: nothing to do."
+            tag=""
+          elif [ -z "$tag" ]; then
+            echo "No new version in CHANGELOG.md: nothing to release."
+          fi
+          echo "version=${v}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      - name: CHANGELOG.md is in order
+        if: steps.which.outputs.tag != ''
+        run: python3 .github/scripts/changelog.py check
+
+      - name: Tag and release
+        if: steps.which.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.which.outputs.tag }}
+          VERSION: ${{ steps.which.outputs.version }}
+        run: |
+          python3 .github/scripts/changelog.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Released ${TAG}: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
