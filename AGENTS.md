@@ -12,7 +12,7 @@ Instructions for AI coding agents (Claude Code, Cursor, Copilot…) and for peop
 | --- | --- |
 | Stack | PHP ^8.3, Laravel 12 and 13, Inertia + React + TypeScript, Vite, Tailwind, Radix |
 | Default branch | `main` — branch from it, open pull requests against it, never push to it |
-| Release | Maintainers release: `CHANGELOG.md`, a Git tag `X.Y.Z` (Packagist). The panel updates itself at night. |
+| Release | A release is a pull request that adds its section to `CHANGELOG.md`: on merge, the release workflow tags `X.Y.Z` and Packagist reads it. The panel updates itself at night. |
 | Tests | [Run the tests](#run-the-tests) |
 
 It is one of the ten repositories of the Cipi ecosystem: [cipi](https://github.com/cipi-sh/cipi) (the core), [website](https://github.com/cipi-sh/website), [api](https://github.com/cipi-sh/api), [gui](https://github.com/cipi-sh/gui), [cli](https://github.com/cipi-sh/cli), [sdk](https://github.com/cipi-sh/sdk), [cache-wp](https://github.com/cipi-sh/cache-wp), [cache-php](https://github.com/cipi-sh/cache-php), [agent](https://github.com/cipi-sh/agent), [whmcs](https://github.com/cipi-sh/whmcs). The core is the source of truth: the API calls `sudo cipi …`; the panel, the SDK, cipi-cli and WHMCS call the API; the website documents all of it.
