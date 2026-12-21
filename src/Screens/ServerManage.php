@@ -4,6 +4,7 @@ namespace CipiGui\Screens;
 
 use CipiGui\Screens\Concerns\InteractsWithCipiServer;
 use CipiGui\Screens\Concerns\ManagesAsyncJobs;
+use CipiGui\Screens\Concerns\ReadsTogether;
 use CipiGui\Screens\Concerns\ManagesAuditTrail;
 use CipiGui\Screens\Concerns\ManagesBackups;
 use CipiGui\Screens\Concerns\ManagesCertificateAuthorities;
@@ -41,54 +42,66 @@ class ServerManage extends Screen
     use ManagesSync;
     use ManagesUpdatePolicy;
     use ManagesSixServer;
+    use ReadsTogether;
 
     public const TABS = [
         'overview' => 'Overview',
         'domain' => 'Domain',
         'metrics' => 'Metrics',
         'disk' => 'Disk',
-        'php' => 'PHP',
-        'node' => 'Node',
-        'engines' => 'Databases',
-        'backups' => 'Backups',
-        'services' => 'Services',
         'health' => 'Health',
         'monitor' => 'Monitor',
-        'smtp' => 'Notifications',
-        'ssh' => 'SSH',
-        'firewall' => 'Firewall',
-        'certificates' => 'Certificates',
-        'search' => 'Search',
-        'packages' => 'Packages',
-        'aws' => 'AWS',
-        'serverless' => 'Lambda',
-        'zt' => 'Zero Trust',
-        'sync' => 'Transfer',
-        'updates' => 'Updates',
-        'ip' => 'API access',
-        'audit' => 'Audit trail',
-        // Cipi 6
-        'shield' => 'Shield',
-        'scanner' => 'Security scanner',
-        'encryption' => 'Encryption',
+        'notifications' => 'Notifications',
         'traffic' => 'Traffic',
         'analytics' => 'Analytics',
         'optimizer' => 'Optimizer',
         'balancers' => 'Balancers',
-        'wordpress' => 'WordPress',
+        'php' => 'PHP',
+        'node' => 'Node',
+        'engines' => 'Databases',
+        'services' => 'Services',
+        'packages' => 'Packages',
         'docker' => 'Docker',
+        'search' => 'Search',
         'mailer' => 'Mailer',
         'storage' => 'Storage',
+        'firewall' => 'Firewall',
+        'shield' => 'Shield',
+        'scanner' => 'Security scanner',
+        'certificates' => 'Certificates',
+        'encryption' => 'Encryption',
+        'ssh' => 'SSH',
+        'zt' => 'Zero Trust',
+        'ip' => 'API access',
+        'audit' => 'Audit trail',
+        'backups' => 'Backups',
+        'sync' => 'Transfer',
+        'updates' => 'Updates',
+        'wordpress' => 'WordPress',
+        'aws' => 'AWS',
+        'serverless' => 'Lambda',
     ];
 
-    /** The section column groups TABS under these headings, in this order. */
+    /**
+     * The section column groups TABS under these headings, in this order:
+     * what the server is, how it is doing, what it serves, what runs on it,
+     * what Cipi adds to it, what protects it, who reaches it, what is done
+     * to it, and the cloud it works with.
+     */
     public const TAB_GROUPS = [
-        'General' => ['overview', 'domain', 'metrics', 'health', 'monitor'],
+        'General' => ['overview', 'domain'],
+        'Monitoring' => ['metrics', 'disk', 'health', 'monitor', 'notifications'],
         'Web' => ['traffic', 'analytics', 'optimizer', 'balancers'],
-        'Stack' => ['php', 'node', 'engines', 'services', 'docker', 'wordpress', 'search', 'packages', 'aws', 'serverless'],
-        'Security' => ['ssh', 'firewall', 'shield', 'scanner', 'certificates', 'encryption', 'zt', 'ip', 'audit'],
-        'Operations' => ['backups', 'sync', 'updates', 'smtp', 'mailer', 'storage', 'disk'],
+        'Stack' => ['php', 'node', 'engines', 'services', 'packages'],
+        'Add-ons' => ['docker', 'search', 'mailer', 'storage'],
+        'Security' => ['firewall', 'shield', 'scanner', 'certificates', 'encryption'],
+        'Access' => ['ssh', 'zt', 'ip', 'audit'],
+        'Operations' => ['backups', 'sync', 'updates', 'wordpress'],
+        'Cloud' => ['aws', 'serverless'],
     ];
+
+    /** Names a section had before: an address that has one still opens it (Notifications was "smtp" until 5.1.0). */
+    public const TAB_ALIASES = ['smtp' => 'notifications'];
 
     #[Url(as: 'tab', except: 'overview')]
     public string $activeTab = 'overview';
@@ -257,6 +270,7 @@ class ServerManage extends Screen
             session(['cipi_gui_server_id' => $serverId]);
         }
 
+        $this->activeTab = self::TAB_ALIASES[$this->activeTab] ?? $this->activeTab;
         if (! array_key_exists($this->activeTab, self::TABS)) {
             $this->activeTab = 'overview';
         }
@@ -266,6 +280,12 @@ class ServerManage extends Screen
     }
 
     /** Called by wire:init so the page paints before the server answers. */
+    /** The sections of this page are the server's: what one read is kept per server ({@see ReadsTogether}). */
+    protected function readsScope(): string
+    {
+        return (string) ($this->serverId ?? 0);
+    }
+
     public function init(): void
     {
         if (! ($this->loaded[$this->activeTab] ?? false)) {
@@ -276,6 +296,7 @@ class ServerManage extends Screen
 
     public function setTab(string $tab): void
     {
+        $tab = self::TAB_ALIASES[$tab] ?? $tab;
         if (! array_key_exists($tab, self::TABS)) {
             return;
         }
@@ -335,122 +356,127 @@ class ServerManage extends Screen
 
         $this->error = null;
 
-        $loader = match ($tab) {
-            'overview' => function () {
-                // Four answers, each a `sudo cipi …` on the server: asked together.
-                $this->client()->prefetch(['/status', '/services', '/monitor', '/health']);
-                try {
-                    $this->status = $this->client()->getStatus();
-                    // An IPv6 address the page shows is one: anything else the server says there (a zone, a note) is none.
-                    if (isset($this->status['system']) && is_array($this->status['system']) && array_key_exists('ipv6', $this->status['system'])) {
-                        $ipv6 = $this->status['system']['ipv6'];
-                        $this->status['system']['ipv6'] = is_string($ipv6) && filter_var($ipv6, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? $ipv6 : null;
+        // What the section read the last time is asked at once ({@see ReadsTogether}); the disk's
+        // two measures, the first time too: each takes as long as the server needs to measure.
+        $ahead = $tab === 'disk' ? [['/disk', [], $this->client()->diskTimeout()], ['/disk/dbs', [], $this->client()->diskTimeout()]] : [];
+        $this->readTogether($tab, function () use ($tab) {
+            $loader = match ($tab) {
+                'overview' => function () {
+                    // Four answers, each a `sudo cipi …` on the server: asked together.
+                    $this->client()->prefetch(['/status', '/services', '/monitor', '/health']);
+                    try {
+                        $this->status = $this->client()->getStatus();
+                        // An IPv6 address the page shows is one: anything else the server says there (a zone, a note) is none.
+                        if (isset($this->status['system']) && is_array($this->status['system']) && array_key_exists('ipv6', $this->status['system'])) {
+                            $ipv6 = $this->status['system']['ipv6'];
+                            $this->status['system']['ipv6'] = is_string($ipv6) && filter_var($ipv6, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? $ipv6 : null;
+                        }
+                        $this->currentServer()?->rememberHostname($this->status);
+                        $this->guard('services', fn () => $this->services = $this->client()->listServices());
+                        $this->guard('monitor', fn () => $this->monitor = $this->client()->monitorStatus());
+                        $this->guard('health', fn () => $this->healthChecks = $this->client()->listHealth());
+                    } finally {
+                        CipiApiClient::forgetPrefetched();
                     }
-                    $this->currentServer()?->rememberHostname($this->status);
-                    $this->guard('services', fn () => $this->services = $this->client()->listServices());
-                    $this->guard('monitor', fn () => $this->monitor = $this->client()->monitorStatus());
-                    $this->guard('health', fn () => $this->healthChecks = $this->client()->listHealth());
-                } finally {
-                    CipiApiClient::forgetPrefetched();
-                }
-            },
-            'disk' => function () {
-                $this->disk = $this->client()->diskUsage();
-                $this->diskDbs = [];
-                $this->diskDbsError = null;
-                try {
-                    $this->diskDbs = $this->client()->diskDatabases();
-                } catch (CipiApiException $e) {
-                    // The app report is still worth showing when an engine query fails.
-                    $this->diskDbsError = $this->friendlyApiError($e);
-                }
-            },
-            'php' => function () {
-                $this->phpData = $this->client()->listPhp() + ['default' => null, 'installable' => [], 'versions' => []];
-                $installed = array_column($this->phpData['versions'], 'version');
-                $candidates = array_values(array_diff($this->phpData['installable'] ?: ['8.3', '8.4', '8.5'], $installed));
-                $this->phpInstallVersion = $candidates[0] ?? '';
-                // The php.ini values of the server, under its versions.
-                $this->loadPhpIni();
-            },
-            'node' => function () {
-                $this->nodeRuntimes = array_values(array_filter($this->client()->listNodeRuntimes(), fn ($r) => is_array($r) && ! empty($r['major'])));
-                $installable = $this->nodeInstallable();
-                if (! in_array($this->nodeInstallMajor, $installable, true)) {
-                    $this->nodeInstallMajor = $installable[0] ?? '';
-                }
-                // A server that does not know the route yet has no Rust card: nothing to say.
-                try {
-                    $this->rustStatus = $this->client()->rustStatus();
-                } catch (CipiApiException) {
-                    $this->rustStatus = null;
-                }
-                // The same for Go: no card on a server that does not know the route.
-                try {
-                    $go = $this->client()->goStatus();
-                    // An answer that says nothing is not a server without Go: it is one that does not report it.
-                    $this->goStatus = array_key_exists('installed', $go) ? $go : null;
-                } catch (CipiApiException) {
-                    $this->goStatus = null;
-                }
-            },
-            'backups' => fn () => $this->loadBackups(),
-            // The wildcard record of the server: webhooks Cipi answers, a name for the API, previews.
-            'domain' => fn () => $this->loadServerDomain(),
-            'certificates' => fn () => $this->loadCertificateAuthorities(),
-            'engines' => function () {
-                $this->enginesData = $this->client()->listDatabaseEngines() + ['default' => null, 'engines' => []];
-                $this->rememberEngineServers($this->currentServer()?->id, (array) $this->enginesData['engines']);
-            },
-            'services' => function () {
-                // Two answers, each a `sudo cipi …` on the server: asked together.
-                $this->client()->prefetch(['/services', '/valkey']);
-                try {
-                    $this->services = $this->client()->listServices();
-                    $this->loadValkey();
-                } finally {
-                    CipiApiClient::forgetPrefetched();
-                }
-            },
-            'health' => fn () => $this->healthChecks = $this->client()->listHealth(),
-            'monitor' => fn () => $this->monitor = $this->client()->monitorStatus(),
-            // A screen of its own (Metrics) reads, polls and draws it.
-            'metrics' => fn () => null,
-            // So does the firewall (Firewall, API 1.44+ / Cipi 5.14.0): UFW, fail2ban, CrowdSec.
-            'firewall' => fn () => null,
-            // Every channel and trigger (Notifications, API 1.42+); the SMTP form of before otherwise.
-            'smtp' => function () {
-                $this->notificationsLegacy = false;
-                try {
-                    $this->client()->notifications();
-                } catch (CipiApiException $e) {
-                    if (! $this->isUnsupported($e) && $e->getStatusCode() !== 503) {
-                        throw $e;
+                },
+                'disk' => function () {
+                    $this->disk = $this->client()->diskUsage();
+                    $this->diskDbs = [];
+                    $this->diskDbsError = null;
+                    try {
+                        $this->diskDbs = $this->client()->diskDatabases();
+                    } catch (CipiApiException $e) {
+                        // The app report is still worth showing when an engine query fails.
+                        $this->diskDbsError = $this->friendlyApiError($e);
                     }
-                    $this->notificationsLegacy = true;
-                    $this->syncSmtp($this->client()->getSmtp());
-                }
-            },
-            'ssh' => fn () => $this->sshKeys = $this->client()->listSshKeys(),
-            'search' => fn () => $this->search = $this->client()->searchStatus(),
-            'packages' => fn () => $this->packages = $this->client()->listPackages(),
-            'zt' => fn () => $this->zt = $this->loadZt(),
-            'sync' => fn () => $this->loadSync(),
-            'updates' => fn () => $this->loadUpdatePolicy(),
-            'aws' => fn () => $this->loadAws(),
-            // Whether AWS itself is set up, then what Lambda has on this server.
-            'serverless' => fn () => [$this->loadAws(), $this->loadServerless()],
-            'ip' => fn () => $this->ipWhitelist = $this->client()->getIpWhitelist(),
-            'audit' => fn () => $this->loadAuditTrail(),
-            default => $this->sixServerLoader($tab),
-        };
+                },
+                'php' => function () {
+                    $this->phpData = $this->client()->listPhp() + ['default' => null, 'installable' => [], 'versions' => []];
+                    $installed = array_column($this->phpData['versions'], 'version');
+                    $candidates = array_values(array_diff($this->phpData['installable'] ?: ['8.3', '8.4', '8.5'], $installed));
+                    $this->phpInstallVersion = $candidates[0] ?? '';
+                    // The php.ini values of the server, under its versions.
+                    $this->loadPhpIni();
+                },
+                'node' => function () {
+                    $this->nodeRuntimes = array_values(array_filter($this->client()->listNodeRuntimes(), fn ($r) => is_array($r) && ! empty($r['major'])));
+                    $installable = $this->nodeInstallable();
+                    if (! in_array($this->nodeInstallMajor, $installable, true)) {
+                        $this->nodeInstallMajor = $installable[0] ?? '';
+                    }
+                    // A server that does not know the route yet has no Rust card: nothing to say.
+                    try {
+                        $this->rustStatus = $this->client()->rustStatus();
+                    } catch (CipiApiException) {
+                        $this->rustStatus = null;
+                    }
+                    // The same for Go: no card on a server that does not know the route.
+                    try {
+                        $go = $this->client()->goStatus();
+                        // An answer that says nothing is not a server without Go: it is one that does not report it.
+                        $this->goStatus = array_key_exists('installed', $go) ? $go : null;
+                    } catch (CipiApiException) {
+                        $this->goStatus = null;
+                    }
+                },
+                'backups' => fn () => $this->loadBackups(),
+                // The wildcard record of the server: webhooks Cipi answers, a name for the API, previews.
+                'domain' => fn () => $this->loadServerDomain(),
+                'certificates' => fn () => $this->loadCertificateAuthorities(),
+                'engines' => function () {
+                    $this->enginesData = $this->client()->listDatabaseEngines() + ['default' => null, 'engines' => []];
+                    $this->rememberEngineServers($this->currentServer()?->id, (array) $this->enginesData['engines']);
+                },
+                'services' => function () {
+                    // Two answers, each a `sudo cipi …` on the server: asked together.
+                    $this->client()->prefetch(['/services', '/valkey']);
+                    try {
+                        $this->services = $this->client()->listServices();
+                        $this->loadValkey();
+                    } finally {
+                        CipiApiClient::forgetPrefetched();
+                    }
+                },
+                'health' => fn () => $this->healthChecks = $this->client()->listHealth(),
+                'monitor' => fn () => $this->monitor = $this->client()->monitorStatus(),
+                // A screen of its own (Metrics) reads, polls and draws it.
+                'metrics' => fn () => null,
+                // So does the firewall (Firewall, API 1.44+ / Cipi 5.14.0): UFW, fail2ban, CrowdSec.
+                'firewall' => fn () => null,
+                // Every channel and trigger (Notifications, API 1.42+); the SMTP form of before otherwise.
+                'notifications' => function () {
+                    $this->notificationsLegacy = false;
+                    try {
+                        $this->client()->notifications();
+                    } catch (CipiApiException $e) {
+                        if (! $this->isUnsupported($e) && $e->getStatusCode() !== 503) {
+                            throw $e;
+                        }
+                        $this->notificationsLegacy = true;
+                        $this->syncSmtp($this->client()->getSmtp());
+                    }
+                },
+                'ssh' => fn () => $this->sshKeys = $this->client()->listSshKeys(),
+                'search' => fn () => $this->search = $this->client()->searchStatus(),
+                'packages' => fn () => $this->packages = $this->client()->listPackages(),
+                'zt' => fn () => $this->zt = $this->loadZt(),
+                'sync' => fn () => $this->loadSync(),
+                'updates' => fn () => $this->loadUpdatePolicy(),
+                'aws' => fn () => $this->loadAws(),
+                // Whether AWS itself is set up, then what Lambda has on this server.
+                'serverless' => fn () => [$this->loadAws(), $this->loadServerless()],
+                'ip' => fn () => $this->ipWhitelist = $this->client()->getIpWhitelist(),
+                'audit' => fn () => $this->loadAuditTrail(),
+                default => $this->sixServerLoader($tab),
+            };
 
-        if ($loader) {
-            $this->guard($tab, $loader);
-        }
-        // Cipi 6: its cards in tabs that were there before, and the lists of a service that is installed.
-        $this->sixServerCards($tab);
-        $this->sixServerMore($tab);
+            if ($loader) {
+                $this->guard($tab, $loader);
+            }
+            // Cipi 6: its cards in tabs that were there before, and the lists of a service that is installed.
+            $this->sixServerCards($tab);
+            $this->sixServerMore($tab);
+        }, $ahead);
     }
 
     /**
@@ -1203,7 +1229,7 @@ class ServerManage extends Screen
     }
 
     /** @return array<string, mixed> */
-    protected function tabViewSmtp(): array
+    protected function tabViewNotifications(): array
     {
         if (! $this->notificationsLegacy) {
             $this->child('notifications', ['serverId' => $this->serverId]);

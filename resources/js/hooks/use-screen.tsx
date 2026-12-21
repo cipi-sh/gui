@@ -21,6 +21,12 @@ import type { ScreenPayload, SharedProps } from '@/types';
  * Calls are sent one at a time, each with the state the one before left:
  * two clicks cannot race. A property changed with `set` goes with the next
  * call; `set(name, value, true)` sends it at once (what a filter does).
+ *
+ * A read — opening a section, `load('setTab', tab)` — gives way to the read
+ * that follows it: a section still being read is let go as soon as another is
+ * asked for, and one still waiting its turn is not sent at all. A section
+ * that takes long (a server that measures its disk) never holds up the next
+ * click. A change (`call`) is never let go: it waits for its turn.
  */
 
 type Listener = (params: Record<string, any>) => void;
@@ -74,6 +80,8 @@ export type Screen<S = Record<string, any>, D = Record<string, any>> = {
     set: (name: string, value: unknown, live?: boolean) => void;
     setMany: (values: Record<string, unknown>, live?: boolean) => void;
     call: (method: string, ...params: unknown[]) => Promise<ScreenPayload<S, D> | null>;
+    /** A read the next read makes unnecessary: opening a section, a list. */
+    load: (method: string, ...params: unknown[]) => Promise<ScreenPayload<S, D> | null>;
     refresh: () => Promise<ScreenPayload<S, D> | null>;
     error: (name: string) => string | undefined;
 };
@@ -90,6 +98,9 @@ export function useScreen<S = Record<string, any>, D = Record<string, any>>(init
     const queue = useRef<Promise<unknown>>(Promise.resolve());
     const alive = useRef(true);
     const liveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // The read under way, to let go when another is asked for; the last read asked, to skip the ones before it.
+    const reading = useRef<AbortController | null>(null);
+    const lastRead = useRef(0);
 
     // Another visit to the same page gives a new screen: start from it.
     useEffect(() => {
@@ -170,25 +181,45 @@ export function useScreen<S = Record<string, any>, D = Record<string, any>>(init
     }, []);
 
     const send = useCallback(
-        (method: string | null, params: unknown[]): Promise<ScreenPayload<S, D> | null> => {
+        (method: string | null, params: unknown[], read = false): Promise<ScreenPayload<S, D> | null> => {
+            let mine = 0;
+            if (read) {
+                mine = ++lastRead.current;
+                // The read under way is not wanted any more: this one is.
+                reading.current?.abort();
+            }
             const run = async (): Promise<ScreenPayload<S, D> | null> => {
+                // A read that waited its turn while another was asked for: not sent.
+                if (read && mine !== lastRead.current) {
+                    return null;
+                }
                 const updates = pending.current;
                 pending.current = {};
+                const controller = read ? new AbortController() : null;
+                reading.current = controller;
                 if (alive.current) {
                     setBusyWith(method ?? '$refresh');
                 }
                 try {
-                    const next = await postJson<ScreenPayload<S, D>>(urls.screen, {
-                        snapshot: snapshot.current,
-                        updates,
-                        ...(method ? { call: { method, params } } : {}),
-                    });
+                    const next = await postJson<ScreenPayload<S, D>>(
+                        urls.screen,
+                        {
+                            snapshot: snapshot.current,
+                            updates,
+                            ...(method ? { call: { method, params } } : {}),
+                        },
+                        controller?.signal,
+                    );
                     take(next);
 
                     return next;
                 } catch (e) {
                     // What was not sent is still to send; what the server refused is said.
                     pending.current = { ...updates, ...pending.current };
+                    if (controller?.signal.aborted) {
+                        // Let go for the read that followed: nothing to say.
+                        return null;
+                    }
                     if (e instanceof HttpError && (e.status === 419 || e.status === 401)) {
                         toast.error(t('This page is out of date. Reloading…'));
                         window.location.reload();
@@ -202,6 +233,9 @@ export function useScreen<S = Record<string, any>, D = Record<string, any>>(init
 
                     return null;
                 } finally {
+                    if (reading.current === controller) {
+                        reading.current = null;
+                    }
                     if (alive.current) {
                         setBusyWith(null);
                     }
@@ -216,6 +250,7 @@ export function useScreen<S = Record<string, any>, D = Record<string, any>>(init
     );
 
     const call = useCallback((method: string, ...params: unknown[]) => send(method, params), [send]);
+    const load = useCallback((method: string, ...params: unknown[]) => send(method, params, true), [send]);
     const refresh = useCallback(() => send(null, []), [send]);
 
     const setMany = useCallback(
@@ -277,6 +312,7 @@ export function useScreen<S = Record<string, any>, D = Record<string, any>>(init
         set,
         setMany,
         call,
+        load,
         refresh,
         error: (name: string) => (payload.errors ?? {})[name],
     };

@@ -57,21 +57,30 @@ trait ManagesOps
      */
     protected function opsRead(array $reads): void
     {
-        $first = true;
-        foreach ($reads as $slot => $read) {
-            [$id, $input] = [$read[0], $read[1] ?? []];
-            unset($this->sixErrors[$slot]);
-            try {
-                $this->six[$slot] = $this->opAnswer($id, $input);
-            } catch (CipiApiException $e) {
-                unset($this->six[$slot]);
-                if ($first) {
-                    throw $e;
-                }
-                $this->sixErrors[$slot] = $this->friendlyApiError($e);
+        CipiApiClient::held(function () use ($reads) {
+            // Every read of the section asked at once: the section waits for the slowest, not for their sum.
+            if (count($reads) > 1) {
+                $this->client()->prefetchOps(array_values(array_map(
+                    fn (array $read) => [$read[0], $this->opInput($read[0], $read[1] ?? [])],
+                    array_filter($reads, fn ($read) => is_array($read) && is_string($read[0] ?? null)),
+                )));
             }
-            $first = false;
-        }
+            $first = true;
+            foreach ($reads as $slot => $read) {
+                [$id, $input] = [$read[0], $read[1] ?? []];
+                unset($this->sixErrors[$slot]);
+                try {
+                    $this->six[$slot] = $this->opAnswer($id, $input);
+                } catch (CipiApiException $e) {
+                    unset($this->six[$slot]);
+                    if ($first) {
+                        throw $e;
+                    }
+                    $this->sixErrors[$slot] = $this->friendlyApiError($e);
+                }
+                $first = false;
+            }
+        });
     }
 
     /**

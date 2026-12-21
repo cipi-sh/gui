@@ -186,12 +186,30 @@ class NotificationsTest extends TestCase
     {
         $this->answers['GET /api/notifications'] = [['message' => 'Not Found'], 404];
 
-        TestableScreen::query(['tab' => 'smtp'])->test(ServerManage::class, ['serverId' => $this->server->id])
+        TestableScreen::query(['tab' => 'notifications'])->test(ServerManage::class, ['serverId' => $this->server->id])
             ->call('init')
             ->assertSet('notificationsLegacy', true)
             ->assertSet('smtpHost', 'smtp.example.com')
             ->assertPageSays('With an up-to-date Cipi')
             ->assertDontSee('5.12');
+    }
+
+    #[Test]
+    public function the_section_is_called_notifications_and_its_old_address_still_opens_it(): void
+    {
+        // 5.1.0: ?tab=notifications; until then ?tab=smtp, which bookmarks and links still have.
+        $this->assertArrayHasKey('notifications', ServerManage::TABS);
+        $this->assertArrayNotHasKey('smtp', ServerManage::TABS);
+        $this->assertContains('notifications', ServerManage::TAB_GROUPS['Monitoring']);
+
+        TestableScreen::query(['tab' => 'smtp'])->test(ServerManage::class, ['serverId' => $this->server->id])
+            ->assertSet('activeTab', 'notifications')
+            ->call('init')
+            ->assertSet('loaded.notifications', true);
+
+        TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])
+            ->call('setTab', 'smtp')
+            ->assertSet('activeTab', 'notifications');
     }
 
     #[Test]

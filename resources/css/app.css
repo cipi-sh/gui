@@ -240,6 +240,22 @@
         background: color-mix(in srgb, var(--cipi-lime) 35%, transparent);
     }
 
+    /* Tailwind 4 gives a button the arrow: whatever can be clicked shows the hand, as a link does —
+       the sections of a server and of an app, the tabs, a switch, an option of a list. */
+    button:not(:disabled),
+    [role='button']:not([aria-disabled='true']),
+    [role='tab']:not([aria-disabled='true']),
+    [role='checkbox']:not(:disabled):not([data-disabled]),
+    [role='radio']:not(:disabled):not([data-disabled]),
+    [role='switch']:not(:disabled),
+    [role='combobox']:not(:disabled),
+    summary,
+    select:not(:disabled),
+    label:has(> input[type='checkbox']:not(:disabled)),
+    label:has(> input[type='radio']:not(:disabled)) {
+        cursor: pointer;
+    }
+
     h1,
     h2,
     h3 {

@@ -42,7 +42,7 @@ export const SECTIONS: Record<string, ComponentType<SectionProps>> = {
     packages: Packages,
     firewall: Firewall,
     metrics: ServerMetrics,
-    smtp: Notifications,
+    notifications: Notifications,
     backups: Backups,
     domain: Domain,
     certificates: Certificates,

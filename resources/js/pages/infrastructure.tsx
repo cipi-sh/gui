@@ -484,7 +484,7 @@ export default function Infrastructure({ screen }: { screen: ScreenPayload<State
                     </Empty>
                 </>
             ) : (
-                <SectionLayout nav={d.sectionNav} onSelect={(tab) => void s.call('setTab', tab)}>
+                <SectionLayout nav={d.sectionNav} onSelect={(tab) => void s.load('setTab', tab)}>
                     {header}
                     <Listing s={s} ask={ask} />
                 </SectionLayout>

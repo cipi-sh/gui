@@ -55,17 +55,17 @@ CLIPS = {
     'clip-app-metrics': dict(path='/apps/shop?server=1&tab=metrics', vw=W, targets={'requests': '[data-shot=chart-requests]'}),
 
     # Notifications
-    'clip-notifications': dict(path='/server/1?tab=smtp', vw=W, targets={
+    'clip-notifications': dict(path='/server/1?tab=notifications', vw=W, targets={
         'oncall': 'tr:has-text("oncall") td >> nth=2', 'test': 'tr:has-text("oncall") button:has-text("Test")',
         'add': 'button:has-text("Add channel")', 'triggers': 'h2:has-text("Triggers")'}),
-    'clip-notifications-add': dict(path='/server/1?tab=smtp', vw=W, vh=1200, window=True, steps=[
+    'clip-notifications-add': dict(path='/server/1?tab=notifications', vw=W, vh=1200, window=True, steps=[
         ('click', 'Add channel', 1500), ('css', '[role=dialog] [role=radio]:has-text("Telegram")')],
         targets={'type': '[role=dialog] [role=radio]:has-text("Telegram")', 'secret': '[role=dialog] input[type=password]:visible'}),
-    'clip-notifications-events': dict(path='/server/1?tab=smtp', vw=W, vh=1200, window=True, steps=[
+    'clip-notifications-events': dict(path='/server/1?tab=notifications', vw=W, vh=1200, window=True, steps=[
         ('css', 'tr:has-text("oncall") button:has-text("Edit")', 1500), ('css', '[role=dialog] [role=tab]:has-text("Only some events")', 800)],
         targets={'mode': '[role=dialog] [role=tab]:has-text("Only some events")', 'urgent': '[role=dialog] label:has-text("Urgent")'}),
     # the fourth trigger of Deploy (the page's checkboxes start with the triggers), turned on: one save for the lot
-    'clip-notifications-dirty': dict(path='/server/1?tab=smtp', vw=W, steps=[('css', 'button[role=checkbox] >> nth=3', 800)],
+    'clip-notifications-dirty': dict(path='/server/1?tab=notifications', vw=W, steps=[('css', 'button[role=checkbox] >> nth=3', 800)],
                                      targets={'switch': 'button[role=checkbox] >> nth=3', 'save': 'button:has-text("Discard") + button'}),
 
     # Not in a clip: a page the video "A tour of the web panel" shows (_source/explainers/storyboards/web-panel.js)

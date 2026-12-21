@@ -40,7 +40,7 @@ export function Overview({ s, ask }: SectionProps) {
     const reported = Object.entries(st.status?.services ?? {}).map(([name, status]) => ({ name, status, since: null }));
     const services: any[] = ((st.services ?? []).length > 0 ? st.services : reported).slice(0, 9);
     const php: any[] = Array.isArray(st.status?.php) ? st.status.php : [];
-    const go = (tab: string) => void s.call('setTab', tab);
+    const go = (tab: string) => void s.load('setTab', tab);
 
     return (
         <div className="grid gap-4">

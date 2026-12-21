@@ -1,5 +1,37 @@
 # Changelog
 
+## [5.1.0] — 2026-12-21
+
+**The panel answers at once.** A section clicked is marked and shown at once, while the server is asked; a section still being read lets go as soon as another is clicked; the answers a section needs are asked together. The sections of a server and of an app are grouped anew. With Cipi 6.0.1, Mailer and Disk no longer seem to hang.
+
+### Changed
+
+- **A section shows at once.** The section clicked in the column is marked, and says it is being read, before the server answers — on a server's page and on an app's.
+- **A section being read gives way to the next one.** The page sent one call after the other, each waiting for the one before: a section that took long — the Disk of a large server, the Mailer's check — held every click after it, and the page seemed to hang. Opening a section is now a read (`load`): one still under way is let go as soon as another is asked for, and one still waiting its turn is not sent. A change is never let go: it waits for its turn, as before. The deploy status an app's page asks every few seconds is not asked while the page is already waiting for an answer, so asks no longer pile up behind a slow one.
+- **The answers a section needs are asked together.** Each is a `sudo cipi …` on the server, and a section waited for their sum. Now:
+  - the reads of a Cipi 6 section (the Security scanner of an app reads four, its Optimizer four, its Shield three) and of a server's Cipi 6 cards are asked at once;
+  - the Disk's two measures — the apps, and every database — are asked at once;
+  - any other section is read as before the first time, and what it read is kept (the paths only, never an answer, in the cache, for 30 days): the next time those reads are asked together. A section that reads differently is kept as it read last; a read kept that the section no longer makes costs one answer nobody takes.
+  - Asked ahead or not, each answer is asked once, taken by the read that needs it, and its error said where it was before.
+- **Mailer**: "Can this server send mail?" is no longer read with the section: the section shows the service at once, and the check — the DNS, the reverse DNS, the blocklists, port 25 — is asked once it is on the screen, saying that it is under way. "Check again" asks it again.
+- **The sections, grouped anew.**
+  - A server: *General* (Overview, Domain), *Monitoring* (Metrics, Disk, Health, Monitor, Notifications), *Web* (Traffic, Analytics, Optimizer, Balancers), *Stack* (PHP, Node, Databases, Services, Packages), *Add-ons* (Docker, Search, Mailer, Storage), *Security* (Firewall, Shield, Security scanner, Certificates, Encryption), *Access* (SSH, Zero Trust, API access, Audit trail), *Operations* (Backups, Transfer, Updates, WordPress), *Cloud* (AWS, Lambda). Disk was under Operations, Notifications between Monitor and SSH, Mailer and Storage among the backups.
+  - An app: *General* (Overview, Logs), *Monitoring* (Health, Metrics, Traffic, Analytics), *Web* (Domains & SSL, Routing, Cache, Optimizer), *Deploy* (Deploy, Previews, cipi.yml), *Configuration* (Environment, PHP, Octane, Composer auth), *Security* (Shield, Security scanner, SBOM, Access), *Cloud* (AWS, Lambda), *Tools* (WordPress, Artisan, Commands). The SBOM — what a release is made of — is a security matter, beside the scanner, not a step of the deploy.
+- **Notifications** is `?tab=notifications`: it was `?tab=smtp`, a name from when the section was only the SMTP form. An address with the old name still opens it.
+- **The pointer** on whatever can be clicked: Tailwind 4 gives a button the arrow, and the sections of a server and of an app, a switch, a tab, an option of a menu or of a list showed it.
+
+### Developers
+
+- `CipiApiClient::prefetch()` takes `[path, query, timeout]`, skips a path already asked ahead, and keeps what it asked while a block of `CipiApiClient::held()` runs (a loader inside that forgets its own no longer drops the section's); `prefetchOps()` asks reads of the operations' table; `recorded()` says which GETs a block made. `Screens\Concerns\ReadsTogether` keeps a section's reads.
+- `useScreen()` has `load()` beside `call()`; `SectionLayout` takes `active`.
+- The demo: `CIPI_DEMO_SLOW='/disk=6,/mailer/check=4' ./dev/demo.sh` for a server that takes its time; the demo API and the panel run four workers each (`PHP_CLI_SERVER_WORKERS`). PHP's own server may still hold a request a worker has taken behind the one it is answering: timings there are an indication, a server with PHP-FPM answers them side by side.
+
+### Tests
+
+- `ReadsTogetherTest`: the Disk's two measures once each; a section's reads kept (paths only) and asked together the next time, each once; the Mailer read without its check, which the page asks after; an app's Security scanner, its four reads once each; what is asked ahead held by the block that asked it, and forgotten after.
+- `BusyFeedbackTest`: a read gives way to the next, a change never does; every section switch is a read. `NotificationsTest`: `?tab=smtp` and `setTab('smtp')` open Notifications.
+- PHPUnit 622, standalone 480. Against a demo server whose Disk takes 6 s a measure and whose mail check 5: the client asks the Disk's two measures in 6.1 s, where one after the other takes 12; in the browser a section is marked in 0.1 s, PHP shows in 0.2 s while the Disk is still being read, Mailer in 0.2 s with its check after (5.6 s).
+
 ## [5.0.1] — 2026-12-21
 
 ### Fixed

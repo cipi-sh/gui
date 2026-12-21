@@ -22,8 +22,10 @@ export type SectionNavData = {
  * there is not. A section is a tab of the screen (`onSelect`) or, when it has
  * a link, a page of its own.
  */
-export function SectionLayout({ nav, onSelect, children }: { nav: SectionNavData; onSelect?: (tab: string) => void; children: ReactNode }) {
+export function SectionLayout({ nav, active, onSelect, children }: { nav: SectionNavData; active?: string; onSelect?: (tab: string) => void; children: ReactNode }) {
     const links = nav.links ?? {};
+    // The section clicked is marked at once, before the server has answered.
+    const current = active ?? nav.activeTab;
     const counts = nav.counts ?? {};
     const groups = Object.entries(nav.sections ?? {});
     const go = (tab: string) => {
@@ -44,10 +46,10 @@ export function SectionLayout({ nav, onSelect, children }: { nav: SectionNavData
                     <div key={heading}>
                         <p className="px-3 pt-4 pb-1.5 text-[0.68rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{t(heading)}</p>
                         {Object.entries(items).map(([tab, label]) => {
-                            const active = nav.activeTab === tab;
+                            const on = current === tab;
                             const className = cn(
                                 'flex w-full items-center justify-between gap-2 border-l-2 border-transparent px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground',
-                                active && 'border-lime bg-accent font-medium text-foreground',
+                                on && 'border-lime bg-accent font-medium text-foreground',
                             );
                             const inner = (
                                 <>
@@ -57,11 +59,11 @@ export function SectionLayout({ nav, onSelect, children }: { nav: SectionNavData
                             );
 
                             return links[tab] ? (
-                                <Link key={tab} href={links[tab]} className={className} aria-current={active ? 'page' : undefined} data-section-link={tab}>
+                                <Link key={tab} href={links[tab]} className={className} aria-current={on ? 'page' : undefined} data-section-link={tab}>
                                     {inner}
                                 </Link>
                             ) : (
-                                <button key={tab} type="button" className={className} aria-current={active ? 'page' : undefined} onClick={() => onSelect?.(tab)}>
+                                <button key={tab} type="button" className={className} aria-current={on ? 'page' : undefined} onClick={() => onSelect?.(tab)}>
                                     {inner}
                                 </button>
                             );
@@ -71,7 +73,7 @@ export function SectionLayout({ nav, onSelect, children }: { nav: SectionNavData
             </nav>
             <div className="min-w-0" data-shot="content">
                 <div className="mb-4 xl:hidden">
-                    <Select value={nav.activeTab} onValueChange={go}>
+                    <Select value={current} onValueChange={go}>
                         <SelectTrigger className="w-full" aria-label={t(nav.ariaLabel)}>
                             <SelectValue />
                         </SelectTrigger>

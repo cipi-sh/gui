@@ -8,6 +8,9 @@
 #                               # Oh Dear, Aikido, Mailgun answered by dev/demo/providers.php
 #   ./dev/demo.sh --shots       # also what the screenshots show: the admin's passkeys and
 #                               # two-factor sign-in, a team and a pending invite (dev/screenshots.py)
+#   CIPI_DEMO_SLOW='/disk=6,/mailer/check=4' ./dev/demo.sh
+#                               # a server that takes its time on those reads (seconds); the demo API
+#                               # and the panel run four workers each (PHP_CLI_SERVER_WORKERS)
 #
 # With Laravel Herd you can serve the demo API on real-looking hostnames:
 #   (cd dev/demo/api && herd link cipi-demo && herd secure cipi-demo)
@@ -51,9 +54,9 @@ trap cleanup EXIT INT TERM
 
 if [[ "${URL_PATTERN}" == http://127.0.0.1:${API_PORT}/* ]]; then
     echo "==> Demo API on http://127.0.0.1:${API_PORT}"
-    php -S "127.0.0.1:${API_PORT}" "${ROOT}/dev/demo/api/index.php" >/dev/null 2>&1 &
+    PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}" php -S "127.0.0.1:${API_PORT}" "${ROOT}/dev/demo/api/index.php" >/dev/null 2>&1 &
     pids+=($!)
 fi
 
 echo "==> Panel on http://127.0.0.1:${GUI_PORT}  (admin@cipi.local / admin)"
-(cd "${HOST}" && php artisan serve --host=127.0.0.1 --port="${GUI_PORT}")
+(cd "${HOST}" && PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}" php artisan serve --host=127.0.0.1 --port="${GUI_PORT}")
