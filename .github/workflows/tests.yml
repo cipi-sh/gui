@@ -1,9 +1,17 @@
+# The checks of every pull request, and of main after each merge.
+#
+# The job "ci" is the required check of main: it passes only when every other
+# job of this workflow passed, so the branch protection names one job and a
+# new job here is required as soon as it is added to its "needs".
 name: tests
 
 on:
   push:
     branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   phpunit:
@@ -45,6 +53,7 @@ jobs:
       - name: Install dependencies
         run: |
           composer require "laravel/framework:^${{ matrix.laravel }}.0" "orchestra/testbench:${{ matrix.testbench }}" --no-update --no-interaction
+          # shellcheck disable=SC2016 # the $ in single quotes are PHP's
           php -r '$f = "composer.json"; $j = json_decode(file_get_contents($f), true); $j["config"]["policy"]["advisories"]["ignore"]["laravel/framework"] = ["on-audit" => false, "reason" => "CI tests the latest framework, fixed or not; the audit step reports it"]; file_put_contents($f, json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");'
           composer update --prefer-dist --no-interaction --no-progress
 
@@ -109,3 +118,30 @@ jobs:
           coverage: none
       - name: Lint the demo API
         run: php -l dev/demo/api/index.php && php -l dev/demo/api/fixtures.php
+
+  changelog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The release workflow tags what CHANGELOG.md says: its format is
+      # checked here, before the merge, not when the tag is due.
+      - name: CHANGELOG.md is in order
+        run: python3 .github/scripts/changelog.py check
+
+  ci:
+    if: always()
+    needs: [phpunit, frontend, standalone, demo-api, changelog]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: ${RESULTS}"
+          for r in $RESULTS; do
+            [ "$r" = success ] || { echo "::error::a job ended with: $r"; exit 1; }
+          done
