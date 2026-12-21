@@ -134,7 +134,8 @@ export function useScreen<S = Record<string, any>, D = Record<string, any>>(init
         if (urlProps.length > 0) {
             const address = new URL(window.location.href);
             for (const [prop, { as, except }] of urlProps) {
-                const value = (next.state as Record<string, unknown>)[prop];
+                // A server's UUID where the screen keeps its number (urlValues), else the value itself.
+                const value = next.urlValues?.[prop] ?? (next.state as Record<string, unknown>)[prop];
                 if (value !== null && typeof value === 'object') {
                     // A map (what a list opened from a row needs of that row): scope[zone]=…, one entry each; none when it is empty.
                     for (const key of [...address.searchParams.keys()]) {

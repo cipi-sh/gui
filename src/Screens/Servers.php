@@ -3,6 +3,7 @@
 namespace CipiGui\Screens;
 
 use CipiGui\Models\CipiServer;
+use CipiGui\Support\PublicId;
 use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
@@ -59,9 +60,10 @@ class Servers extends Screen
         $this->showFormModal = true;
     }
 
-    public function openEdit(int $id): void
+    /** @param  int|string  $id  the server's UUID (5.2.0), or its number from an older page */
+    public function openEdit(int|string $id): void
     {
-        $server = CipiServer::findOrFail($id);
+        $server = CipiServer::findOrFail(PublicId::serverId($id) ?? 0);
 
         $this->resetErrorBag();
         $this->editingId = $server->id;
@@ -157,19 +159,19 @@ class Servers extends Screen
             session(['cipi_gui_server_id' => $server->id]);
         }
 
-        $ok = $this->testResults[$server->id]['ok'] ?? false;
+        $ok = $this->testResults[$server->publicId()]['ok'] ?? false;
         $this->dispatch('notify',
             type: $ok ? 'success' : 'error',
             message: $ok
                 ? ($editing ? "Connection \"{$server->name}\" updated." : "Server \"{$server->name}\" connected.")
-                : "Saved, but the connection test failed: ".($this->testResults[$server->id]['message'] ?? 'unknown error'),
+                : "Saved, but the connection test failed: ".($this->testResults[$server->publicId()]['message'] ?? 'unknown error'),
         );
         $this->serversChanged();
     }
 
-    public function testConnection(int $id): void
+    public function testConnection(int|string $id): void
     {
-        if ($this->runConnectionTest($id)) {
+        if ($this->runConnectionTest(PublicId::serverId($id) ?? 0)) {
             $this->serversChanged();
         }
     }
@@ -188,14 +190,14 @@ class Servers extends Screen
             $status = $client->testConnection();
             $this->syncIpFromStatus($server, $status);
             $server->rememberHostname($status);
-            $this->testResults[$id] = [
+            $this->testResults[(string) PublicId::server($id)] = [
                 'ok' => true,
                 'message' => 'Connected',
                 'cipi' => $status['system']['cipi'] ?? null,
             ];
             $this->ensurePanelIpWhitelisted($client, $id);
         } catch (CipiApiException $e) {
-            $this->testResults[$id] = ['ok' => false, 'message' => $e->getMessage()];
+            $this->testResults[(string) PublicId::server($id)] = ['ok' => false, 'message' => $e->getMessage()];
         }
 
         return $server->last_error !== $errorBefore;
@@ -240,13 +242,13 @@ class Servers extends Screen
         } catch (CipiApiException) {
             return;
         }
-        $this->testResults[$id]['message'] = "Connected — {$clientIp} (this panel) added to the API IP whitelist";
-        $this->testResults[$id]['whitelisted'] = $clientIp;
+        $this->testResults[(string) PublicId::server($id)]['message'] = "Connected — {$clientIp} (this panel) added to the API IP whitelist";
+        $this->testResults[(string) PublicId::server($id)]['whitelisted'] = $clientIp;
     }
 
-    public function toggleActive(int $id): void
+    public function toggleActive(int|string $id): void
     {
-        $server = CipiServer::findOrFail($id);
+        $server = CipiServer::findOrFail(PublicId::serverId($id) ?? 0);
         $server->forceFill(['is_active' => ! $server->is_active])->save();
 
         if (! $server->is_active && (int) session('cipi_gui_server_id') === $server->id) {
@@ -257,9 +259,9 @@ class Servers extends Screen
         $this->dispatch('notify', type: 'info', message: $server->is_active ? "{$server->name} enabled." : "{$server->name} disabled — hidden from the switcher.");
     }
 
-    public function confirmDelete(int $id): void
+    public function confirmDelete(int|string $id): void
     {
-        $this->confirmDeleteId = $id;
+        $this->confirmDeleteId = PublicId::serverId($id);
     }
 
     public function cancelDelete(): void
@@ -282,7 +284,7 @@ class Servers extends Screen
 
         $name = $server->name;
         $server->delete();
-        unset($this->testResults[$server->id]);
+        unset($this->testResults[$server->publicId()]);
         $this->serversChanged();
         $this->dispatch('notify', type: 'success', message: "Connection \"{$name}\" removed. Nothing was changed on the server.");
     }
@@ -357,7 +359,7 @@ class Servers extends Screen
             'servers' => CipiServer::orderBy('name')->get()->map(fn (CipiServer $server) => $server->forPage() + [
                 'hostname' => $server->hostname ?: null,
                 'token_hint' => $server->token_hint,
-                'manage' => route('cipi-gui.server-manage', ['serverId' => $server->id], false),
+                'manage' => route('cipi-gui.server-manage', ['serverId' => PublicId::server($server->id)], false),
             ])->all(),
             'tokenCommand' => 'sudo cipi api token create --name=gui --abilities='.implode(',', $abilities),
             'abilityCount' => count($abilities),

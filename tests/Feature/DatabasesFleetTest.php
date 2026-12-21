@@ -59,7 +59,7 @@ class DatabasesFleetTest extends TestCase
             ->assertListed('rows', ['name' => 'apistg'])->assertNotListed('rows', ['size' => '842 MB'])
             // One server: its engines by port.
             ->assertListed('engineCards', ['engine' => 'pgsql', 'port' => 5432])
-            ->assertPageSays('d.scopeId !== 0 && card.port ? ` · ${t(\'port :port\', { port: card.port })}`');
+            ->assertPageSays('d.scopeId !== \'0\' && card.port ? ` · ${t(\'port :port\', { port: card.port })}`');
     }
 
     #[Test]

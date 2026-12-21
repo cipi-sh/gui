@@ -106,7 +106,8 @@ class Release4150Test extends TestCase
         $this->assertSame(['all' => 6, 'laravel' => 1, 'laravel-rust' => 1, 'laravel-go' => 0, 'symfony' => 1, 'wordpress' => 1, 'node' => 1, 'custom' => 1], $counts);
 
         $servers = collect($page->viewData('serverOptions'));
-        $this->assertSame([0, $this->production->id, $this->staging->id], $servers->pluck('value')->all());
+        // Every server named by its UUID (5.2.0); every server at once by '0'.
+        $this->assertSame(['0', $this->production->publicId(), $this->staging->publicId()], $servers->pluck('value')->all());
         $this->assertSame([6, 4, 2], $servers->pluck('count')->all());
         $this->assertSame('staging.example.com', $servers->last()['hint']);
     }

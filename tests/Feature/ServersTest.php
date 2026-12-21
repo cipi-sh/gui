@@ -48,9 +48,9 @@ class ServersTest extends TestCase
         $this->actingAs($this->admin());
 
         TestableScreen::open(Servers::class)->call('testConnection', $server->id)
-            ->assertSet("testResults.{$server->id}.ok", true)
-            ->assertSet("testResults.{$server->id}.whitelisted", '198.51.100.7')
-            ->assertSet("testResults.{$server->id}.message", 'Connected — 198.51.100.7 (this panel) added to the API IP whitelist');
+            ->assertSet("testResults.{$server->publicId()}.ok", true)
+            ->assertSet("testResults.{$server->publicId()}.whitelisted", '198.51.100.7')
+            ->assertSet("testResults.{$server->publicId()}.message", 'Connected — 198.51.100.7 (this panel) added to the API IP whitelist');
 
         Http::assertSent(fn ($r) => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/api/ip-whitelist') && $r['ip'] === '198.51.100.7');
         $this->assertSame('198.51.100.7', Cache::get(Servers::PANEL_IP_CACHE_KEY));
@@ -64,8 +64,8 @@ class ServersTest extends TestCase
         $this->actingAs($this->admin());
 
         TestableScreen::open(Servers::class)->call('testConnection', $server->id)
-            ->assertSet("testResults.{$server->id}.ok", true)
-            ->assertSet("testResults.{$server->id}.message", 'Connected');
+            ->assertSet("testResults.{$server->publicId()}.ok", true)
+            ->assertSet("testResults.{$server->publicId()}.message", 'Connected');
 
         Http::assertNotSent(fn ($r) => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/api/ip-whitelist'));
 
@@ -81,8 +81,8 @@ class ServersTest extends TestCase
         $this->actingAs($this->admin());
 
         TestableScreen::open(Servers::class)->call('testConnection', $server->id)
-            ->assertSet("testResults.{$server->id}.ok", true)
-            ->assertSet("testResults.{$server->id}.message", 'Connected');
+            ->assertSet("testResults.{$server->publicId()}.ok", true)
+            ->assertSet("testResults.{$server->publicId()}.message", 'Connected');
 
         Http::assertNotSent(fn ($r) => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/api/ip-whitelist'));
     }
@@ -103,7 +103,7 @@ class ServersTest extends TestCase
         $this->actingAs($this->admin());
 
         TestableScreen::open(Servers::class)->call('testConnection', $server->id)
-            ->assertSet("testResults.{$server->id}.ok", true)
-            ->assertSet("testResults.{$server->id}.message", 'Connected');
+            ->assertSet("testResults.{$server->publicId()}.ok", true)
+            ->assertSet("testResults.{$server->publicId()}.message", 'Connected');
     }
 }

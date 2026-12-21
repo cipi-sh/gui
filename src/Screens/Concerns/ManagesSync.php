@@ -6,6 +6,7 @@ use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
+use CipiGui\Support\PublicId;
 use CipiGui\Support\Sync;
 use CipiGui\Screens\Attributes\Locked;
 use CipiGui\Screens\Attributes\Url;
@@ -30,7 +31,7 @@ use CipiGui\Screens\Attributes\Url;
 trait ManagesSync
 {
     /** The target when it is a server of this panel; 0: one that is not. */
-    #[Url(as: 'to', except: 0)]
+    #[Url(as: 'to', except: 0, server: true)]
     public int $syncPeerId = 0;
 
     public string $syncHost = '';
@@ -96,7 +97,9 @@ trait ManagesSync
         return ['sync' => [
             'serverName' => (string) $server?->name,
             'serverIp' => $server?->ip ? (string) $server->ip : null,
-            'peers' => $peers->map(fn ($p) => ['id' => (int) $p->id, 'name' => (string) $p->name])->values()->all(),
+            'peers' => $peers->map(fn ($p) => ['id' => $p->publicId(), 'name' => (string) $p->name])->values()->all(),
+            // The target chosen, as the menu names it: its UUID (5.2.0), '0' for a server that is not in the panel.
+            'peerKey' => $this->syncPeerId !== 0 ? (string) PublicId::server($this->syncPeerId) : '0',
             'peer' => $peer ? (string) $peer->name : null,
             'apps' => array_values(array_map(fn ($item) => [
                 'app' => (string) ($item['app'] ?? ''),
@@ -114,7 +117,7 @@ trait ManagesSync
             'trusted' => $trusted ? (string) $trusted->name : null,
             'from' => $peers->map(fn ($p) => [
                 'name' => (string) $p->name,
-                'url' => route('cipi-gui.server-manage', ['serverId' => $p->id, 'tab' => 'sync', 'to' => $server?->id]),
+                'url' => route('cipi-gui.server-manage', ['serverId' => PublicId::server($p->id), 'tab' => 'sync', 'to' => PublicId::server($server)]),
             ])->values()->all(),
             'urls' => ['servers' => route('cipi-gui.servers')],
         ]];
@@ -163,6 +166,13 @@ trait ManagesSync
     protected function syncPeer(): ?CipiServer
     {
         return $this->syncPeerId === 0 ? null : $this->syncPeers()->firstWhere('id', $this->syncPeerId);
+    }
+
+    /** The target, as the menu names it: its UUID (5.2.0), or '0'. */
+    public function chooseSyncPeer(int|string $peer): void
+    {
+        $this->syncPeerId = $peer === 0 || $peer === '0' || $peer === '' ? 0 : (PublicId::serverId($peer) ?? 0);
+        $this->updatedSyncPeerId();
     }
 
     public function updatedSyncPeerId(): void

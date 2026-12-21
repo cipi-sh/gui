@@ -6,6 +6,7 @@ use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
 use CipiGui\Screens\Attributes\Locked;
+use CipiGui\Support\PublicId;
 
 /**
  * Server → Lambda: what the server set up so that its Laravel apps can run on
@@ -76,7 +77,7 @@ trait ManagesServerServerless
     {
         return ['sls' => [
             'setupAgo' => \CipiGui\Support\Clock::local(($this->slsServer ?? [])['setup_at'] ?? null)?->diffForHumans(),
-            'awsUrl' => route('cipi-gui.server-manage', ['serverId' => $this->serverId, 'tab' => 'aws']),
+            'awsUrl' => route('cipi-gui.server-manage', ['serverId' => PublicId::server($this->serverId), 'tab' => 'aws']),
         ]];
     }
 

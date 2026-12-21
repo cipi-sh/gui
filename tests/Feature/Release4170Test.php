@@ -59,10 +59,10 @@ class Release4170Test extends TestCase
         session(['cipi_gui_server_id' => $this->production->id]);
     }
 
-    /** A row of the list: an app of a server. @return array{server_id: int, app: string} */
+    /** A row of the list: an app of a server (its UUID). @return array{server_id: string, app: string} */
     private function row(CipiServer $server, string $app): array
     {
-        return ['server_id' => $server->id, 'app' => $app];
+        return ['server_id' => $server->publicId(), 'app' => $app];
     }
 
     /** What the line under the list counts: apps shown of the apps there, and the previews of a branch under them. */
@@ -88,12 +88,12 @@ class Release4170Test extends TestCase
         $this->assertSame([false, false, true, true, false, false], $rows->pluck('nested')->all());
         $this->assertSame([false, true, false, false, false, false], $rows->pluck('has_nested')->all());
         $this->assertSame([false, false, false, true, false, false], $rows->pluck('nested_last')->all());
-        $this->assertSame($this->staging->id, $rows[4]['server_id']);
+        $this->assertSame($this->staging->publicId(), $rows[4]['server_id']);
 
         $page->assertListed('rows', ['app' => 'shopfx7asfy', 'preview_of' => 'shop', 'branch' => 'feature/x', 'domain' => 'shop-feature-x-7asfy.example.com'])
             ->assertListed('rows', ['app' => 'shopfixcart', 'preview_of' => 'shop', 'branch' => 'fix/cart'])
             // Each is still an app with its page; the page draws it under its app, by its branch.
-            ->assertListed('rows', ['app' => 'shopfx7asfy', 'url' => route('cipi-gui.apps.show', ['name' => 'shopfx7asfy', 'server' => $this->production->id])])
+            ->assertListed('rows', ['app' => 'shopfx7asfy', 'url' => route('cipi-gui.apps.show', ['name' => 'shopfx7asfy', 'server' => $this->production->publicId()])])
             ->assertPageSays(["row.nested && 'ml-5", "t(':app: the preview of a branch of :of"]);
     }
 

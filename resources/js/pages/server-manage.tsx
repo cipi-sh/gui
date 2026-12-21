@@ -20,8 +20,8 @@ import type { ScreenPayload } from '@/types';
 
 type Data = {
     canManage: boolean;
-    picker: { id: number; name: string }[];
-    server: { id: number; name: string; host: string; ip: string | null; machine: string | null } | null;
+    picker: { id: string; name: string }[];
+    server: { id: string; name: string; host: string; ip: string | null; machine: string | null } | null;
     urls: { servers: string; apps?: string; app?: string };
     tabs: Record<string, string>;
     tab: Record<string, any>;
@@ -116,7 +116,7 @@ export default function ServerManage({ screen }: { screen: ScreenPayload<Record<
                 server && (
                     <>
                         {d.picker.length > 1 && (
-                            <NativeSelect className="w-auto max-w-48" aria-label={t('Server')} value={server.id} onChange={(e) => void s.call('switchServer', Number(e.target.value))}>
+                            <NativeSelect className="w-auto max-w-48" aria-label={t('Server')} value={server.id} onChange={(e) => void s.call('switchServer', e.target.value)}>
                                 {d.picker.map((other) => (
                                     <option key={other.id} value={other.id}>
                                         {other.name}

@@ -23,7 +23,7 @@ import { tx } from '@/lib/tx';
 import { cn } from '@/lib/utils';
 import type { ScreenPayload } from '@/types';
 
-type User = { id: number; name: string; email: string; role: string; two_factor: boolean; sso: boolean; access: string; self: boolean };
+type User = { id: string; name: string; email: string; role: string; two_factor: boolean; sso: boolean; access: string; self: boolean };
 type Invite = { id: number; label: string; created: string; role: string; access: string; expires: string };
 type Labelled = { key: string; label: string; hint: string };
 type AppRow = { app: string; domain: string };
@@ -44,7 +44,7 @@ type State = {
 type Data = {
     users: User[];
     invites: Invite[];
-    servers: { id: number; name: string; host: string }[];
+    servers: { id: string; name: string; host: string }[];
     abilities: Labelled[];
     levels: Labelled[];
     inviteDays: number;
@@ -77,7 +77,7 @@ function AccessEditor({ s, lockRole = false }: { s: S; lockRole?: boolean }) {
         { key: 'user', label: t('User'), hint: t('Only the servers and apps picked below') },
         { key: 'admin', label: t('Admin'), hint: t('Every server and app, connections, API tokens, the team and the panel settings') },
     ];
-    const toggle = (server: number, app: string, ability: string, on: boolean) => {
+    const toggle = (server: string, app: string, ability: string, on: boolean) => {
         const now = st.appGrants?.[server]?.[app] ?? [];
         s.set(`appGrants.${server}.${app}`, on ? [...new Set([...now, ability])] : now.filter((a) => a !== ability));
     };

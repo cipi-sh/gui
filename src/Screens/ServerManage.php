@@ -23,6 +23,7 @@ use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
 use CipiGui\Screens\Attributes\Locked;
 use CipiGui\Support\Panel;
+use CipiGui\Support\PublicId;
 use CipiGui\Support\Sections;
 use CipiGui\Screens\Attributes\Url;
 
@@ -251,12 +252,28 @@ class ServerManage extends Screen
     #[Locked]
     public ?string $diskDbsError = null;
 
-    public function mount(?int $serverId = null): void
+    /** @param  int|string|null  $serverId  its UUID; its number, in an address from before 5.2.0 */
+    public function mount(int|string|null $serverId = null): void
     {
         $openable = Access::serversWithLevel($this->panelUser());
 
+        // An address carries text: /server/1 is the number of an address from before. A number
+        // given by the panel itself (a screen opened in code, a test) is taken as it is.
+        $byNumber = is_string($serverId) && ctype_digit($serverId);
+        $serverId = $serverId === null ? null : (PublicId::serverId($serverId) ?? 0);
+
         if ($serverId !== null && ! $openable->contains('id', $serverId)) {
             abort(403, 'Your access does not include this server.');
+        }
+
+        $uuid = $byNumber && $serverId !== null ? PublicId::server($serverId) : null;
+        if ($uuid !== null && \Illuminate\Support\Str::isUuid($uuid)) {
+            // /server/1 from a bookmark or a link: the same page at its address now, ?tab= and the rest with it.
+            // (Before `php artisan migrate` gives servers their UUID there is none: the page opens where it is.)
+            $query = request()->query();
+            $this->redirect(route('cipi-gui.server-manage', ['serverId' => $uuid]).($query !== [] ? '?'.http_build_query($query) : ''));
+
+            return;
         }
 
         if ($serverId === null) {
@@ -332,10 +349,10 @@ class ServerManage extends Screen
     /** The picker on the page (Settings → Panel → server picker): open another server. */
     public function switchServer(mixed $id): void
     {
-        $id = (int) $id;
+        $id = PublicId::serverId($id) ?? 0;
         if ($id > 0 && Access::serversWithLevel($this->panelUser())->contains('id', $id)) {
             session(['cipi_gui_server_id' => $id]);
-            $this->redirect(route('cipi-gui.server-manage', ['serverId' => $id]));
+            $this->redirect(route('cipi-gui.server-manage', ['serverId' => PublicId::server($id)]));
         }
     }
 
@@ -1250,7 +1267,7 @@ class ServerManage extends Screen
         $fleet = Panel::fleetView();
         $picker = [];
         foreach ($fleet && Panel::serverNav() === 'picker' ? Access::serversWithLevel($this->panelUser()) : [] as $other) {
-            $picker[] = ['id' => (int) $other->id, 'name' => (string) $other->name];
+            $picker[] = ['id' => $other->publicId(), 'name' => (string) $other->name];
         }
         $loaded = (bool) ($this->loaded[$this->activeTab] ?? false);
 
@@ -1259,7 +1276,7 @@ class ServerManage extends Screen
             'picker' => $picker,
             // The server as the page names it. Its token and its address's secrets stay here.
             'server' => $server === null ? null : [
-                'id' => (int) $server->id,
+                'id' => $server->publicId(),
                 'name' => (string) $server->name,
                 'host' => (string) $server->host,
                 'ip' => $server->ip ? (string) $server->ip : null,
@@ -1267,9 +1284,9 @@ class ServerManage extends Screen
             ],
             'urls' => $server === null ? ['servers' => route('cipi-gui.servers')] : [
                 'servers' => route('cipi-gui.servers'),
-                'apps' => route('cipi-gui.apps', ['server' => $server->id]),
+                'apps' => route('cipi-gui.apps', ['server' => $server->publicId()]),
                 // The page of an app of this server: __APP__ is the app's name.
-                'app' => route('cipi-gui.apps.show', ['name' => '__APP__', 'server' => $server->id]),
+                'app' => route('cipi-gui.apps.show', ['name' => '__APP__', 'server' => $server->publicId()]),
             ],
             'tabs' => self::TABS,
             'tab' => $server !== null && $loaded && ! ($this->unsupported[$this->activeTab] ?? false) ? $this->tabView($this->activeTab) : [],

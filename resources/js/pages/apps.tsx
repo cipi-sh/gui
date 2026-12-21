@@ -25,12 +25,14 @@ import { tx } from '@/lib/tx';
 import { cn } from '@/lib/utils';
 import type { ScreenPayload } from '@/types';
 
-type Brief = { id: number; name: string; host: string };
+/** A server: `id` is its UUID. */
+type Brief = { id: string; name: string; host: string };
 type DeployCell = { state: 'ok' | 'failed' | 'rollback' | 'none'; when: string; title: string; subject?: string | null };
 
 type Row = {
     app: string;
-    server_id: number;
+    /** Its server's UUID. */
+    server_id: string;
     server_name: string;
     domain: string;
     aliases: number;
@@ -116,8 +118,9 @@ type Data = {
     createServers: Brief[];
     canCreate: boolean;
     scopeServer: Brief | null;
-    scopeId: number;
-    serverErrors: { id: number; name: string; message: string }[];
+    /** The UUID of the server in view, '0' for every server. */
+    scopeId: string;
+    serverErrors: { id: string; name: string; message: string }[];
     scopeFailed: boolean;
     scopedCount: number;
     rows: Row[];
@@ -131,6 +134,7 @@ type Data = {
     otherServers: boolean;
     urls: { servers: string; php: string };
     createServer: Brief | null;
+    createServerKey: string;
     phpVersions: string[];
     presets: Record<string, string>;
     preset: { build: string; start: string; output: string };
@@ -389,7 +393,7 @@ function CreateDialog({ s }: { s: S }) {
 
                     {d.createServers.length > 1 && (
                         <Field label={t('Server')} htmlFor="app-server">
-                            <select id="app-server" className={selectClass} value={st.createServerId} onChange={(e) => s.set('createServerId', Number(e.target.value), true)}>
+                            <select id="app-server" className={selectClass} value={d.createServerKey} onChange={(e) => void s.call('chooseCreateServer', e.target.value)}>
                                 {d.createServers.map((server) => (
                                     <option key={server.id} value={server.id}>
                                         {server.name} — {server.host}
@@ -836,7 +840,7 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
     const st = s.state;
     const d = s.data;
     const { dialog, ask } = useConfirm();
-    const everyServer = d.multiServer && d.scopeId === 0;
+    const everyServer = d.multiServer && d.scopeId === '0';
     const hasServers = d.servers.length > 0;
     const showDeploys = !st.deploysLoaded || st.deploysSupported;
 
@@ -940,7 +944,7 @@ export default function Apps({ screen }: { screen: ScreenPayload<State, Data> })
                     )}
 
                     <div className="mb-4 flex flex-wrap items-center gap-2">
-                        {d.multiServer && <FilterMenu name="Server" options={d.serverOptions} value={d.scopeId} onChange={(value) => void s.call('setScope', Number(value))} />}
+                        {d.multiServer && <FilterMenu name="Server" options={d.serverOptions} value={d.scopeId} onChange={(value) => void s.call('setScope', String(value))} />}
                         <FilterMenu name="Type" options={d.typeOptions} value={d.typeFilter} onChange={(value) => void s.call('setKindFilter', String(value))} />
                         <div className="relative ml-auto w-full sm:w-72">
                             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

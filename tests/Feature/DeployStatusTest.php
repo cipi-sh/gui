@@ -128,7 +128,7 @@ class DeployStatusTest extends TestCase
     public function the_header_links_to_the_server_the_app_runs_on(): void
     {
         TestableScreen::open(AppDetail::class, ['name' => 'shop'])
-            ->assertData('urls.server', route('cipi-gui.server-manage', ['serverId' => $this->server->id]))
+            ->assertData('urls.server', route('cipi-gui.server-manage', ['serverId' => $this->server->publicId()]))
             ->assertData('server.name', 'production')
             ->assertPageSays("t('Server: :server', { server: d.server.name })");
     }

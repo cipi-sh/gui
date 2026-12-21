@@ -39,8 +39,8 @@ class PanelSettingsTest extends TestCase
         $links = $layout['nav']['data']['links'];
         $this->assertContains(['section' => 'Fleet'], $links);
         $hrefs = array_column($links, 'href');
-        $this->assertContains(route('cipi-gui.server-manage', ['serverId' => $prod->id]), $hrefs);
-        $this->assertContains(route('cipi-gui.server-manage', ['serverId' => $staging->id]), $hrefs);
+        $this->assertContains(route('cipi-gui.server-manage', ['serverId' => $prod->publicId()]), $hrefs);
+        $this->assertContains(route('cipi-gui.server-manage', ['serverId' => $staging->publicId()]), $hrefs);
         $this->assertTrue($layout['header']['data']['fleetView'], 'no switcher in the header');
 
         TestableScreen::open(Apps::class)->call('loadApps')->assertSee('All servers')->assertListed('rows', ['app' => 'shop'])->assertListed('rows', ['app' => 'blog']);
@@ -54,10 +54,10 @@ class PanelSettingsTest extends TestCase
         Panel::set(Panel::SERVER_NAV, 'picker');
         $this->actingAs($this->admin());
 
-        $screen = $this->screenOf($this->get('/server/'.$prod->id), 'server-manage');
+        $screen = $this->screenOf($this->get('/server/'.$prod->publicId()), 'server-manage');
         $this->assertSame(['production', 'staging'], array_column($screen['data']['picker'], 'name'));
-        $this->assertStringContainsString("s.call('switchServer', Number(e.target.value))", \CipiGui\Screens\Testing\PageSource::of('server-manage'));
-        $this->assertNotContains(['section' => 'Server'], $this->propsOf($this->get('/server/'.$prod->id), 'server-manage')['layout']['nav']['data']['links'], 'one Server entry, not one per server');
+        $this->assertStringContainsString("s.call('switchServer', e.target.value)", \CipiGui\Screens\Testing\PageSource::of('server-manage'));
+        $this->assertNotContains(['section' => 'Server'], $this->propsOf($this->get('/server/'.$prod->publicId()), 'server-manage')['layout']['nav']['data']['links'], 'one Server entry, not one per server');
     }
 
     #[Test]
@@ -71,7 +71,7 @@ class PanelSettingsTest extends TestCase
 
         $layout = $this->propsOf($this->get('/apps'), 'apps')['layout'];
         $this->assertFalse($layout['header']['data']['fleetView']);
-        $this->assertSame([$prod->id, $staging->id], array_column($layout['header']['data']['switcherServers'], 'id'));
+        $this->assertSame([$prod->publicId(), $staging->publicId()], array_column($layout['header']['data']['switcherServers'], 'id'));
         $this->assertNotContains(['section' => 'Fleet'], $layout['nav']['data']['links']);
 
         TestableScreen::open(Apps::class)->call('loadApps')

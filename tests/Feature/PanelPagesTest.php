@@ -99,11 +99,11 @@ class PanelPagesTest extends TestCase
         $this->actingAs($this->admin())
             ->from('/apps/shop?server='.$first->id)
             ->post('/servers/switch', ['server_id' => $second->id])
-            ->assertRedirect('/apps?server='.$second->id)
+            ->assertRedirect('/apps?server='.$second->publicId())
             ->assertSessionHas('cipi_gui_server_id', $second->id);
 
         // The fleet-wide list stays fleet-wide; a list narrowed to the old server follows the switch.
         $this->from('/apps?type=node')->post('/servers/switch', ['server_id' => $first->id])->assertRedirect('/apps?type=node');
-        $this->from('/apps?server='.$first->id.'&q=shop')->post('/servers/switch', ['server_id' => $second->id])->assertRedirect('/apps?server='.$second->id.'&q=shop');
+        $this->from('/apps?server='.$first->id.'&q=shop')->post('/servers/switch', ['server_id' => $second->id])->assertRedirect('/apps?server='.$second->publicId().'&q=shop');
     }
 }

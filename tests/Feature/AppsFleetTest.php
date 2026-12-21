@@ -59,10 +59,10 @@ class AppsFleetTest extends TestCase
             ->assertSet('loading', true)
             ->call('loadApps')
             ->assertSet('loading', false)
-            ->assertListed('rows', ['domain' => 'shop.example.com', 'server_id' => $this->production->id])
-            ->assertListed('rows', ['domain' => 'blog.example.com', 'server_id' => $this->staging->id, 'server_name' => 'staging'])
+            ->assertListed('rows', ['domain' => 'shop.example.com', 'server_id' => $this->production->publicId()])
+            ->assertListed('rows', ['domain' => 'blog.example.com', 'server_id' => $this->staging->publicId(), 'server_name' => 'staging'])
             ->assertSeeInOrder(['All servers', 'production', 'staging'])
-            ->assertListed('rows', ['app' => 'blog', 'url' => route('cipi-gui.apps.show', ['name' => 'blog', 'server' => $this->staging->id])])
+            ->assertListed('rows', ['app' => 'blog', 'url' => route('cipi-gui.apps.show', ['name' => 'blog', 'server' => $this->staging->publicId()])])
             ->assertData('visibleCount', 2)->assertData('scopedCount', 2)->assertData('servers', fn (array $s) => count($s) === 2);
     }
 

@@ -10,6 +10,7 @@ use CipiGui\Services\CipiApiException;
 use CipiGui\Support\Panel;
 use CipiGui\Screens\Attributes\Title;
 use CipiGui\Screens\Attributes\Url;
+use CipiGui\Support\PublicId;
 
 #[Title('Databases')]
 class Databases extends Screen
@@ -52,7 +53,7 @@ class Databases extends Screen
     public bool $fleet = true;
 
     /** Server whose databases are shown — 0 for every server (`?server=`). */
-    #[Url(as: 'server', except: 0)]
+    #[Url(as: 'server', except: 0, server: true)]
     public int $scopeServerId = 0;
 
     #[Url(as: 'engine', except: 'all')]
@@ -214,10 +215,20 @@ class Databases extends Screen
     }
 
     /** Show one server's databases (0 = every server). */
-    public function setScope(int $serverId): void
+    /** @param  int|string  $serverId  the server's UUID (5.2.0), or 0 for every server */
+    public function setScope(int|string $serverId): void
     {
         if ($this->fleet) {
-            $this->scopeServerId = $serverId;
+            $this->scopeServerId = max(0, $this->serverRef($serverId));
+        }
+    }
+
+    /** The server of the create dialog, as its menu names it: its UUID (5.2.0). */
+    public function chooseCreateServer(int|string $serverId): void
+    {
+        $this->createServerId = max(0, $this->serverRef($serverId));
+        if (method_exists($this, 'updatedCreateServerId')) {
+            $this->updatedCreateServerId($this->createServerId);
         }
     }
 
@@ -395,9 +406,9 @@ class Databases extends Screen
 
     // ── link to an app ────────────────────────────────────────────────
 
-    public function openLink(string $name, string $engine = '', int $serverId = 0): void
+    public function openLink(string $name, string $engine = '', int|string $serverId = 0): void
     {
-        if (! $this->useServer($serverId) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+        if (! $this->useServer($this->serverRef($serverId)) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
             return;
         }
 
@@ -437,9 +448,9 @@ class Databases extends Screen
         }
     }
 
-    public function unlink(string $name, string $engine = '', int $serverId = 0): void
+    public function unlink(string $name, string $engine = '', int|string $serverId = 0): void
     {
-        if (! $this->useServer($serverId) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+        if (! $this->useServer($this->serverRef($serverId)) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
             return;
         }
 
@@ -455,9 +466,9 @@ class Databases extends Screen
 
     // ── row actions (each row carries its server) ─────────────────────
 
-    public function backup(string $name, string $engine = '', int $serverId = 0): void
+    public function backup(string $name, string $engine = '', int|string $serverId = 0): void
     {
-        if (! $this->useServer($serverId) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+        if (! $this->useServer($this->serverRef($serverId)) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
             return;
         }
 
@@ -465,9 +476,9 @@ class Databases extends Screen
         $this->startJob("Back up {$name}".$this->jobServerSuffix(), fn (CipiApiClient $api) => $api->backupDatabase($name, $engine !== '' ? $engine : null));
     }
 
-    public function openRestore(string $name, string $engine = '', int $serverId = 0): void
+    public function openRestore(string $name, string $engine = '', int|string $serverId = 0): void
     {
-        if (! $this->useServer($serverId) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+        if (! $this->useServer($this->serverRef($serverId)) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
             return;
         }
 
@@ -547,9 +558,9 @@ class Databases extends Screen
         }
     }
 
-    public function regeneratePassword(string $name, string $engine = '', int $serverId = 0): void
+    public function regeneratePassword(string $name, string $engine = '', int|string $serverId = 0): void
     {
-        if (! $this->useServer($serverId) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+        if (! $this->useServer($this->serverRef($serverId)) || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
             return;
         }
 
@@ -680,9 +691,9 @@ class Databases extends Screen
         $errors = $scopeId === 0 ? $this->serverErrors : array_intersect_key($this->serverErrors, [$scopeId => true]);
 
         // The two menus above the list: every server, and the engines of the servers in view.
-        $serverOptions = [['value' => 0, 'label' => 'All servers', 'count' => count($this->databases)]];
+        $serverOptions = [['value' => '0', 'label' => 'All servers', 'count' => count($this->databases)]];
         foreach ($servers as $s) {
-            $serverOptions[] = ['value' => $s->id, 'label' => $s->name, 'hint' => $s->host, 'count' => $serverCounts[$s->id] ?? 0, 'dot' => isset($this->serverErrors[$s->id]) ? 'dot-red' : 'dot-green'];
+            $serverOptions[] = ['value' => $s->publicId(), 'label' => $s->name, 'hint' => $s->host, 'count' => $serverCounts[$s->id] ?? 0, 'dot' => isset($this->serverErrors[$s->id]) ? 'dot-red' : 'dot-green'];
         }
         $engineOptions = [['value' => 'all', 'label' => 'All engines', 'count' => $counts['all'] ?? count($scoped)]];
         foreach ($engineCards as $card) {
@@ -694,7 +705,8 @@ class Databases extends Screen
             $backups[(int) $serverId] = (array) $files;
         }
 
-        $brief = fn ($server) => $server ? ['id' => (int) $server->id, 'name' => (string) $server->name, 'host' => (string) $server->host] : null;
+        // A server as the page names it: its UUID (5.2.0).
+        $brief = fn ($server) => $server ? ['id' => $server->publicId(), 'name' => (string) $server->name, 'host' => (string) $server->host] : null;
         $everyServer = $this->fleet && $servers->count() > 1 && $scopeId === 0;
         $inViewCount = $inView->count();
         $noLocal = $inView->filter(fn ($s) => isset($this->noLocalServer[$s->id]))->values();
@@ -706,14 +718,15 @@ class Databases extends Screen
             $last = $backups[$db['server_id']][$db['name']] ?? null;
             $rows[] = [
                 'name' => (string) $db['name'],
-                'server_id' => (int) $db['server_id'],
+                // Its server's UUID (5.2.0): what the row's buttons send.
+                'server_id' => (string) PublicId::server((int) $db['server_id']),
                 'server_name' => (string) $db['server_name'],
                 'engine' => $engine,
                 'engine_label' => $this->engineLabel($engine ?: null, (int) $db['server_id']),
                 'user' => $db['user'] ?? null,
                 'size' => $db['size'] ?? null,
                 'app' => $db['app'] ?: null,
-                'app_url' => $db['app'] ? route('cipi-gui.apps.show', ['name' => $db['app'], 'server' => $db['server_id']]) : null,
+                'app_url' => $db['app'] ? route('cipi-gui.apps.show', ['name' => $db['app'], 'server' => PublicId::server((int) $db['server_id'])]) : null,
                 'app_title' => match ($db['link']) {
                     'linked' => 'Linked to this app here or with cipi db link',
                     'own' => 'Created with the app',
@@ -733,7 +746,7 @@ class Databases extends Screen
         }
         $serverErrors = [];
         foreach ($errors as $id => $message) {
-            $serverErrors[] = ['id' => (int) $id, 'name' => (string) ($servers->firstWhere('id', $id)?->name ?? 'Server '.$id), 'message' => (string) $message];
+            $serverErrors[] = ['id' => (string) PublicId::server((int) $id), 'name' => (string) ($servers->firstWhere('id', $id)?->name ?? 'Server'), 'message' => (string) $message];
         }
         $createEngines = [];
         foreach ($this->enginesByServer[$this->createServerId] ?? [] as $item) {
@@ -759,12 +772,12 @@ class Databases extends Screen
             'multiServer' => $this->fleet && $servers->count() > 1,
             'everyServer' => $everyServer,
             'scopeServer' => $brief($scopeServer),
-            'scopeId' => $scopeId,
+            'scopeId' => $scopeId === 0 ? '0' : (string) PublicId::server($scopeId),
             'serverErrors' => $serverErrors,
             'scopeFailed' => $scopeId !== 0 ? isset($this->serverErrors[$scopeId]) : ($this->databases === [] && $this->serverErrors !== []),
             'engineCards' => $cards,
             // The servers in view that have no database server of their own.
-            'noLocal' => $noLocal->map(fn ($s) => ['id' => (int) $s->id, 'name' => (string) $s->name, 'url' => route('cipi-gui.server-manage', ['serverId' => $s->id, 'tab' => 'engines'])])->all(),
+            'noLocal' => $noLocal->map(fn ($s) => ['id' => $s->publicId(), 'name' => (string) $s->name, 'url' => route('cipi-gui.server-manage', ['serverId' => PublicId::server($s->id), 'tab' => 'engines'])])->all(),
             'inViewCount' => $inViewCount,
             'nothingLocal' => $noLocal->count() === $inViewCount && $inViewCount > 0,
             'serverOptions' => $serverOptions,
@@ -775,6 +788,8 @@ class Databases extends Screen
             'canCreate' => $createServers->isNotEmpty(),
             'createServers' => $createServers->map($brief)->values()->all(),
             'createServer' => $brief($createServers->firstWhere('id', $this->createServerId)),
+            // What the dialog's menu of servers has chosen, as it names them.
+            'createServerKey' => $this->createServerId !== 0 ? (string) PublicId::server($this->createServerId) : '',
             'createEngines' => $createEngines,
             'createApps' => $this->showCreateModal ? array_values($this->appsByServer[$this->createServerId] ?? []) : [],
             'linkApps' => $this->linkName !== null ? array_values($this->appsByServer[(int) $this->serverId] ?? []) : [],
@@ -785,12 +800,12 @@ class Databases extends Screen
                 'startUrl' => route('cipi-gui.db-uploads.start'),
                 'chunkUrl' => str_replace($zero, '__ID__', route('cipi-gui.db-uploads.chunk', ['id' => $zero])),
                 'cancelUrl' => str_replace($zero, '__ID__', route('cipi-gui.db-uploads.cancel', ['id' => $zero])),
-                'server' => (int) ($this->serverId ?? 0),
+                'server' => (string) PublicId::server((int) ($this->serverId ?? 0)),
                 'maxSize' => (int) $upload['max_size'],
                 'maxLabel' => \CipiGui\Http\Controllers\DbUploadController::humanBytes((int) $upload['max_size']),
                 'chunkSize' => max(1, min((int) $upload['chunk_size'], \CipiGui\Http\Controllers\DbUploadController::panelChunkBytes())),
             ],
-            'actionServerId' => (int) ($this->serverId ?? 0),
+            'actionServerId' => (string) PublicId::server((int) ($this->serverId ?? 0)),
             'isAdmin' => Access::isAdmin($this->panelUser()),
             'urls' => ['servers' => route('cipi-gui.servers')],
         ])->title($scopeServer ? 'Databases · '.$scopeServer->name : 'Databases');

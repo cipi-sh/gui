@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { t } from '@/lib/i18n';
 
-export type UploadTarget = { startUrl: string; chunkUrl: string; cancelUrl: string; server: number; maxSize: number; maxLabel: string; chunkSize: number };
+export type UploadTarget = { startUrl: string; chunkUrl: string; cancelUrl: string; server: string; maxSize: number; maxLabel: string; chunkSize: number };
 
 function xsrf(): string {
     const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);

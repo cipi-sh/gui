@@ -62,6 +62,8 @@ Or `sudo cipi api token create --name=gui --full-access` (Cipi 5.9.0+): it also 
 
 Sections a server's API or token does not support are shown as "not available" one by one — an older server still works for everything else.
 
+A server and an account are named by their UUID in the panel's addresses and pages (`/server/<uuid>`, `?server=<uuid>`); an address with a server's number, from before 5.2.0, opens the same page at its new address.
+
 A server's sections are grouped as *General*, *Monitoring*, *Web*, *Stack*, *Add-ons*, *Security*, *Access*, *Operations* and *Cloud*; an app's as *General*, *Monitoring*, *Web*, *Deploy*, *Configuration*, *Security*, *Cloud* and *Tools*. A section clicked is shown at once while the server is asked, one still being read lets go when another is clicked, and the answers a section needs are asked of the server together.
 
 ## What you can do

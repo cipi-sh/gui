@@ -16,6 +16,7 @@ use CipiGui\Support\PhpVersions;
 use CipiGui\Screens\Attributes\On;
 use CipiGui\Screens\Attributes\Title;
 use CipiGui\Screens\Attributes\Url;
+use CipiGui\Support\PublicId;
 
 #[Title('Apps')]
 class Apps extends Screen
@@ -56,7 +57,7 @@ class Apps extends Screen
     public bool $deploysSupported = false;
 
     /** Server whose apps are shown — 0 for every connected server (`?server=` in the URL). */
-    #[Url(as: 'server', except: 0)]
+    #[Url(as: 'server', except: 0, server: true)]
     public int $scopeServerId = 0;
 
     /** Settings → Panel: every server in one list (fleet view) or the current server only. */
@@ -346,10 +347,11 @@ class Apps extends Screen
     }
 
     /** Show one server's apps (0 = every server). A filter on the loaded list, kept in the URL. */
-    public function setScope(int $serverId): void
+    /** @param  int|string  $serverId  the server's UUID (5.2.0), or 0 for every server */
+    public function setScope(int|string $serverId): void
     {
         if ($this->fleet) {
-            $this->scopeServerId = $serverId;
+            $this->scopeServerId = max(0, $this->serverRef($serverId));
         }
     }
 
@@ -410,6 +412,12 @@ class Apps extends Screen
     public function updatedCreateServerId(mixed $value): void
     {
         $this->selectCreateServer((int) $value, keepChoices: true);
+    }
+
+    /** The server of the create dialog, as its menu names it: its UUID (5.2.0). */
+    public function chooseCreateServer(int|string $serverId): void
+    {
+        $this->selectCreateServer(max(0, $this->serverRef($serverId)), keepChoices: true);
     }
 
     protected function resetCreateFields(): void
@@ -1010,18 +1018,18 @@ class Apps extends Screen
 
     // ── Row actions (each row carries its server) ─────────────────────
 
-    public function deploy(string $name, int $serverId = 0): void
+    public function deploy(string $name, int|string $serverId = 0): void
     {
-        if (! $this->useServer($serverId) || ! $this->appAllowed('deploy', (int) $this->serverId, $name)) {
+        if (! $this->useServer($this->serverRef($serverId)) || ! $this->appAllowed('deploy', (int) $this->serverId, $name)) {
             return;
         }
 
         $this->startJob("Deploy {$name}".$this->jobServerSuffix(), fn (CipiApiClient $api) => $api->deploy($name));
     }
 
-    public function toggleSuspend(string $name, bool $suspended, int $serverId = 0): void
+    public function toggleSuspend(string $name, bool $suspended, int|string $serverId = 0): void
     {
-        if (! $this->useServer($serverId) || ! $this->appAllowed('edit', (int) $this->serverId, $name)) {
+        if (! $this->useServer($this->serverRef($serverId)) || ! $this->appAllowed('edit', (int) $this->serverId, $name)) {
             return;
         }
 
@@ -1031,9 +1039,9 @@ class Apps extends Screen
         );
     }
 
-    public function confirmDeleteApp(string $name, int $serverId = 0): void
+    public function confirmDeleteApp(string $name, int|string $serverId = 0): void
     {
-        if (! $this->useServer($serverId) || ! $this->appAllowed('delete', (int) $this->serverId, $name)) {
+        if (! $this->useServer($this->serverRef($serverId)) || ! $this->appAllowed('delete', (int) $this->serverId, $name)) {
             return;
         }
 
@@ -1128,9 +1136,9 @@ class Apps extends Screen
         }
 
         // The two menus above the list: every server, and every type an app can be.
-        $serverOptions = [['value' => 0, 'label' => 'All servers', 'count' => count($groups)]];
+        $serverOptions = [['value' => '0', 'label' => 'All servers', 'count' => count($groups)]];
         foreach ($servers as $s) {
-            $serverOptions[] = ['value' => $s->id, 'label' => $s->name, 'hint' => $s->host, 'count' => $serverCounts[$s->id] ?? 0, 'dot' => isset($this->serverErrors[$s->id]) ? 'dot-red' : 'dot-green'];
+            $serverOptions[] = ['value' => $s->publicId(), 'label' => $s->name, 'hint' => $s->host, 'count' => $serverCounts[$s->id] ?? 0, 'dot' => isset($this->serverErrors[$s->id]) ? 'dot-red' : 'dot-green'];
         }
         $typeOptions = [['value' => 'all', 'label' => 'All types', 'count' => $counts['all']]];
         foreach (self::APP_TYPES as $key => $label) {
@@ -1162,7 +1170,7 @@ class Apps extends Screen
 
             return [
                 'app' => (string) $app['app'],
-                'server_id' => (int) $app['server_id'],
+                'server_id' => (string) PublicId::server((int) $app['server_id']),
                 'server_name' => (string) $app['server_name'],
                 'domain' => (string) ($app['domain'] ?? ''),
                 'aliases' => count($app['aliases'] ?? []),
@@ -1185,14 +1193,15 @@ class Apps extends Screen
                 'has_nested' => (bool) ($app['has_nested'] ?? false),
                 'nested_last' => (bool) ($app['nested_last'] ?? false),
                 'can' => array_map('boolval', $app['can'] ?? []),
-                'url' => route('cipi-gui.apps.show', ['name' => $app['app'], 'server' => $app['server_id']]),
+                'url' => route('cipi-gui.apps.show', ['name' => $app['app'], 'server' => PublicId::server((int) $app['server_id'])]),
                 'site_url' => $this->siteUrl($app),
                 'icon' => \Illuminate\Support\Facades\URL::signedRoute('cipi-gui.site-icon', ['site' => $this->siteUrl($app), 'name' => $app['app']], absolute: false),
                 'last_deploy' => $this->deploysLoaded ? $this->lastDeployCell($app) : null,
             ];
         }, AppGroups::rows($visible));
 
-        $brief = fn (?CipiServer $server): ?array => $server ? ['id' => (int) $server->id, 'name' => (string) $server->name, 'host' => (string) $server->host] : null;
+        // A server as the page names it: its UUID (5.2.0).
+        $brief = fn (?CipiServer $server): ?array => $server ? ['id' => $server->publicId(), 'name' => (string) $server->name, 'host' => (string) $server->host] : null;
         $user = $this->panelUser();
         $preset = $this->nodePreset();
 
@@ -1203,8 +1212,8 @@ class Apps extends Screen
             'createServers' => $createServers->map($brief)->values()->all(),
             'canCreate' => $createServers->isNotEmpty(),
             'scopeServer' => $brief($scopeServer),
-            'scopeId' => $scopeId,
-            'serverErrors' => array_map(fn (int $id) => ['id' => $id, 'name' => $servers->firstWhere('id', $id)?->name ?? 'Server '.$id, 'message' => $errors[$id]], array_keys($errors)),
+            'scopeId' => $scopeId === 0 ? '0' : (string) PublicId::server($scopeId),
+            'serverErrors' => array_map(fn (int $id) => ['id' => (string) PublicId::server($id), 'name' => $servers->firstWhere('id', $id)?->name ?? 'Server', 'message' => $errors[$id]], array_keys($errors)),
             'scopeFailed' => $scopeId !== 0 ? isset($this->serverErrors[$scopeId]) : ($this->apps === [] && $this->serverErrors !== []),
             'scopedCount' => count($scoped),
             'rows' => $rows,
@@ -1218,10 +1227,12 @@ class Apps extends Screen
             'otherServers' => ! $this->fleet && $servers->count() === 1 && Access::visibleServers($user)->count() > 1,
             'urls' => [
                 'servers' => route('cipi-gui.servers'),
-                'php' => route('cipi-gui.server-manage', ['serverId' => $this->createServerId ?: null]).'?tab=php',
+                'php' => route('cipi-gui.server-manage', ['serverId' => PublicId::server($this->createServerId ?: null)]).'?tab=php',
             ],
             // The create dialog.
             'createServer' => $brief($servers->firstWhere('id', $this->createServerId)),
+            // What the dialog's menu of servers has chosen, as it names them.
+            'createServerKey' => $this->createServerId !== 0 ? (string) PublicId::server($this->createServerId) : '',
             'phpVersions' => array_values($this->installedPhpVersions !== [] ? $this->installedPhpVersions : config('cipi-gui.php_versions')),
             'presets' => array_map(fn (array $p) => (string) $p['label'], self::NODE_PRESETS),
             'preset' => ['build' => (string) ($preset['build'] ?? ''), 'start' => (string) ($preset['start'] ?? ''), 'output' => (string) ($preset['output'] ?? '')],

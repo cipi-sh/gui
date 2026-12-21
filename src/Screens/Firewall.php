@@ -10,6 +10,7 @@ use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
 use CipiGui\Support\Firewall as F;
 use CipiGui\Screens\Attributes\Locked;
+use CipiGui\Support\PublicId;
 
 /**
  * Firewall (API 1.44+ / Cipi ≥ 5.14.0): the server's Firewall tab.
@@ -619,7 +620,7 @@ class Firewall extends Screen
             ],
             'protocols' => F::protocols($firewall),
             'wildcards' => $this->wildcards === null ? null : $held,
-            'urls' => ['servers' => route('cipi-gui.servers'), 'zt' => route('cipi-gui.server-manage', ['serverId' => $this->serverId, 'tab' => 'zt'])],
+            'urls' => ['servers' => route('cipi-gui.servers'), 'zt' => route('cipi-gui.server-manage', ['serverId' => PublicId::server($this->serverId), 'tab' => 'zt'])],
         ]);
     }
 }

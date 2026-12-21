@@ -21,7 +21,8 @@ import { cn } from '@/lib/utils';
 import type { ScreenPayload } from '@/types';
 
 type ServerRow = {
-    id: number;
+    /** Its UUID. */
+    id: string;
     name: string;
     url: string;
     ip: string | null;
@@ -54,10 +55,10 @@ export default function Servers({ screen }: { screen: ScreenPayload<State, Data>
     const s = useScreen<State, Data>(screen);
     const { servers, tokenCommand, panelIp, deleting, sectionNav } = s.data;
     const st = s.state;
-    const [testing, setTesting] = useState<number | null>(null);
+    const [testing, setTesting] = useState<string | null>(null);
     const withHostname = servers.find((server) => server.machine_name !== null);
 
-    const test = async (id: number) => {
+    const test = async (id: string) => {
         setTesting(id);
         await s.call('testConnection', id);
         setTesting(null);

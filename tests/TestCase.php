@@ -47,6 +47,7 @@ abstract class TestCase extends Orchestra
 
         \CipiGui\Support\Panel::flush();
         \CipiGui\Services\Access::flush();
+        \CipiGui\Support\PublicId::forget();
     }
 
     /**

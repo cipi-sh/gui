@@ -2,6 +2,7 @@
 
 namespace CipiGui\Screens;
 
+use CipiGui\Support\PublicId;
 use Cipi\Connectors\Connectors;
 use CipiGui\Services\Access;
 use CipiGui\Support\Panel;
@@ -35,7 +36,8 @@ class Nav extends Screen
 
         $route = request()->route();
         $this->routeName = (string) ($route?->getName() ?? '');
-        $this->routeServerId = (int) ($route?->parameter('serverId') ?? 0);
+        // Its UUID in the address (5.2.0), its number in one from before: never cast, (int) of a UUID can be another server's number.
+        $this->routeServerId = PublicId::serverId($route?->parameter('serverId')) ?? 0;
         $this->routeConnector = (string) ($route?->parameter('connector') ?? '');
     }
 
@@ -71,7 +73,7 @@ class Nav extends Screen
                 if (Panel::serverNav() === 'sidebar') {
                     foreach ($servers as $server) {
                         $links[] = [
-                            'href' => route('cipi-gui.server-manage', ['serverId' => $server->id]),
+                            'href' => route('cipi-gui.server-manage', ['serverId' => PublicId::server($server->id)]),
                             'active' => $onServerPage && ($this->routeServerId === $server->id || ($this->routeServerId === 0 && $sessionServerId === $server->id)),
                             'icon' => 'server', 'label' => $server->name, 'title' => $server->host,
                             'dot' => $server->last_error ? 'dot-red' : 'dot-green',
@@ -79,7 +81,7 @@ class Nav extends Screen
                     }
                 } else {
                     $current = $servers->firstWhere('id', $sessionServerId) ?? $servers->first();
-                    $links[] = ['href' => route('cipi-gui.server-manage', ['serverId' => $current->id]), 'active' => $onServerPage, 'icon' => 'server', 'label' => 'Server', 'meta' => $current->name];
+                    $links[] = ['href' => route('cipi-gui.server-manage', ['serverId' => PublicId::server($current->id)]), 'active' => $onServerPage, 'icon' => 'server', 'label' => 'Server', 'meta' => $current->name];
                 }
             }
         } else {
