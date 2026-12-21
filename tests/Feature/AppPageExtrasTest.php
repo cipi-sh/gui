@@ -33,6 +33,9 @@ class AppPageExtrasTest extends TestCase
     /** @var array<string, mixed> GET /api/jobs/job-1, next to id and type */
     private array $job = ['status' => 'running', 'exit_code' => null, 'output' => null, 'result' => null];
 
+    /** Whether the server answers a deploy with its own error (500), as API 1.63.0 did to every Cipi 6 job. */
+    private bool $deployFails = false;
+
     /** @var array<string, mixed> GET …/deploy/status */
     private array $deployStatus = [];
 
@@ -56,6 +59,7 @@ class AppPageExtrasTest extends TestCase
                 $path === '/api/apps/shop/env/raw' && $request->method() === 'GET' => Http::response(['data' => ['app' => 'shop', 'text' => $this->rawEnv]]),
                 $path === '/api/apps/shop/env/raw' => Http::response(['data' => ['app' => 'shop', 'text' => $this->rawEnv = (string) ($request->data()['text'] ?? '')]]),
                 $path === '/api/apps/shop/env' => Http::response(['data' => ['app' => 'shop', 'vars' => $this->env = $this->applied($request->data())]]),
+                $path === '/api/apps/shop/deploy' && $request->method() === 'POST' && $this->deployFails => Http::response(['message' => 'Server Error'], 500),
                 $path === '/api/apps/shop/deploy' && $request->method() === 'POST' => Http::response(['job_id' => 'job-1', 'status' => 'pending'], 202),
                 $path === '/api/apps/shop/deploy/status' => Http::response(['data' => $this->deployStatus]),
                 $path === '/api/apps/shop/deploy/audit' => Http::response(['data' => ['app' => 'shop', 'records' => $this->audit]]),
@@ -214,6 +218,22 @@ class AppPageExtrasTest extends TestCase
         $page->call('closeEnvText')->assertSet('envTextMode', null)->assertSet('envText', '');
         // A mode the page does not have opens nothing.
         $page->call('openEnvText', 'raw')->assertSet('envTextMode', null);
+    }
+
+    #[Test]
+    public function the_red_line_above_the_page_goes_once_the_server_takes_work_again(): void
+    {
+        $this->deployFails = true;
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
+            ->call('deploy')
+            ->assertSet('showJobOverlay', false)
+            ->assertSet('error', fn (?string $e) => str_contains((string) $e, 'Panel API error (HTTP 500)'));
+
+        // 5.0.0 kept it there until the page was opened again, whatever came after.
+        $this->deployFails = false;
+        $page->call('deploy')
+            ->assertSet('showJobOverlay', true)
+            ->assertSet('error', null);
     }
 
     #[Test]
