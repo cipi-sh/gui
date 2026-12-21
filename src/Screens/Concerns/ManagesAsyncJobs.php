@@ -56,6 +56,9 @@ trait ManagesAsyncJobs
     {
         try {
             $this->dispatchJob($request($this->client()), $label);
+            // The red line above the page says what the server answered last:
+            // once it takes work again, an error from before is no longer so.
+            $this->error = null;
 
             return true;
         } catch (CipiApiException $e) {

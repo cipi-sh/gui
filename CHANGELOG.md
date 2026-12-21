@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.0.1] — 2026-12-21
+
+### Fixed
+
+- **The red line above the page stayed after the error had gone**: "Panel API error (HTTP 500)…" remained above an app's or a server's page until it was opened again, even when what came after worked. Now it goes as soon as the server takes work again: a job it accepts, or an operation it answers. The 500 itself, on turning analytics on and on every Cipi 6 job, came from the server: it is fixed in cipi/api 1.63.1 (`sudo cipi api update`).
+
 ## [5.0.0] — 2026-12-19
 
 **The panel of Cipi 6, rewritten in React.** Every page is now React 19 with shadcn/ui and Tailwind 4, served through Inertia by the same Laravel package — the same routes, the same accounts, the same rules on the server side. Everything Cipi 6 adds is in it, on a server with Cipi 6.0.0+ (cipi/api 1.63+). A server with an older Cipi keeps working: what it cannot do is said where it would be, with what to update.

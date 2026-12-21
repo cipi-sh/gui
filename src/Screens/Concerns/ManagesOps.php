@@ -226,6 +226,7 @@ trait ManagesOps
 
             return;
         }
+        $this->error = null;
         $data = $answer['data'] ?? $answer;
         if (in_array($id, Ops::ONCE, true)) {
             // A password, a key's secret, a link that signs in: in the answer that made it, once.
