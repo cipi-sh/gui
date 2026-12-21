@@ -2,15 +2,15 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Apps;
-use CipiGui\Livewire\Nav;
+use CipiGui\Screens\Apps;
+use CipiGui\Screens\Nav;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Support\Theme;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -59,9 +59,16 @@ class Release4170Test extends TestCase
         session(['cipi_gui_server_id' => $this->production->id]);
     }
 
-    private function row(CipiServer $server, string $app): string
+    /** A row of the list: an app of a server. @return array{server_id: int, app: string} */
+    private function row(CipiServer $server, string $app): array
     {
-        return 'wire:key="app-'.$server->id.'-'.$app.'"';
+        return ['server_id' => $server->id, 'app' => $app];
+    }
+
+    /** What the line under the list counts: apps shown of the apps there, and the previews of a branch under them. */
+    private function counted(TestableScreen $page, int $shown, int $of, int $previews): TestableScreen
+    {
+        return $page->assertData('visibleCount', $shown)->assertData('scopedCount', $of)->assertData('visiblePreviews', $previews);
     }
 
     #[Test]
@@ -73,32 +80,29 @@ class Release4170Test extends TestCase
     #[Test]
     public function the_previews_of_a_branch_are_rows_of_their_app(): void
     {
-        $page = Livewire::test(Apps::class)->call('loadApps');
+        $page = TestableScreen::open(Apps::class)->call('loadApps');
 
         // An app, then its previews by branch; the shop of another server has none of them.
-        $rows = collect($page->viewData('visibleApps'));
+        $rows = collect($page->viewData('rows'));
         $this->assertSame(['blog', 'shop', 'shopfx7asfy', 'shopfixcart', 'shop', 'zeta'], $rows->pluck('app')->all());
         $this->assertSame([false, false, true, true, false, false], $rows->pluck('nested')->all());
         $this->assertSame([false, true, false, false, false, false], $rows->pluck('has_nested')->all());
         $this->assertSame([false, false, false, true, false, false], $rows->pluck('nested_last')->all());
         $this->assertSame($this->staging->id, $rows[4]['server_id']);
 
-        $page->assertSeeHtml('data-app-nested="shop"')
-            ->assertSeeHtml('class="row-link row-link-branch"')
-            ->assertSeeHtml('<span class="tree-elbow" aria-hidden="true"></span>')
-            ->assertSee('feature/x')->assertSee('fix/cart')
-            ->assertSee('shop-feature-x-7asfy.example.com')
-            ->assertSeeHtml('data-app-preview-of="shop"')
-            // Each is still an app with its page.
-            ->assertSeeHtml('href="'.route('cipi-gui.apps.show', ['name' => 'shopfx7asfy', 'server' => $this->production->id]).'"');
+        $page->assertListed('rows', ['app' => 'shopfx7asfy', 'preview_of' => 'shop', 'branch' => 'feature/x', 'domain' => 'shop-feature-x-7asfy.example.com'])
+            ->assertListed('rows', ['app' => 'shopfixcart', 'preview_of' => 'shop', 'branch' => 'fix/cart'])
+            // Each is still an app with its page; the page draws it under its app, by its branch.
+            ->assertListed('rows', ['app' => 'shopfx7asfy', 'url' => route('cipi-gui.apps.show', ['name' => 'shopfx7asfy', 'server' => $this->production->id])])
+            ->assertPageSays(["row.nested && 'ml-5", "t(':app: the preview of a branch of :of"]);
     }
 
     #[Test]
     public function apps_are_what_is_counted(): void
     {
-        $page = Livewire::test(Apps::class)->call('loadApps')
-            ->assertSee('4 of 4 apps')->assertSee('on 2 servers')
-            ->assertSeeHtml('data-apps-previews')->assertSee('2 previews of a branch');
+        $page = $this->counted(TestableScreen::open(Apps::class)->call('loadApps'), 4, 4, 2)
+            ->assertData('servers', fn (array $servers) => count($servers) === 2)
+            ->assertPageSays(["t(':visible of :total apps'", "t('on :count servers'", "':count previews of a branch'"]);
 
         $this->assertSame(4, $page->viewData('visibleCount'));
         $this->assertSame(2, $page->viewData('visiblePreviews'));
@@ -108,111 +112,96 @@ class Release4170Test extends TestCase
         $this->assertSame([4, 2, 2], collect($page->viewData('serverOptions'))->pluck('count')->all());
 
         // One server: its apps, and the previews under them.
-        $page->call('setScope', $this->production->id)
-            ->assertSee('2 of 2 apps')->assertSee('2 previews of a branch')
-            ->call('setScope', $this->staging->id)
-            ->assertSee('2 of 2 apps')->assertDontSeeHtml('data-apps-previews');
+        $this->counted($page->call('setScope', $this->production->id), 2, 2, 2);
+        $this->counted($page->call('setScope', $this->staging->id), 2, 2, 0);
     }
 
     #[Test]
     public function a_preview_whose_app_is_not_in_the_list_is_a_row_of_its_own(): void
     {
         // The server no longer has the app.
-        Livewire::test(Apps::class)->call('loadApps')
-            ->assertSeeHtml($this->row($this->staging, 'zeta'))
-            ->assertSeeHtml('data-app-preview-of="gone"')
-            ->assertDontSeeHtml('data-app-nested="gone"');
+        TestableScreen::open(Apps::class)->call('loadApps')
+            ->assertListed('rows', $this->row($this->staging, 'zeta') + ['preview_of' => 'gone', 'nested' => false]);
 
         // The user may see the preview, and not the app it is of.
         $this->actingAs($member = $this->member());
         Access::replaceGrants($member->id, [], [$this->production->id => ['shopfx7asfy' => ['view']]]);
 
-        Livewire::test(Apps::class)->call('loadApps')
-            ->assertSeeHtml($this->row($this->production, 'shopfx7asfy'))
-            ->assertDontSeeHtml($this->row($this->production, 'shop'))
-            ->assertSeeHtml('data-app-preview-of="shop"')
-            ->assertDontSeeHtml('data-app-nested="shop"')
-            ->assertSee('1 of 1 apps')
-            ->assertDontSeeHtml('data-apps-previews');
+        $this->counted(TestableScreen::open(Apps::class)->call('loadApps'), 1, 1, 0)
+            ->assertListed('rows', $this->row($this->production, 'shopfx7asfy') + ['preview_of' => 'shop', 'nested' => false])
+            ->assertNotListed('rows', $this->row($this->production, 'shop'));
     }
 
     #[Test]
     public function a_search_finds_a_preview_under_its_app_and_an_app_with_its_previews(): void
     {
-        $page = Livewire::test(Apps::class)->call('loadApps');
+        $page = TestableScreen::open(Apps::class)->call('loadApps');
 
         // By its branch: the preview, under its app — which the search did not name.
-        $page->set('search', 'feature/x')
-            ->assertSeeHtml($this->row($this->production, 'shop'))
-            ->assertSeeHtml($this->row($this->production, 'shopfx7asfy'))
-            ->assertDontSeeHtml($this->row($this->production, 'shopfixcart'))
-            ->assertDontSeeHtml($this->row($this->staging, 'shop'))
-            ->assertSee('1 of 4 apps')->assertSee('1 preview of a branch');
+        $this->counted($page->set('search', 'feature/x'), 1, 4, 1)
+            ->assertListed('rows', $this->row($this->production, 'shop'))
+            ->assertListed('rows', $this->row($this->production, 'shopfx7asfy'))
+            ->assertNotListed('rows', $this->row($this->production, 'shopfixcart'))
+            ->assertNotListed('rows', $this->row($this->staging, 'shop'));
 
         // The app: its previews come with it.
-        $page->set('search', 'shop.example.com')
-            ->assertSeeHtml($this->row($this->production, 'shopfx7asfy'))
-            ->assertSeeHtml($this->row($this->production, 'shopfixcart'))
-            ->assertDontSeeHtml($this->row($this->staging, 'shop'))
-            ->assertSee('1 of 4 apps')->assertSee('2 previews of a branch');
+        $this->counted($page->set('search', 'shop.example.com'), 1, 4, 2)
+            ->assertListed('rows', $this->row($this->production, 'shopfx7asfy'))
+            ->assertListed('rows', $this->row($this->production, 'shopfixcart'))
+            ->assertNotListed('rows', $this->row($this->staging, 'shop'));
 
-        $page->set('search', 'blog')
-            ->assertSeeHtml($this->row($this->production, 'blog'))
-            ->assertDontSeeHtml($this->row($this->production, 'shop'))
-            ->assertDontSeeHtml('data-apps-previews');
+        $this->counted($page->set('search', 'blog'), 1, 4, 0)
+            ->assertListed('rows', $this->row($this->production, 'blog'))
+            ->assertNotListed('rows', $this->row($this->production, 'shop'));
     }
 
     #[Test]
     public function a_type_is_the_apps_and_its_previews_follow_it(): void
     {
-        $page = Livewire::test(Apps::class)->call('loadApps');
+        $page = TestableScreen::open(Apps::class)->call('loadApps');
 
-        $page->call('setKindFilter', 'wordpress')
-            ->assertSeeHtml($this->row($this->production, 'blog'))
-            ->assertSeeHtml($this->row($this->staging, 'zeta'))
-            ->assertDontSeeHtml($this->row($this->production, 'shop'))
-            ->assertDontSeeHtml($this->row($this->production, 'shopfx7asfy'))
-            ->assertSee('2 of 4 apps');
+        $this->counted($page->call('setKindFilter', 'wordpress'), 2, 4, 0)
+            ->assertListed('rows', $this->row($this->production, 'blog'))
+            ->assertListed('rows', $this->row($this->staging, 'zeta'))
+            ->assertNotListed('rows', $this->row($this->production, 'shop'))
+            ->assertNotListed('rows', $this->row($this->production, 'shopfx7asfy'));
 
-        $page->call('setKindFilter', 'laravel')
-            ->assertSeeHtml($this->row($this->production, 'shop'))
-            ->assertSeeHtml($this->row($this->production, 'shopfx7asfy'))
-            ->assertSeeHtml($this->row($this->staging, 'shop'))
-            ->assertDontSeeHtml($this->row($this->production, 'blog'))
-            ->assertSee('2 of 4 apps')->assertSee('2 previews of a branch');
+        $this->counted($page->call('setKindFilter', 'laravel'), 2, 4, 2)
+            ->assertListed('rows', $this->row($this->production, 'shop'))
+            ->assertListed('rows', $this->row($this->production, 'shopfx7asfy'))
+            ->assertListed('rows', $this->row($this->staging, 'shop'))
+            ->assertNotListed('rows', $this->row($this->production, 'blog'));
     }
 
     #[Test]
     public function the_sidebar_has_one_entry_for_connections_and_integrations(): void
     {
-        $connections = 'href="'.route('cipi-gui.servers').'" wire:key="nav-'.route('cipi-gui.servers').'" class="nav-link active"';
+        $connections = ['href' => route('cipi-gui.servers'), 'label' => 'Connections'];
 
-        Livewire::test(Nav::class)
+        TestableScreen::open(Nav::class)
             ->assertSeeInOrder(['Panel', 'Connections', 'Team', 'Settings'])
             ->assertDontSee('Integrations')
-            ->assertDontSeeHtml('href="'.route('cipi-gui.integrations').'"')
-            ->assertDontSeeHtml($connections)
+            ->assertNotListed('links', ['href' => route('cipi-gui.integrations')])
+            ->assertListed('links', $connections + ['active' => false])
             // The Integrations page is under it: the entry is the current one there too.
             ->set('routeName', 'cipi-gui.integrations')
             ->dispatch('servers-changed')
-            ->assertSeeHtml($connections)
+            ->assertListed('links', $connections + ['active' => true])
             ->set('routeName', 'cipi-gui.servers')
             ->dispatch('servers-changed')
-            ->assertSeeHtml($connections)
+            ->assertListed('links', $connections + ['active' => true])
             ->set('routeName', 'cipi-gui.team')
             ->dispatch('servers-changed')
-            ->assertDontSeeHtml($connections);
+            ->assertListed('links', $connections + ['active' => false]);
 
         // The page itself: reached from the section column of Connections, and it says where it is.
-        $this->get(route('cipi-gui.integrations'))->assertOk()
-            ->assertSee($connections, false)
-            ->assertSee('<p class="nav-section">Connections</p>', false)
-            ->assertSee('data-section-link="servers"', false)
-            ->assertSee('<a href="'.route('cipi-gui.servers').'">Connections</a>', false);
+        $props = $this->propsOf($this->get(route('cipi-gui.integrations')), 'integrations');
+        $this->assertContains($connections + ['active' => true], array_map(fn (array $l) => ['href' => $l['href'] ?? null, 'label' => $l['label'] ?? null, 'active' => $l['active'] ?? null], $props['layout']['nav']['data']['links']));
+        $this->assertSame(['servers' => 'Servers'], $props['screen']['data']['sectionNav']['sections']['Connections']);
+        $this->assertSame(route('cipi-gui.servers'), $props['screen']['data']['sectionNav']['links']['servers']);
 
-        $this->get(route('cipi-gui.servers'))->assertOk()
-            ->assertSee($connections, false)
-            ->assertSee('href="'.route('cipi-gui.integrations').'"', false)
-            ->assertSee('data-section-link="all"', false);
+        $props = $this->propsOf($this->get(route('cipi-gui.servers')), 'servers');
+        $this->assertContains($connections + ['active' => true], array_map(fn (array $l) => ['href' => $l['href'] ?? null, 'label' => $l['label'] ?? null, 'active' => $l['active'] ?? null], $props['layout']['nav']['data']['links']));
+        $this->assertSame(route('cipi-gui.integrations'), $props['screen']['data']['sectionNav']['links']['all']);
     }
 }

@@ -5,6 +5,7 @@ namespace CipiGui\Http\Controllers\Auth;
 use CipiGui\Models\CipiInvite;
 use CipiGui\Services\Access;
 use CipiGui\Services\TwoFactorService;
+use Inertia\Inertia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -22,10 +23,19 @@ class InviteController
     {
         $invite = CipiInvite::query()->where('token', $token)->first();
 
-        return view('cipi-gui::auth.invite', [
-            'invite' => $invite,
+        return Inertia::render('auth/invite', [
+            // What the form says, and nothing else of the invite: not its token, not who made it.
+            'invite' => $invite === null ? null : [
+                'role' => (string) $invite->role,
+                'label' => $invite->label,
+                'expires_at' => $invite->expires_at?->toIso8601String(),
+                'accepted' => $invite->accepted_at !== null,
+            ],
             'usable' => $invite?->isUsable() ?? false,
-            'token' => $token,
+            'urls' => [
+                'accept' => route('cipi-gui.invite.accept', ['token' => $token], false),
+                'login' => route('cipi-gui.login', [], false),
+            ],
         ]);
     }
 

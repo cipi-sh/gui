@@ -190,6 +190,9 @@ class Mesh
             return null;
         }
 
-        return 'Last login over the network'.($from !== null ? ' from '.$from : '').($at !== '' ? ' · '.mb_substr($at, 0, 40) : '');
+        // The time in the account's zone, as every other time of the panel; what does not read as one, as it came.
+        $when = $at !== '' ? (Clock::format($at) ?: mb_substr($at, 0, 40)) : '';
+
+        return 'Last login over the network'.($from !== null ? ' from '.$from : '').($when !== '' ? ' · '.$when : '');
     }
 }

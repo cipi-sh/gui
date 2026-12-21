@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -67,17 +67,17 @@ class PackagesTest extends TestCase
 
     private function tab()
     {
-        return Livewire::withQueryParams(['tab' => 'packages'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
+        return TestableScreen::query(['tab' => 'packages'])->test(ServerManage::class, ['serverId' => $this->server->id])->call('init');
     }
 
     #[Test]
     public function the_tab_shows_the_catalog_with_its_commands_and_what_is_missing(): void
     {
         $this->tab()
-            ->assertSee('browsershot')->assertSee('Libraries')->assertSee('npm install puppeteer')
+            ->assertSee('browsershot')->assertSee('Libraries')->assertPageSays('npm install puppeteer')
             ->assertSee('ffprobe')
-            ->assertSee('Partial')->assertSee('pngquant gifsicle')
-            ->assertSee('Complete install')
+            ->assertPageSays(['Partial', "(pkg.missing as string[]).join(' ')"])->assertListed('packages', ['missing' => ['pngquant', 'gifsicle'], 'partial' => true])
+            ->assertPageSays('Complete install')
             ->assertDontSee('Read-only by design');
     }
 
@@ -100,9 +100,8 @@ class PackagesTest extends TestCase
     public function an_upstream_entry_shows_its_pinned_version_and_updates(): void
     {
         $page = $this->tab()
-            ->assertSee('Upstream 2.17.0')->assertSee('Update available')
-            ->assertSee('2.16.1 is installed; this Cipi pins 2.17.0.')
-            ->assertSee('Update to 2.17.0');
+            ->assertListed('packages', ['id' => 'sec-zap', 'source' => 'upstream', 'version' => '2.17.0', 'installed_version' => '2.16.1', 'outdated' => true])
+            ->assertPageSays(["{t('Upstream')}", 'Update available', "t(':installed is installed; this Cipi pins :version.'", "t('Update to :version', { version })"]);
 
         $page->call('installPackage', 'sec-zap');                        // outdated: install updates it
         $this->assertSame(1, $this->sent('POST', '/api/packages/sec-zap'));
@@ -133,7 +132,7 @@ class PackagesTest extends TestCase
 
         $this->tab()
             ->assertSee('browsershot')
-            ->assertDontSeeHtml('wire:click="installPackage(')
+            ->assertDontSee('wire:click="installPackage(')
             ->call('installPackage', 'browsershot')
             ->call('removePackage', 'imagemagick');
 

@@ -7,30 +7,40 @@ use CipiGui\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * 4.1.1 — every button that calls the server shows that it is working: one
- * Livewire action interceptor in the app layout (partials/busy-script) and
- * the styles it relies on, shipped inline with the theme.
+ * 4.1.1 — every button that calls the server shows that it is working. In 5.0
+ * that is the screen hook's (hooks/use-screen.tsx): a call is busy from the
+ * moment it is sent until it is answered, one at a time, and the buttons read
+ * it. That the spinner shows is checked in the browser (dev/smoke).
  */
 class BusyFeedbackTest extends TestCase
 {
-    #[Test]
-    public function the_app_layout_ships_the_busy_interceptor_once_with_its_styles(): void
+    private function source(string $file): string
     {
-        $html = $this->actingAs($this->admin())->get('/')->assertOk()->getContent();
-
-        $this->assertSame(1, substr_count($html, 'data-cipi-busy-script'), 'busy-script is included exactly once');
-        $this->assertStringContainsString('Livewire.interceptAction(', $html);
-        $this->assertStringContainsString("if (type !== 'click' && type !== 'submit') return;", $html, 'only clicks and submits, never polls or model updates');
-        $this->assertStringContainsString("wire:loading", $html, 'buttons with their own loading state are left to Livewire');
-        $this->assertStringContainsString('[data-busy] { pointer-events: none;', $html, 'the stylesheet carries the busy rules');
-        $this->assertStringContainsString('.busy-visible > .busy-spinner', $html);
-        $this->assertStringContainsString('cipi-gui v'.Theme::VERSION, $html);
+        return (string) file_get_contents(Theme::packageRoot().'/resources/js/'.$file);
     }
 
     #[Test]
-    public function the_guest_layout_does_not_load_it(): void
+    public function a_call_is_busy_until_it_is_answered_and_calls_wait_their_turn(): void
     {
-        $this->get('/login')->assertOk()->assertDontSee('data-cipi-busy-script', false);
+        $hook = $this->source('hooks/use-screen.tsx');
+
+        $this->assertStringContainsString("setBusyWith(method ?? '\$refresh');", $hook, 'busy when it is sent');
+        $this->assertMatchesRegularExpression('/\} finally \{\s*if \(alive\.current\) \{\s*setBusyWith\(null\);/', $hook, 'not busy once it is answered, refused or lost');
+        $this->assertStringContainsString('const result = queue.current.then(run, run);', $hook, 'one call after the other');
+        $this->assertStringContainsString('isBusy: (method?: string) => boolean;', $hook);
+    }
+
+    #[Test]
+    public function the_buttons_that_call_the_server_read_it(): void
+    {
+        $uses = 0;
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(Theme::packageRoot().'/resources/js', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if (str_ends_with((string) $file, '.tsx')) {
+                $uses += substr_count((string) file_get_contents((string) $file), '.isBusy(');
+            }
+        }
+
+        $this->assertGreaterThan(100, $uses);
     }
 
     #[Test]

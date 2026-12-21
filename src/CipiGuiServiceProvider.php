@@ -8,19 +8,20 @@ use CipiGui\Console\Commands\SeedGuiUser;
 use CipiGui\Http\Controllers\SiteIconController;
 use CipiGui\Http\Middleware\EnsureAdmin;
 use CipiGui\Http\Middleware\EnsureTwoFactorVerified;
+use CipiGui\Http\Middleware\HandleInertia;
 use CipiGui\Http\Middleware\PreventSearchIndexing;
+use CipiGui\Http\Middleware\SetLocale;
 use CipiGui\Services\CipiApiException;
 use CipiGui\Support\Theme;
 use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
-use Livewire\Livewire;
 
 class CipiGuiServiceProvider extends ServiceProvider
 {
@@ -31,13 +32,18 @@ class CipiGuiServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Authenticate::redirectUsing(function ($request) {
+        // A guest goes to the panel's login. Laravel's own default (route('login'), which the panel has not)
+        // is set when the HTTP kernel is made: before the providers boot in a request, after them under a
+        // test's kernel — so the panel's is set now and again after the kernel, whichever comes last.
+        $guests = function ($request) {
             if ($request->expectsJson()) {
                 return null;
             }
 
             return route('cipi-gui.login');
-        });
+        };
+        Authenticate::redirectUsing($guests);
+        $this->app->afterResolving(HttpKernel::class, fn () => Authenticate::redirectUsing($guests));
 
         // The invite page and its form (4.18.1), per address.
         RateLimiter::for('cipi-gui-invite', fn ($request) => Limit::perMinute(max(1, (int) config('cipi-gui.throttle.invite_per_minute', 20)))->by($request->ip()));
@@ -49,27 +55,9 @@ class CipiGuiServiceProvider extends ServiceProvider
         $this->registerRoutes();
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'cipi-gui');
-        Blade::anonymousComponentPath(__DIR__.'/../resources/views/components', 'cipi');
-
-        Livewire::component('cipi-gui.dashboard', \CipiGui\Livewire\Dashboard::class);
-        Livewire::component('cipi-gui.servers', \CipiGui\Livewire\Servers::class);
-        Livewire::component('cipi-gui.server-manage', \CipiGui\Livewire\ServerManage::class);
-        Livewire::component('cipi-gui.apps', \CipiGui\Livewire\Apps::class);
-        Livewire::component('cipi-gui.app-detail', \CipiGui\Livewire\AppDetail::class);
-        Livewire::component('cipi-gui.databases', \CipiGui\Livewire\Databases::class);
-        Livewire::component('cipi-gui.log-viewer', \CipiGui\Livewire\LogViewer::class);
-        Livewire::component('cipi-gui.metrics', \CipiGui\Livewire\Metrics::class);
-        Livewire::component('cipi-gui.notifications', \CipiGui\Livewire\Notifications::class);
-        Livewire::component('cipi-gui.firewall', \CipiGui\Livewire\Firewall::class);
-        Livewire::component('cipi-gui.settings', \CipiGui\Livewire\Settings::class);
-        Livewire::component('cipi-gui.team', \CipiGui\Livewire\Team::class);
-        Livewire::component('cipi-gui.infrastructure', \CipiGui\Livewire\Infrastructure::class);
-        Livewire::component('cipi-gui.connector-accounts', \CipiGui\Livewire\ConnectorAccounts::class);
-        Livewire::component('cipi-gui.integrations', \CipiGui\Livewire\Integrations::class);
-        Livewire::component('cipi-gui.passkey-list', \CipiGui\Livewire\PasskeyList::class);
-        // Parts of the layout that follow the data they show (see the classes).
-        Livewire::component('cipi-gui.header', \CipiGui\Livewire\Header::class);
-        Livewire::component('cipi-gui.nav', \CipiGui\Livewire\Nav::class);
+        // The panel's catalogs (resources/lang/<code>.json) translate __() too — errors of the sign-in, the connectors' labels —
+        // as they translate the pages. A catalog of the host app's own lang/ comes after them, and wins.
+        $this->loadJsonTranslationsFrom(__DIR__.'/../resources/lang');
 
         if ($this->app->runningInConsole()) {
             $this->commands([
@@ -84,24 +72,8 @@ class CipiGuiServiceProvider extends ServiceProvider
         }
 
         Route::aliasMiddleware('cipi-gui.2fa', EnsureTwoFactorVerified::class);
-        $this->registerPersistentMiddleware();
         Route::aliasMiddleware('cipi-gui.admin', EnsureAdmin::class);
         Route::aliasMiddleware('cipi-gui.noindex', PreventSearchIndexing::class);
-    }
-
-    /**
-     * Livewire runs a component's actions on its own endpoint, without the
-     * middleware of the page it is on — except those listed here. The 2FA
-     * check is one of them (4.6.0): a page left open since before 2FA was
-     * required, or before its code was given, cannot go on acting.
-     */
-    private function registerPersistentMiddleware(): void
-    {
-        $livewire = Livewire::getFacadeRoot();
-
-        if (is_object($livewire) && method_exists($livewire, 'addPersistentMiddleware')) {
-            $livewire->addPersistentMiddleware([EnsureTwoFactorVerified::class]);
-        }
     }
 
     private function registerRoutes(): void
@@ -110,13 +82,14 @@ class CipiGuiServiceProvider extends ServiceProvider
 
         Route::group([
             'prefix' => $prefix,
-            'middleware' => ['web', 'cipi-gui.noindex'],
+            // The language before the pages are made, then what every page is given.
+            'middleware' => ['web', 'cipi-gui.noindex', SetLocale::class, HandleInertia::class],
         ], function () {
             $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
         });
 
         // Outside `web`: a list asks for hundreds of icons, none needs the session (nor may
-        // rewrite it under a Livewire request); the signature from the apps list is the check.
+        // rewrite it under a request of the page's); the signature from the apps list is the check.
         Route::group([
             'prefix' => $prefix,
             'middleware' => ['signed:relative', 'cipi-gui.noindex'],
@@ -160,7 +133,7 @@ class CipiGuiServiceProvider extends ServiceProvider
 
             if (method_exists($handler, 'renderable')) {
                 $handler->renderable(function (CipiApiException $e, $request) {
-                    if ($request->expectsJson() || $request->header('X-Livewire')) {
+                    if ($request->expectsJson()) {
                         return response()->json([
                             'error' => $e->getMessage(),
                             'status' => $e->getStatusCode(),

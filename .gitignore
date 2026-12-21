@@ -8,3 +8,8 @@ composer.lock
 .phpunit.result.cache
 /.phpunit.cache/
 .DS_Store
+/node_modules/
+/dist-tmp/
+
+# dev/screenshots.py imports its lists
+__pycache__/

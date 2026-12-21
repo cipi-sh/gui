@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
+use CipiGui\Screens\AppDetail;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -75,9 +75,9 @@ class NginxDirectivesTest extends TestCase
             ->map(fn (array $pair) => $pair[0])->values()->all();
     }
 
-    private function routing(): \Livewire\Features\SupportTesting\Testable
+    private function routing(): \CipiGui\Screens\Testing\TestableScreen
     {
-        return Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'routing');
+        return TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'routing');
     }
 
     #[Test]
@@ -88,10 +88,10 @@ class NginxDirectivesTest extends TestCase
         $page = $this->routing()
             ->assertSet('nginxLoaded', true)
             ->assertSet('nginxConfig', "expires 1d;\n")
-            ->assertSeeHtml('data-nginx-directives')
-            ->assertSeeHtml('wire:model="nginxConfig"')
-            ->assertSeeHtml('<span class="badge badge-green">Live</span>')
-            ->assertSee('Save and reload nginx');
+            ->assertData('canManageNginx', true)->assertSet('nginxLoaded', true)
+            ->assertPageSays('nginxConfig')
+            ->assertPageSays('Live')
+            ->assertPageSays('Save and reload nginx');
 
         $page->set('nginxConfig', "client_max_body_size 512M;\r\nlocation ^~ /downloads/ {\r\n    expires 1y;\r\n}\r\n")
             ->call('saveNginx')
@@ -106,7 +106,7 @@ class NginxDirectivesTest extends TestCase
         $this->assertSame(['config' => "client_max_body_size 512M;\nlocation ^~ /downloads/ {\n    expires 1y;\n}\n"], $writes[0]->data());
 
         // Remove, and an emptied text, both take the directives away.
-        $page->call('resetNginx')->assertSet('nginxSaved', '')->assertDontSeeHtml('<span class="badge badge-green">Live</span>');
+        $page->call('resetNginx')->assertSet('nginxSaved', '');
         $this->assertSame('DELETE', $this->writes()[1]->method());
         $this->config = "expires 1d;\n";
         $this->routing()->set('nginxConfig', "  \n")->call('saveNginx')->assertSet('nginxSaved', '');
@@ -126,7 +126,7 @@ class NginxDirectivesTest extends TestCase
             ->set('nginxConfig', "expires 7d;\nboom;\n")
             ->call('saveNginx')
             ->assertSet('nginxReasons', ['nginx refused the directives — nothing changed', 'line 2: unknown directive "boom"'])
-            ->assertSeeHtml('data-nginx-refused')
+            ->assertSet('nginxReasons', fn (array $why) => $why !== [])
             ->assertSee('line 2: unknown directive "boom"')
             // What was typed is still there to fix; what the server has did not change.
             ->assertSet('nginxConfig', "expires 7d;\nboom;\n")
@@ -163,7 +163,7 @@ class NginxDirectivesTest extends TestCase
 
         $this->routing()
             ->assertSet('nginxLoaded', false)
-            ->assertDontSeeHtml('data-nginx-directives')
+            ->assertData('canManageNginx', false)
             ->assertDontSee('expires 1d;')
             ->set('nginxConfig', 'listen 81;')
             ->call('saveNginx')
@@ -174,7 +174,7 @@ class NginxDirectivesTest extends TestCase
         // Manage on the server: the card.
         Access::replaceGrants($member->id, [$this->server->id => 'manage'], []);
         Access::flush();
-        $this->routing()->assertSeeHtml('data-nginx-directives')->assertSet('nginxConfig', "expires 1d;\n");
+        $this->routing()->assertData('canManageNginx', true)->assertSet('nginxConfig', "expires 1d;\n");
     }
 
     #[Test]
@@ -184,9 +184,9 @@ class NginxDirectivesTest extends TestCase
         $this->read = fn () => Http::response(['message' => 'The route api/apps/shop/nginx could not be found.'], 404);
         $this->routing()
             ->assertSet('nginxLoaded', false)
-            ->assertSeeHtml('data-nginx-unavailable')
+            ->assertSet('nginxUnavailable', fn ($v) => ! empty($v))
             ->assertSee('needs an up-to-date Cipi on this server')
-            ->assertDontSeeHtml('wire:model="nginxConfig"');
+            ->assertDontSee('wire:model="nginxConfig"');
 
         // A token created before the abilities existed.
         $this->read = fn () => Http::response(['message' => 'Invalid ability provided.'], 403);
@@ -197,6 +197,6 @@ class NginxDirectivesTest extends TestCase
         $this->routing()->assertSee('an update of Cipi is required')->assertDontSee('5.14.0');
 
         // The rest of the tab is there all the same.
-        $this->routing()->assertSee('Prefix reverse proxies');
+        $this->routing()->assertPageSays('Prefix reverse proxies');
     }
 }

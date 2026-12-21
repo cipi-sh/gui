@@ -1,5 +1,85 @@
 # Changelog
 
+## [5.0.0] — 2026-12-19
+
+**The panel of Cipi 6, rewritten in React.** Every page is now React 19 with shadcn/ui and Tailwind 4, served through Inertia by the same Laravel package — the same routes, the same accounts, the same rules on the server side. Everything Cipi 6 adds is in it, on a server with Cipi 6.0.0+ (cipi/api 1.63+). A server with an older Cipi keeps working: what it cannot do is said where it would be, with what to update.
+
+### Changed
+
+- **The whole panel in React** (Inertia + React 19 + shadcn/ui + Tailwind 4): dashboard, apps, the page of an app and of a server, databases, connections, integrations, team, settings, the sign-in pages. A screen is a PHP class that keeps its state on the server, signed, and that React draws: what the browser holds is what the page shows, never a whole model; a value a page decides is locked; a secret typed in a form is sent once and kept by no screen.
+- **The sign-in pages fit the window**, without scrolling, on a phone too, beside an abstract picture in Cipi's colours that moves slowly (and stands still for who asked their system for less motion).
+- **Layouts that hold at every width**: cards and tables answer to the width of their card, not of the window; rows keep the page's rhythm; a phone never scrolls sideways. An alignment check of every page at eleven widths is in `dev/smoke/align.py`.
+- **The job overlay** says what a job left behind in its words — "The dump is on the server", with its path, for a database dump (#642: it said the opposite). Downloading a dump from the panel is not in this release.
+- **Livewire and the Blade views are gone**: `livewire/livewire` is no longer a dependency, and the one Blade view left is Inertia's root. The pages ship built in `dist/`, so a server needs no Node. `cipi-gui:refresh-theme` and the cache of the compiled views follow the built pages.
+- **Filter menus with many entries** (servers, types, databases) have a search field again, as in 4.x.
+
+### Fixed — found while moving the tests to the new pages
+
+- A guest who opened a page of the panel was sent to the host app's `/login`, not the panel's, when the host app set its own redirect later.
+- A form sent a second time kept the errors of the first one beside the new ones.
+- Settings gave a member's page the panel's single sign-on and address settings, which only an admin sees (the page did not show them, but the browser had them).
+- Server → Overview showed an IPv6 address the server sent without checking it was one.
+- The page of an app linked to pages of its server (PHP, packages, the domain, AWS) for a person who cannot open that server: the links are plain text for them, as in 4.x.
+- Connections no longer said which command opens a restricted API whitelist to the panel (`sudo cipi api ip-whitelist add <panel IP>`).
+- Three actions of Integrations — "Disable backups" (DigitalOcean, Hetzner) and Hetzner's rescue mode — were drawn without their icon.
+- When a provider's background work ended with only a message, the dialog that offered to check again stayed open and still said the provider was working on it. It closes now, and the toast says how it ended.
+
+### Added — Cipi 6
+
+- **Shield and the WAF** per app (rate limits, addresses, blocked paths, bots, Coraza in detect or block, its events), and the server's WAF engine.
+- **The Security Scanner** per app: scans by profile and schedule, reports (JSON, and HTML/PDF from the panel), a register of issues with their state, errors from the logs, notifications.
+- **Balancers**: HTTP and TCP, backends, health checks, drain, maintenance, canary, their domain.
+- **The Optimizer** per app: rules edited in the page, preview, versions and rollback, translations, images.
+- **Traffic and analytics** per app, the encryption state of the server, **WordPress** updates with a snapshot and a way back, point-in-time recovery and the slow query log, the SSH port in two steps, swap, log forwarding, the visitor's real address behind any proxy, CDN or tunnel.
+- **Docker services**: a preset; any image — a private registry's too, with Docker signed in from the page (**Private registries**, the token typed once and sent to `docker login` on the server); or a **Compose project** of your own, from a Git repository (its deploy key shown for a private one) or from a compose file pasted or loaded, which the server reads and checks before anything runs: **Check** says what it would run, or each thing it will not take (privileged, a capability, a device, the host's network, a folder of the server…). A project's containers and their state are listed; its logs are read all together or one container at a time; **Update from the repository** reads it again.
+- **Cipi Mailer** (domains, DKIM and DNS checks, users, relay, queue, log) and **Cipi Storage** (buckets, keys and scopes, apps linked, lifecycle, CORS, public buckets, the endpoint), and a backup profile that keeps the buckets.
+- **Each person chooses their time zone and their language** (Settings): dates and times are shown in theirs. The panel is ready for English — the default — and 38 European languages; the catalogs of the other languages are to be filled.
+- **Webdock** joins the integrations (29 connectors), with the clouds and VPS. Its servers — start, reboot, stop, a snapshot, a new profile after Webdock's own check of what it would warn about and charge, delete — their shell users, the account's snapshots (restored, or deleted when Webdock does not keep them itself), SSH keys, scripts and events. **A new server can install Cipi as it starts**: the panel writes a script to the Webdock account for the key of the `cipi` user (one per key, used again), which brings Ubuntu up to date and runs the installer unattended, as the docs ask; it is refused on an image with a web server and without a key, and a key that is not one OpenSSH line never reaches it. What Webdock goes on with after its answer — a new server, a snapshot, a restore — is followed by its callback until it ends ("Check again"). A legacy LXD server of Webdock is told apart: Cipi's installer stops on a container.
+
+### For developers
+
+- **The tests follow the pages**: the PHPUnit suite (614 tests) checks a screen through the data its page is given, the React source of the page (`assertPageSays`), the lists it shows (`assertListed`) and what it refuses (`assertForbidden`); the Livewire dimension of the CI matrix is gone. A front-end job type-checks the pages, builds them and fails when `dist/` is not the build of the sources.
+- **`npm run lang`** keeps the language catalogs: `npm run lang -- it` writes `resources/lang/it.json` with every text of the pages and the screens (4,000-odd), the translations already there kept. The same catalogs translate `__()` on the server (sign-in errors, the connectors' labels); a catalog in the host app's own `lang/` wins. CI checks that an existing catalog lacks no text.
+- `dev/demo.sh` runs the panel against a demo API of three servers that answers every page, Cipi 6 included (`--providers`: the integrations; `--shots`: what the screenshots show). `dev/smoke/` checks the pages in a browser; `dev/screenshots.py` takes the screenshots of the docs, light and dark, at twice the resolution.
+
+### Not in the panel
+
+- A disk's key, the WAF's removal, SSH moved in one step, where the logs are forwarded, a compose file or folder of the server for a Docker project, the deletion of the recovery bases, the mail service or the storage removed: the server's shell.
+
+## [4.28.0] — 2026-12-18
+
+**The PHP settings from the panel, and the cookies that skip an app's page cache.** Upload size, memory, timeouts, the time zone — the `php.ini` values almost every site changes — are set for a server and for each app without opening a terminal. And an app that shows a different page to who has chosen a currency or a language names the cookie that says so. On a server with Cipi 5.35.0+ (cipi/api 1.63+).
+
+### Added
+
+- **Server → PHP → PHP settings** (for who manages the server): the `php.ini` values of the server, for every PHP installed, web requests and the command line alike.
+  - The ones almost every site changes come first — `upload_max_filesize`, `post_max_size`, `memory_limit`, `max_execution_time`, `max_input_time`, `max_input_vars`, `max_file_uploads`, `date.timezone` — and the rest (errors, sessions, OPcache) is folded under them.
+  - Each says its value and who set it: *Set here*, *Cipi* (what a server starts with) or *PHP default*.
+  - **Save changes** sends only what was changed, as one job: PHP-FPM restarts once. An upload size takes `post_max_size` and `memory_limit` with it when they would cap it — the server does it, and the job says so.
+  - **Reset** on a value set here takes it back to PHP's own.
+  - The settings are the ones the server says it writes. `open_basedir`, `disable_functions`, extensions and the like are not among them: Cipi manages those, and the panel has no field for them.
+- **App → PHP** (a new tab for PHP apps; changing needs the Edit ability on the app): the same settings for one app. It follows the server's unless it has a value of its own, and the server's is shown beside each. An app's values are for its web requests — queue workers, artisan and cron run on PHP's command line, with the server's — and the tab says so; for an app PHP-FPM does not serve (Octane), it says that a value written here would not reach its requests.
+- **App → Cache → Cookies that skip the cache** (Edit on the app): the cookies of its own that keep a request out of the page cache, one per line — `wmc_current_currency`, or `pll_*` for every name that starts so — on top of the logins and sessions Cipi already knows. Saved on its own, with the cache on or off; a refusal of the server (a name, `nginx -t`) is shown in its words and nothing changes.
+
+### Changed
+
+- The API client has `phpIni()`, `setPhpIni()`, `unsetPhpIni()` (the server's with no app, an app's with its name) and `setPageCacheCookies()`.
+
+### For older servers
+
+- A server without the PHP settings' route gets a line in the card saying what to update; the rest of Server → PHP is as before.
+- The cookies card appears only on a server that says an app's cookies.
+
+### Not in the panel
+
+- Putting every server-wide value back to what Cipi installs (`sudo cipi ini reset`) and the functions PHP may not call server-wide (`sudo cipi ini disable`) stay on the server. An app's disabled functions are where they were, on its Access tab.
+- A setting that is not on the server's list cannot be written from the panel, by design.
+
+### Demo
+
+- The demo API answers the PHP settings of a server and of an app (set and unset as jobs, an upload size raising the two limits above it) and an app's cache cookies.
+- `dev/screenshots.mjs` knows `server-php-ini` (dark and light), `app-php-ini` and `app-cache-cookies`. No image in `docs/screenshots` changed in this release: they are taken by the screenshots workflow.
+
 ## [4.27.0] — 2026-12-17
 
 **The deploy key of an app, a deploy that says what it is doing, and a server with no database server of its own.** The key is shown where the app deploys, and a new one can be made also when the Git forge refuses it — the regeneration that could not be done. A deploy or a rollback can be started with `-v`, `-vv` or `-vvv`. And Server → Databases uninstalls MariaDB, MySQL or PostgreSQL: replaced by the other one, or removed, for apps whose database is on Amazon RDS. On a server with Cipi 5.34.0+ (cipi/api 1.62+).

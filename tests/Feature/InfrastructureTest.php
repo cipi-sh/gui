@@ -5,15 +5,15 @@ namespace CipiGui\Tests\Feature;
 use Cipi\Connectors\Connectors;
 use Cipi\Connectors\DnsPublisher;
 use Cipi\Connectors\ServerTargets;
-use CipiGui\Livewire\ConnectorAccounts;
-use CipiGui\Livewire\Infrastructure;
-use CipiGui\Livewire\Nav;
+use CipiGui\Screens\ConnectorAccounts;
+use CipiGui\Screens\Infrastructure;
+use CipiGui\Screens\Nav;
 use CipiGui\Models\CipiConnectorAccount;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -56,8 +56,8 @@ class InfrastructureTest extends TestCase
         $this->fakeCloudflare();
         $this->actingAs($this->admin());
 
-        $this->get(route('cipi-gui.integrations'))->assertOk()
-            ->assertSee('data-connectors', false)
+        $this->assertArrayHasKey('connector-accounts', $this->screenOf($this->get(route('cipi-gui.integrations')), 'integrations')['children']);
+        TestableScreen::open(ConnectorAccounts::class, ['category' => 'all'])
             ->assertSee('Cloudflare')->assertSee('DigitalOcean')->assertSee('Google Cloud')->assertSee('Microsoft Azure')->assertSee('OVHcloud');
     }
 
@@ -67,7 +67,7 @@ class InfrastructureTest extends TestCase
         $this->fakeCloudflare();
         $this->actingAs($this->admin());
 
-        Livewire::test(ConnectorAccounts::class)
+        TestableScreen::open(ConnectorAccounts::class)
             ->call('open', 'cloudflare')
             ->assertSee('API Tokens')
             ->set('accountName', 'Acme')
@@ -90,7 +90,7 @@ class InfrastructureTest extends TestCase
         $this->actingAs($this->admin());
         $account = $this->cloudflare();
 
-        Livewire::test(ConnectorAccounts::class)
+        TestableScreen::open(ConnectorAccounts::class)
             ->call('open', 'cloudflare')
             ->call('edit', $account->uuid)
             ->assertSet('credentials.token', '')
@@ -109,7 +109,7 @@ class InfrastructureTest extends TestCase
         Http::fake(['api.cloudflare.com/*' => Http::response(['success' => false, 'errors' => [['code' => 1000, 'message' => 'Invalid API Token']]], 401)]);
         $this->actingAs($this->admin());
 
-        Livewire::test(ConnectorAccounts::class)
+        TestableScreen::open(ConnectorAccounts::class)
             ->call('open', 'cloudflare')
             ->set('accountName', 'Acme')
             ->set('credentials.token', 'wrong')
@@ -125,12 +125,12 @@ class InfrastructureTest extends TestCase
         $this->fakeCloudflare();
         $this->actingAs($this->admin());
 
-        Livewire::test(Nav::class)->assertDontSee('Infrastructure');
+        TestableScreen::open(Nav::class)->assertDontSee('Infrastructure');
         $this->assertSame([], Connectors::connected());
 
         $this->cloudflare();
 
-        Livewire::test(Nav::class)->assertSee('Infrastructure')->assertSee(route('cipi-gui.infrastructure', ['connector' => 'cloudflare']), false);
+        TestableScreen::open(Nav::class)->assertSee('Infrastructure')->assertSee(route('cipi-gui.infrastructure', ['connector' => 'cloudflare']), false);
         $this->assertSame(['cloudflare'], array_map(fn ($c) => $c->key(), Connectors::connected()));
     }
 
@@ -142,7 +142,7 @@ class InfrastructureTest extends TestCase
         $this->server(['name' => 'mozart', 'ip' => '203.0.113.10']);
         $this->cloudflare();
 
-        Livewire::test(Infrastructure::class, ['connector' => 'cloudflare'])
+        TestableScreen::open(Infrastructure::class, ['connector' => 'cloudflare'])
             ->assertSee('example.com')
             ->assertSee('ada.ns.cloudflare.com')
             ->call('start', 'records', 'z1')
@@ -159,7 +159,7 @@ class InfrastructureTest extends TestCase
         $this->server(['name' => 'mozart', 'ip' => '203.0.113.10']);
         $this->cloudflare();
 
-        Livewire::test(Infrastructure::class, ['connector' => 'cloudflare'])
+        TestableScreen::open(Infrastructure::class, ['connector' => 'cloudflare'])
             ->call('start', 'records', 'z1')
             ->call('start', 'create')
             ->assertSet('formAction', 'create')
@@ -184,7 +184,7 @@ class InfrastructureTest extends TestCase
         $this->server(['name' => 'mozart', 'ip' => '203.0.113.10']);
         $this->cloudflare();
 
-        Livewire::test(Infrastructure::class, ['connector' => 'cloudflare'])
+        TestableScreen::open(Infrastructure::class, ['connector' => 'cloudflare'])
             ->call('start', 'records', 'z1')
             ->call('start', 'create')
             ->set('form.type', 'CNAME')
@@ -203,7 +203,8 @@ class InfrastructureTest extends TestCase
         $this->fakeCloudflare();
         $this->actingAs($this->admin());
 
-        $this->get(route('cipi-gui.integrations'))->assertOk()
+        $this->screenOf($this->get(route('cipi-gui.integrations')), 'integrations');
+        TestableScreen::open(ConnectorAccounts::class, ['category' => 'all'])
             ->assertSeeInOrder(['Clouds and servers', 'Domains and DNS', 'Object storage', 'Email', 'Monitoring and errors', 'Security'])
             ->assertSee('Johnny')->assertSee('Backblaze B2')->assertSee('Postmark')->assertSee('Oh Dear')->assertSee('Aikido')->assertSee('Hackly')->assertSee('Porkbun')
             ->assertSee('R2: buckets');
@@ -229,7 +230,7 @@ class InfrastructureTest extends TestCase
             },
         ]);
 
-        Livewire::test(Infrastructure::class, ['connector' => 'mailgun'])
+        TestableScreen::open(Infrastructure::class, ['connector' => 'mailgun'])
             ->call('start', 'publish-dns', 'mg.example.com')
             ->assertDispatched('notify', type: 'success')
             ->assertSet('resultTitle', 'DNS of mg.example.com on Cloudflare');
@@ -249,7 +250,7 @@ class InfrastructureTest extends TestCase
         $this->get(route('cipi-gui.infrastructure', ['connector' => 'cloudflare']))->assertForbidden();
         $this->get(route('cipi-gui.integrations'))->assertForbidden();
         $this->get(route('cipi-gui.settings'))->assertOk()->assertDontSee('data-connectors', false)->assertDontSee('data-settings-integrations', false);
-        Livewire::test(Nav::class)->assertDontSee('Infrastructure')->assertDontSee('Integrations');
+        TestableScreen::open(Nav::class)->assertDontSee('Infrastructure')->assertDontSee('Integrations');
     }
 
     #[Test]
@@ -259,5 +260,40 @@ class InfrastructureTest extends TestCase
         $this->actingAs($this->admin());
 
         $this->get('/infrastructure/nope')->assertNotFound();
+    }
+
+    #[Test]
+    public function webdock_work_that_goes_on_is_followed_by_its_callback_until_it_ends(): void
+    {
+        Http::fake([
+            'api.webdock.io/v1/servers/mozart/actions/snapshot' => Http::response(['id' => 9, 'name' => 'before-deploy', 'completed' => false], 202, ['X-Callback-ID' => 'cb-4711']),
+            'api.webdock.io/v1/servers*' => Http::response([['slug' => 'mozart', 'name' => 'mozart', 'status' => 'running', 'ipv4' => '203.0.113.10', 'virtualization' => 'kvm']]),
+            'api.webdock.io/v1/events*' => Http::sequence()
+                ->push([['callbackId' => 'cb-4711', 'serverSlug' => 'mozart', 'action' => 'snapshot', 'status' => 'working', 'message' => '']])
+                ->push([['callbackId' => 'cb-4711', 'serverSlug' => 'mozart', 'action' => 'snapshot', 'status' => 'finished', 'message' => 'Snapshot created']]),
+        ]);
+        $this->actingAs($this->admin());
+        $this->server(['name' => 'mozart', 'ip' => '203.0.113.10']);
+        CipiConnectorAccount::create(['connector' => 'webdock', 'name' => 'Example ApS', 'credentials' => ['token' => 'wd-secret-token'], 'status' => 'ok · Example ApS', 'checked_at' => now()]);
+
+        TestableScreen::open(Infrastructure::class, ['connector' => 'webdock'])
+            ->assertSee('203.0.113.10 → mozart')
+            ->call('start', 'snapshot', 'mozart')
+            ->set('form.name', 'before-deploy')
+            ->call('submit')
+            ->assertHasNoErrors()
+            ->assertSet('resultPoll', 'cb-4711')
+            ->assertSet('resultTitle', 'Webdock is taking the snapshot before-deploy')
+            ->call('poll')
+            ->assertSet('resultPoll', 'cb-4711')
+            ->assertSet('resultTitle', 'Webdock is working on it: snapshot · mozart')
+            ->call('poll')
+            ->assertSet('resultPoll', null)
+            ->assertSet('resultTitle', null)
+            ->assertDispatched('notify', type: 'success', message: 'Webdock: Snapshot created');
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/servers/mozart/actions/snapshot')
+            && $r['name'] === 'before-deploy' && $r->header('Authorization') === ['Bearer wd-secret-token']);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/events?callbackId=cb-4711'));
     }
 }

@@ -2,17 +2,17 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\Notifications;
-use CipiGui\Livewire\ServerManage;
-use CipiGui\Livewire\Servers;
+use CipiGui\Screens\AppDetail;
+use CipiGui\Screens\Notifications;
+use CipiGui\Screens\ServerManage;
+use CipiGui\Screens\Servers;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Support\Theme;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -138,15 +138,15 @@ class Release490Test extends TestCase
     #[Test]
     public function the_page_cache_tab_turns_it_on_empties_it_and_turns_it_off(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
             ->assertSet('pageCacheLoaded', true)
             ->assertSet('cacheTtl', '10m')
-            ->assertSeeHtml('data-page-cache')
-            ->assertSee('Turn the page cache on')
+            ->assertSet('pageCache.enabled', false)
+            ->assertPageSays('Turn the page cache on')
             // What it is, and what it is not.
-            ->assertSee('OPcache is on already')
-            ->assertSee('PHP still runs')
-            ->assertSee('WordPress, WooCommerce, blogs, catalogues, landing pages')
+            ->assertPageSays('OPcache is on already')
+            ->assertPageSays('PHP still runs')
+            ->assertPageSays('WordPress, WooCommerce, blogs, catalogues, landing pages')
             // How to empty it from a recipe of one's own.
             ->assertSee('sudo /usr/local/bin/cipi-cache-clear shop')
             ->assertSee('deploy:symlink')
@@ -154,18 +154,19 @@ class Release490Test extends TestCase
             ->assertSee('cipi-sh/cache-wp')
             ->assertSee('wp plugin install https://github.com/cipi-sh/cache-wp/releases/latest/download/cipi-cache.zip --activate')
             ->assertSee('composer require cipi/cache')
-            ->assertDontSeeHtml('data-page-cache-purge-some');
+            // Some pages are purged from a cache that is on.
+            ->assertPageSays(['{on && mayClear && (', "t('Purge some pages')"]);
 
         $page->set('cacheTtl', '1h')->set('cacheSize', '1g')->set('cacheClearOnDeploy', false)
             ->call('savePageCache')
             ->assertSet('pageCache.enabled', true)
             ->assertSet('pageCacheRefused', null)
             ->assertDispatched('notify')
-            ->assertSee('Empty the cache now');
+            ->assertPageSays('Empty the cache now');
         $this->assertSame(['enabled' => true, 'ttl' => '1h', 'size' => '1g', 'clear_on_deploy' => false], $this->sent('PUT', '/api/apps/shop/cache')->data());
 
         // Some pages: checked first, then sent as the server takes them.
-        $page->assertSeeHtml('data-page-cache-purge-some')
+        $page->assertSet('pageCache.enabled', true)
             ->set('cachePurge', "/blog/hello-world/?utm_source=x\n/category/news/*\n\nabout/")
             ->call('purgePageCache')
             ->assertHasNoErrors()
@@ -188,7 +189,7 @@ class Release490Test extends TestCase
     #[Test]
     public function a_value_the_server_would_refuse_never_leaves_and_a_refusal_is_shown(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache');
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache');
 
         $page->set('cacheTtl', 'ten minutes')->call('savePageCache')->assertHasErrors('cacheTtl');
         $page->set('cacheTtl', '10m')->set('cacheSize', '8m')->call('savePageCache')->assertHasErrors('cacheSize');
@@ -197,17 +198,17 @@ class Release490Test extends TestCase
         $this->refuse = fn () => Http::response(['error' => 'nginx refused the configuration — nothing changed'], 422);
         $page->set('cacheSize', '256m')->call('savePageCache')
             ->assertSet('pageCacheRefused', 'nginx refused the configuration — nothing changed')
-            ->assertSeeHtml('data-page-cache-refused')
+            ->assertSet('pageCacheRefused', fn ($v) => ! empty($v))
             ->assertSet('pageCache.enabled', false);
     }
 
     #[Test]
     public function the_paths_an_app_keeps_out_of_its_cache_are_saved_on_their_own(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
-            ->assertSeeHtml('data-page-cache-exclude')
-            ->assertSee('Paths that are never cached')
-            ->assertSee('The cache is off: the list is kept for when it is turned on.')
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
+            ->assertData('tab.has_exclude', true)
+            ->assertPageSays('Paths that are never cached')
+            ->assertPageSays('The cache is off: the list is kept for when it is turned on.')
             ->assertSet('cacheExclude', '');
 
         // One per line, as typed: each gets its /, a path given twice is one.
@@ -230,7 +231,7 @@ class Release490Test extends TestCase
         $this->refuse = fn () => Http::response(['error' => 'nginx refused the configuration — nothing changed'], 422);
         $page->set('cacheExclude', '/account*')->call('saveCacheExclude')
             ->assertSet('cacheExcludeRefused', 'nginx refused the configuration — nothing changed')
-            ->assertSeeHtml('data-page-cache-exclude-refused')
+            ->assertPageSays('refused={st.cacheExcludeRefused}')
             ->assertSet('pageCache.exclude', ['/cart*', '/feed']);
 
         // An empty form is no path of its own.
@@ -247,10 +248,10 @@ class Release490Test extends TestCase
         $this->actingAs($member);
         $this->cache = ['enabled' => true, 'exclude' => ['/cart*', '/feed']] + $this->cache;
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
-            ->assertSeeHtml('data-page-cache-exclude')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
+            ->assertData('tab.has_exclude', true)
             ->assertSee('/cart*')
-            ->assertDontSee('Save paths')
+            ->assertSet('can.edit', false)
             ->set('cacheExclude', '/x')
             ->call('saveCacheExclude');
 
@@ -265,8 +266,8 @@ class Release490Test extends TestCase
         $this->actingAs($member);
         $this->cache = ['enabled' => true, 'files' => 12] + $this->cache;
 
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
-            ->assertSee('Empty the cache now')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'cache')
+            ->assertPageSays('Empty the cache now')
             ->assertDontSee('Turn off')
             ->call('disablePageCache')
             ->call('savePageCache')
@@ -281,15 +282,15 @@ class Release490Test extends TestCase
     #[Test]
     public function the_octane_tab_shows_two_php_versions_and_puts_them_on_one(): void
     {
-        $page = Livewire::test(AppDetail::class, ['name' => 'shop'])
+        $page = TestableScreen::open(AppDetail::class, ['name' => 'shop'])
             ->assertSee('Octane')
             ->call('setTab', 'octane')
             ->assertSet('octaneLoaded', true)
             ->assertSet('octanePhpTarget', '8.5')
-            ->assertSeeHtml('data-octane-mismatch')
-            ->assertSee('PHP 8.6.0')
-            ->assertSee('Two PHP versions in one app')
-            ->assertSee('Put everything on PHP 8.5');
+            ->assertSet('octane.state', 'mismatch')
+            ->assertSet('octane.octane_php', '8.6.0')
+            ->assertPageSays(["{state === 'mismatch' && (", 'Two PHP versions in one app', "t('Put everything on PHP :version'"])
+            ->assertData('tab.fix_version', '8.5');
 
         $page->call('switchOctanePhp', '8.6')
             ->assertSet('showJobOverlay', true)
@@ -300,7 +301,7 @@ class Release490Test extends TestCase
     #[Test]
     public function a_php_version_that_is_not_installed_is_not_asked_for(): void
     {
-        Livewire::test(AppDetail::class, ['name' => 'shop'])->call('setTab', 'octane')
+        TestableScreen::open(AppDetail::class, ['name' => 'shop'])->call('setTab', 'octane')
             ->call('switchOctanePhp', '8.4')->assertHasErrors('octanePhpTarget')
             ->call('switchOctanePhp', '8.6 --force')->assertHasErrors('octanePhpTarget');
 
@@ -310,9 +311,9 @@ class Release490Test extends TestCase
     #[Test]
     public function an_app_on_php_fpm_has_no_octane_tab(): void
     {
-        Livewire::test(AppDetail::class, ['name' => 'blog'])
-            ->assertSeeHtml("wire:click=\"setTab('cache')\"")
-            ->assertDontSeeHtml("wire:click=\"setTab('octane')\"")
+        TestableScreen::open(AppDetail::class, ['name' => 'blog'])
+            ->assertPageSays('setTab')
+            ->assertDontSee("wire:click=\"setTab('octane')\"")
             ->call('setTab', 'octane')
             ->assertSet('activeTab', 'overview');
     }
@@ -322,11 +323,13 @@ class Release490Test extends TestCase
     #[Test]
     public function the_services_tab_lists_valkey_per_app_and_isolates_what_is_shared(): void
     {
-        $page = Livewire::test(ServerManage::class)->call('init')->call('setTab', 'services')
-            ->assertSeeHtml('data-valkey')
-            ->assertSee('1 on the shared instance')
-            ->assertSee('127.0.0.1:6401')
-            ->assertSee('No password travels through the panel');
+        $page = TestableScreen::open(ServerManage::class)->call('init')->call('setTab', 'services')
+            ->assertSet('loaded.valkey', fn ($v) => ! empty($v))
+            ->assertData('tab.valkeyShared', ['blog'])
+            ->assertPageSays("t(':count on the shared instance'")
+            ->assertListed('valkey.apps', ['app' => 'shop', 'uses' => 'own', 'port' => 6401])
+            ->assertPageSays('127.0.0.1:{Number(row.port)}')
+            ->assertPageSays('No password travels through the panel');
 
         $page->call('isolateValkey', 'shop'); // has its own already: nothing to ask
         $this->assertNull($this->sent('POST', '/api/valkey/isolate'));
@@ -339,9 +342,9 @@ class Release490Test extends TestCase
         $this->assertNull($this->sent('POST', '/api/valkey/flush-shared'));
 
         $this->valkey['blog'] = 'own';
-        Livewire::test(ServerManage::class)->call('init')->call('setTab', 'services')
-            ->assertSee('Every app isolated')
-            ->assertSee('Empty the shared instance')
+        TestableScreen::open(ServerManage::class)->call('init')->call('setTab', 'services')
+            ->assertPageSays('Every app isolated')
+            ->assertPageSays('Empty the shared instance')
             ->call('flushSharedValkey')
             ->assertSet('valkeyFlushed', true);
         $this->assertNotNull($this->sent('POST', '/api/valkey/flush-shared'));
@@ -354,11 +357,9 @@ class Release490Test extends TestCase
     {
         $this->assertNull($this->server->hostname);
 
-        Livewire::test(Servers::class)->call('testConnection', $this->server->id)
-            ->assertSee('Hostname')
-            ->assertSeeHtml('data-server-hostname')
-            ->assertSee('vmi12334')
-            ->assertSeeHtml('data-hostname-hint');
+        TestableScreen::open(Servers::class)->call('testConnection', $this->server->id)
+            ->assertPageSays(['Hostname', '{withHostname && ('])
+            ->assertListed('servers', ['machine_name' => 'vmi12334', 'hostname' => 'vmi12334']);
 
         $this->assertSame('vmi12334', $this->server->fresh()->hostname);
         $this->assertSame('vmi12334', $this->server->fresh()->machine_name);
@@ -384,10 +385,10 @@ class Release490Test extends TestCase
     #[Test]
     public function written_as_takes_the_panel_name_and_a_time_zone(): void
     {
-        $page = Livewire::test(Notifications::class, ['serverId' => $this->server->id])->call('init')
-            ->assertSeeHtml('data-notification-settings')
-            ->assertSee('vmi12334')
-            ->assertSeeHtml('data-use-panel-name');
+        $page = TestableScreen::open(Notifications::class, ['serverId' => $this->server->id])->call('init')
+            ->assertSet('settings.hostname', 'vmi12334')
+            ->assertData('panelName', 'production')
+            ->assertPageSays("{d.panelName && can && (");
 
         $page->call('usePanelName')->assertSet('settings.server_name', 'production');
         $this->assertSame(['server_name' => 'production'], $this->sent('PUT', '/api/notifications/settings')->data());

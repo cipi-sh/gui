@@ -7,17 +7,8 @@ use CipiGui\Http\Controllers\Auth\PasskeyController;
 use CipiGui\Http\Controllers\Auth\SsoController;
 use CipiGui\Http\Controllers\Auth\TwoFactorController;
 use CipiGui\Http\Controllers\DbUploadController;
+use CipiGui\Http\Controllers\ScreenController;
 use CipiGui\Http\Controllers\ServerSwitchController;
-use CipiGui\Livewire\AppDetail;
-use CipiGui\Livewire\Apps;
-use CipiGui\Livewire\Dashboard;
-use CipiGui\Livewire\Databases;
-use CipiGui\Livewire\Infrastructure;
-use CipiGui\Livewire\Integrations;
-use CipiGui\Livewire\ServerManage;
-use CipiGui\Livewire\Settings;
-use CipiGui\Livewire\Servers;
-use CipiGui\Livewire\Team;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/robots.txt', function () {
@@ -34,6 +25,8 @@ Route::get('/robots.txt', function () {
 
 Route::get('/favicon.svg', [AssetsController::class, 'favicon'])->name('cipi-gui.assets.favicon');
 Route::redirect('/favicon.ico', '/favicon.svg', 301);
+// The pages themselves, built into the package (dist/): scripts, styles, fonts. Hashed names, kept for a year.
+Route::get('/_assets/{path}', [AssetsController::class, 'dist'])->where('path', '.*')->name('cipi-gui.assets.dist');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('cipi-gui.login');
@@ -67,25 +60,29 @@ Route::middleware(['auth'])->group(function () {
 });
 
 Route::middleware(['auth', 'cipi-gui.2fa'])->group(function () {
-    Route::get('/', Dashboard::class)->name('cipi-gui.dashboard');
+    Route::get('/', [ScreenController::class, 'page'])->defaults('screen', 'dashboard')->name('cipi-gui.dashboard');
     Route::middleware('cipi-gui.admin')->group(function () {
-        Route::get('/servers', Servers::class)->name('cipi-gui.servers');
-        Route::get('/team', Team::class)->name('cipi-gui.team');
+        Route::get('/servers', [ScreenController::class, 'page'])->defaults('screen', 'servers')->name('cipi-gui.servers');
+        Route::get('/team', [ScreenController::class, 'page'])->defaults('screen', 'team')->name('cipi-gui.team');
         // Integrations (4.15.0): every provider the panel can drive, and their accounts — a card of Settings before.
-        Route::get('/integrations', Integrations::class)->name('cipi-gui.integrations');
+        Route::get('/integrations', [ScreenController::class, 'page'])->defaults('screen', 'integrations')->name('cipi-gui.integrations');
         // The page of one of them (4.8.0): Cloudflare, DigitalOcean, AWS…
-        Route::get('/infrastructure/{connector}', Infrastructure::class)->name('cipi-gui.infrastructure')
+        Route::get('/infrastructure/{connector}', [ScreenController::class, 'page'])->defaults('screen', 'infrastructure')->name('cipi-gui.infrastructure')
             ->where('connector', '[a-z0-9-]+');
     });
     Route::post('/servers/switch', ServerSwitchController::class)->name('cipi-gui.servers.switch');
-    Route::get('/server/{serverId?}', ServerManage::class)->name('cipi-gui.server-manage')
+    Route::get('/server/{serverId?}', [ScreenController::class, 'page'])->defaults('screen', 'server-manage')->name('cipi-gui.server-manage')
         ->whereNumber('serverId');
-    Route::get('/apps', Apps::class)->name('cipi-gui.apps');
-    Route::get('/apps/{name}', AppDetail::class)->name('cipi-gui.apps.show');
-    Route::get('/databases', Databases::class)->name('cipi-gui.databases');
+    Route::get('/apps', [ScreenController::class, 'page'])->defaults('screen', 'apps')->name('cipi-gui.apps');
+    Route::get('/apps/{name}', [ScreenController::class, 'page'])->defaults('screen', 'app-detail')->name('cipi-gui.apps.show');
+    Route::get('/databases', [ScreenController::class, 'page'])->defaults('screen', 'databases')->name('cipi-gui.databases');
     // A dump from the browser to a server, in chunks (Restore dialog; API 1.39+ / Cipi ≥ 5.9.0).
     Route::post('/databases/uploads', [DbUploadController::class, 'start'])->name('cipi-gui.db-uploads.start');
     Route::post('/databases/uploads/{id}/chunks', [DbUploadController::class, 'chunk'])->name('cipi-gui.db-uploads.chunk')->whereUuid('id');
     Route::delete('/databases/uploads/{id}', [DbUploadController::class, 'cancel'])->name('cipi-gui.db-uploads.cancel')->whereUuid('id');
-    Route::get('/settings', Settings::class)->name('cipi-gui.settings');
+    Route::get('/settings', [ScreenController::class, 'page'])->defaults('screen', 'settings')->name('cipi-gui.settings');
+
+    // What is done on a page: its screen's signed state, what changed, the method to call (see ScreenController).
+    Route::post('/_screen', [ScreenController::class, 'act'])->name('cipi-gui.screen.act');
+    Route::post('/_screen/mount', [ScreenController::class, 'mount'])->name('cipi-gui.screen.mount');
 });

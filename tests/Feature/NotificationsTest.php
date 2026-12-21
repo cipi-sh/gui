@@ -2,14 +2,14 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Notifications;
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\Notifications;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -76,15 +76,16 @@ class NotificationsTest extends TestCase
     #[Test]
     public function the_tab_lists_every_channel_and_the_triggers_by_category(): void
     {
-        Livewire::test(Notifications::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Notifications::class, ['serverId' => $this->server->id])
             ->call('init')
             ->assertSet('loaded', true)
             ->assertSet('unsupported', false)
             ->assertSee('smtp.example.com')
             ->assertSee('https://hooks.slack.com/services/***')
             ->assertSee('chat -1001')
-            ->assertSee('paused')
-            ->assertSee('3 / 4 on')
+            ->assertPageSays('paused')
+            ->assertSet('triggers', fn (array $all) => count($all) === 4 && count(array_filter(array_column($all, 'enabled'))) === 3)
+            ->assertPageSays("t(':on / :total on', { on, total })")
             ->assertSee('Deploy completed')
             ->assertSee('SSH login as root or a sudoer')
             ->assertSet('triggerState.deploy_success', false);
@@ -93,7 +94,7 @@ class NotificationsTest extends TestCase
     #[Test]
     public function a_manager_adds_a_channel_with_only_the_fields_of_its_type(): void
     {
-        Livewire::test(Notifications::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Notifications::class, ['serverId' => $this->server->id])
             ->call('init')
             ->call('openAdd', 'mattermost')
             ->assertSet('formId', 'mattermost')
@@ -109,7 +110,7 @@ class NotificationsTest extends TestCase
     #[Test]
     public function a_chat_webhook_must_be_https_and_an_id_cannot_be_taken(): void
     {
-        Livewire::test(Notifications::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Notifications::class, ['serverId' => $this->server->id])
             ->call('init')
             ->call('openAdd', 'slack')
             ->set('formId', 'ops')
@@ -123,7 +124,7 @@ class NotificationsTest extends TestCase
     #[Test]
     public function editing_sends_only_what_changed_and_keeps_secrets_left_empty(): void
     {
-        Livewire::test(Notifications::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Notifications::class, ['serverId' => $this->server->id])
             ->call('init')
             ->call('openEdit', 'oncall')
             ->assertSet('form.token', '')
@@ -138,7 +139,7 @@ class NotificationsTest extends TestCase
     #[Test]
     public function a_refused_test_shows_the_reason_on_the_row(): void
     {
-        Livewire::test(Notifications::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Notifications::class, ['serverId' => $this->server->id])
             ->call('init')
             ->call('testChannel', 'ops')
             ->assertSet('tests.ops.ok', false)
@@ -148,11 +149,12 @@ class NotificationsTest extends TestCase
     #[Test]
     public function triggers_are_saved_together_and_only_the_changed_ones(): void
     {
-        Livewire::test(Notifications::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Notifications::class, ['serverId' => $this->server->id])
             ->call('init')
             ->set('triggerState.deploy_success', true)
             ->call('setCategory', 'Security', false)
-            ->assertSee('3 unsaved changes')
+            ->assertData('changed', ['deploy_success', 'ssh_login', 'sudo'])
+            ->assertPageSays("':count unsaved changes'")
             ->call('saveTriggers');
 
         $this->assertSame(['triggers' => ['deploy_success' => true, 'ssh_login' => false, 'sudo' => false]], $this->sent('PUT', '/api/notifications/triggers')?->data());
@@ -165,7 +167,7 @@ class NotificationsTest extends TestCase
         Access::replaceGrants($viewer->id, [$this->server->id => 'view'], []);
         $this->actingAs($viewer);
 
-        Livewire::test(Notifications::class, ['serverId' => $this->server->id])
+        TestableScreen::open(Notifications::class, ['serverId' => $this->server->id])
             ->call('init')
             ->assertSee('smtp.example.com')
             ->assertDontSee('Add channel')
@@ -184,11 +186,11 @@ class NotificationsTest extends TestCase
     {
         $this->answers['GET /api/notifications'] = [['message' => 'Not Found'], 404];
 
-        Livewire::withQueryParams(['tab' => 'smtp'])->test(ServerManage::class, ['serverId' => $this->server->id])
+        TestableScreen::query(['tab' => 'smtp'])->test(ServerManage::class, ['serverId' => $this->server->id])
             ->call('init')
             ->assertSet('notificationsLegacy', true)
             ->assertSet('smtpHost', 'smtp.example.com')
-            ->assertSee('With an up-to-date Cipi')
+            ->assertPageSays('With an up-to-date Cipi')
             ->assertDontSee('5.12');
     }
 

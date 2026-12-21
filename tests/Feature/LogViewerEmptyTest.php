@@ -2,12 +2,12 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\LogViewer;
+use CipiGui\Screens\LogViewer;
 use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -44,7 +44,7 @@ class LogViewerEmptyTest extends TestCase
 
     private function viewer(string $type)
     {
-        return Livewire::test(LogViewer::class, ['app' => 'shop', 'serverId' => $this->server->id])
+        return TestableScreen::open(LogViewer::class, ['app' => 'shop', 'serverId' => $this->server->id])
             ->set('logType', $type)
             ->call('loadLogs');
     }
@@ -59,7 +59,7 @@ class LogViewerEmptyTest extends TestCase
         $this->viewer('laravel')
             ->assertSet('hint', null)
             ->assertSee('/home/shop/shared/storage/logs/laravel.log')
-            ->assertSee('Empty — nothing has been written to it since it was created or last rotated.')
+            ->assertPageSays('Empty — nothing has been written to it since it was created or last rotated.')
             ->assertSee('empty')
             ->assertDontSee('not returned by the server API')
             ->assertDontSee('self-update');
@@ -110,7 +110,7 @@ class LogViewerEmptyTest extends TestCase
         $this->viewer('all')
             ->assertSet('hint', null)
             ->assertSee('/home/shop/logs/nginx-access.log')
-            ->assertSee('No older lines in this file.')
-            ->assertSee('30 lines');
+            ->assertPageSays(['No older lines in this file.', "t(':lines lines · page :page/:pages'"])
+            ->assertSet('files.0.total_lines', 30);
     }
 }

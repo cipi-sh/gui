@@ -1,7 +1,7 @@
 name: screenshots
 
 # The panel's documentation screenshots (docs/screenshots), taken on the demo
-# by dev/screenshots.mjs with the runner's Chrome — for when no machine with a
+# by dev/screenshots.py with the runner's Chrome — for when no machine with a
 # Chrome is at hand. The changed files are committed to the branch it ran on.
 #
 #   Actions → screenshots → Run workflow        (an empty list: every shot)
@@ -42,6 +42,13 @@ jobs:
         with:
           node-version: '22'
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Playwright
+        run: pip install playwright pillow
+
       - name: Which shots
         id: which
         env:
@@ -62,7 +69,11 @@ jobs:
 
       - name: Start the demo
         run: |
-          ./dev/demo.sh --reset > /tmp/demo.log 2>&1 &
+          # The demo API on port 80 of real-looking hostnames, as on cipi.sh: fra1.example.com, not a port.
+          echo '127.0.0.1 fra1.example.com nyc1.example.com staging.example.com panel.example.com' | sudo tee -a /etc/hosts
+          mkdir -p dev/demo/storage
+          sudo env CIPI_DEMO_STATE="$PWD/dev/demo/storage/state.json" php -S 0.0.0.0:80 dev/demo/api/index.php > /tmp/demo-api.log 2>&1 &
+          CIPI_DEMO_URL='http://{profile}.example.com' ./dev/demo.sh --reset --providers --shots > /tmp/demo.log 2>&1 &
           for i in $(seq 1 60); do
             curl -fsS -o /dev/null http://127.0.0.1:8000/login && exit 0
             sleep 2
@@ -72,12 +83,13 @@ jobs:
 
       - name: Take the screenshots
         env:
-          CIPI_SHOTS_CHROME_FLAGS: --no-sandbox
-        run: node dev/screenshots.mjs ${{ steps.which.outputs.shots }}
+          CIPI_SHOTS_URL: http://panel.example.com:8000
+          CIPI_SHOTS_DEMO: http://127.0.0.1
+        run: python3 dev/screenshots.py ${{ steps.which.outputs.shots }}
 
       - name: Demo log
         if: failure()
-        run: cat /tmp/demo.log || true
+        run: cat /tmp/demo.log /tmp/demo-api.log || true
 
       - uses: actions/upload-artifact@v4
         if: always()

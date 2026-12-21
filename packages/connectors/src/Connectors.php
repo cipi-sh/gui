@@ -30,6 +30,7 @@ use Cipi\Connectors\Connectors\Sentry;
 use Cipi\Connectors\Connectors\UpCloud;
 use Cipi\Connectors\Connectors\Vultr;
 use Cipi\Connectors\Connectors\Wasabi;
+use Cipi\Connectors\Connectors\Webdock;
 use RuntimeException;
 
 /**
@@ -53,6 +54,7 @@ final class Connectors
         'scaleway' => Scaleway::class,
         'contabo' => Contabo::class,
         'upcloud' => UpCloud::class,
+        'webdock' => Webdock::class,
         'porkbun' => Porkbun::class,
         'gandi' => Gandi::class,
         'namecheap' => Namecheap::class,

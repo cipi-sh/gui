@@ -2,10 +2,10 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\Settings;
+use CipiGui\Screens\Settings;
 use CipiGui\Support\Clock;
 use CipiGui\Tests\TestCase;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -34,7 +34,7 @@ class TimezoneTest extends TestCase
         $user = $this->admin();
         $this->actingAs($user);
 
-        Livewire::test(Settings::class)->set('timezone', 'Europe/Rome')->call('saveProfile')->assertHasNoErrors();
+        TestableScreen::open(Settings::class)->set('timezone', 'Europe/Rome')->call('saveProfile')->assertHasNoErrors();
 
         $this->assertSame('Europe/Rome', $user->fresh()->timezone);
         $this->actingAs($user->fresh());
@@ -65,7 +65,7 @@ class TimezoneTest extends TestCase
         $user = $this->admin();
         $this->actingAs($user);
 
-        Livewire::test(Settings::class)->set('timezone', 'Mars/Olympus_Mons')->call('saveProfile')->assertHasErrors(['timezone']);
+        TestableScreen::open(Settings::class)->set('timezone', 'Mars/Olympus_Mons')->call('saveProfile')->assertHasErrors(['timezone']);
         $this->assertNull($user->fresh()->timezone);
 
         $user->forceFill(['timezone' => 'Nowhere/Land'])->save();
@@ -77,11 +77,14 @@ class TimezoneTest extends TestCase
     {
         $this->actingAs($this->admin());
 
-        $this->get(route('cipi-gui.settings'))->assertOk()
-            ->assertSeeHtml('<optgroup label="Europe">')
-            ->assertSee('Europe/Rome')
-            ->assertSee('Use my browser', false)
-            ->assertSee('Accounts start on UTC');
+        $settings = $this->screenOf($this->get(route('cipi-gui.settings')), 'settings');
+        $this->assertSame('UTC', $settings['state']['timezone']);
+        $europe = array_values(array_filter($settings['data']['zones'], fn (array $g) => $g['region'] === 'Europe'));
+        $this->assertContains('Europe/Rome', $europe[0]['zones'] ?? []);
+        $source = \CipiGui\Screens\Testing\PageSource::of('settings');
+        foreach (['<optgroup key={group.region} label={group.region}>', 'Use my browser', 'Accounts start on UTC.'] as $said) {
+            $this->assertStringContainsString($said, $source);
+        }
 
         $zones = Clock::zones();
         $this->assertSame('UTC', array_key_first($zones));

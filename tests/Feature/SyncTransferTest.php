@@ -2,13 +2,13 @@
 
 namespace CipiGui\Tests\Feature;
 
-use CipiGui\Livewire\ServerManage;
+use CipiGui\Screens\ServerManage;
 use CipiGui\Models\CipiServer;
 use CipiGui\Services\Access;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
+use CipiGui\Screens\Testing\TestableScreen;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -71,7 +71,7 @@ class SyncTransferTest extends TestCase
 
     private function tab(array $query = [])
     {
-        return Livewire::withQueryParams(['tab' => 'sync'] + $query)->test(ServerManage::class, ['serverId' => $this->source->id])->call('init');
+        return TestableScreen::query(['tab' => 'sync'] + $query)->test(ServerManage::class, ['serverId' => $this->source->id])->call('init');
     }
 
     /** @return list<Request> */
@@ -90,16 +90,17 @@ class SyncTransferTest extends TestCase
     public function the_tab_lists_the_apps_and_shows_the_key_for_a_server_outside_the_panel(): void
     {
         $this->tab()
-            ->assertSee('Send apps to another server')
-            ->assertSeeHtml('data-sync-step="what"')->assertSeeHtml('data-sync-step="where"')->assertSeeHtml('data-sync-step="go"')
-            ->assertSee('All 2 of this server')
-            ->assertSeeHtml('data-sync-node')->assertSee('1 Node app of this server is not moved')
-            ->assertSeeHtml('data-sync-key')->assertSee(self::KEY)->assertSee('SHA256:0+Op161dtkuC')
-            ->assertSeeHtml('data-sync-encryption')->assertSee('never passes through this panel')
-            ->assertSeeHtml('data-sync-receive')->assertSee('From clients')
-            ->assertDontSeeHtml('data-sync-managed')
-            ->assertDontSeeHtml('data-sync-verdict')
-            ->assertSeeHtml('data-sync-start="wait"');
+            ->assertPageSays('Send apps to another server')
+            ->assertData('tab.sync.movable', 2)->assertData('tab.sync.nodeApps', 1)
+            ->assertPageSays("':count Node app of this server is not moved:")
+            // A target outside the panel: the key to add there.
+            ->assertData('tab.sync.peer', null)
+            ->assertSet('syncKey.key', self::KEY)->assertSet('syncKey.fingerprint', 'SHA256:0+Op161dtkuC')
+            ->assertPageSays(['{d.peer === null && st.syncKey?.key ? (', 'never passes through this panel'])
+            // …and the servers of the panel that can send here.
+            ->assertListed('tab.sync.from', ['name' => 'clients'])
+            ->assertData('tab.sync.state', 'none')
+            ->assertData('tab.sync.ready', false)->assertData('tab.sync.checked', false);
 
         $this->assertSame(0, $this->changes());
         $this->assertContains('sync-manage', (array) config('cipi-gui.token_abilities'));
@@ -109,11 +110,13 @@ class SyncTransferTest extends TestCase
     public function the_apps_can_be_chosen_one_by_one(): void
     {
         $this->tab()
-            ->assertDontSeeHtml('data-sync-apps')
             ->set('syncScope', 'chosen')
-            ->assertSeeHtml('data-sync-apps')->assertSee('shop.example.com')->assertSee('docs.example.com')
-            ->assertSee('console.example.com')->assertSee('Node app: not moved')
-            ->assertDontSeeHtml('wire:model.live="syncApps" value="console"')
+            ->assertSet('syncScope', 'chosen')
+            ->assertListed('tab.sync.apps', ['app' => 'shop', 'domain' => 'shop.example.com'])
+            ->assertListed('tab.sync.apps', ['app' => 'docs', 'domain' => 'docs.example.com'])
+            ->assertListed('tab.sync.apps', ['app' => 'console', 'kind' => 'node'])
+            // A Node app is listed and cannot be chosen.
+            ->assertPageSays(["t('Node app: not moved')", "disabled: item.kind === 'node',"])
             ->set('syncHost', '203.0.113.9')
             ->call('checkSync')
             ->assertHasErrors('syncApps');
@@ -127,13 +130,12 @@ class SyncTransferTest extends TestCase
         $tab = $this->tab()
             ->set('syncPeerId', $this->target->id)
             ->assertSet('syncHost', '198.51.100.42')
-            ->assertSeeHtml('data-sync-managed')
-            ->assertDontSeeHtml('data-sync-key')
+            ->assertData('tab.sync.peer', 'clients')
             ->call('checkSync')
             ->assertHasNoErrors()
             ->assertSet('syncTrustedPeerId', $this->target->id)
-            ->assertSeeHtml('data-sync-verdict="ok"')
-            ->assertSeeHtml('data-sync-trusted');
+            ->assertData('tab.sync.state', 'ok')
+            ->assertData('tab.sync.trusted', fn ($trusted) => ! empty($trusted));
 
         // The source's key went to the target's API, with the target's token…
         $trust = $this->sent('clients.example.com', 'POST', '/api/sync/trust');
@@ -146,7 +148,7 @@ class SyncTransferTest extends TestCase
         $this->assertCount(1, $check);
         $this->assertSame(['host' => '198.51.100.42', 'port' => 22], $check[0]->data());
         $this->assertSame(2, $this->changes());
-        $tab->assertSeeHtml('data-sync-start="ready"');
+        $tab->assertData('tab.sync.ready', true);
     }
 
     #[Test]
@@ -248,7 +250,7 @@ class SyncTransferTest extends TestCase
             ->set('syncPeerId', $this->target->id)
             ->call('checkSync')
             ->assertSet('syncTrustedPeerId', 0)
-            ->assertDontSeeHtml('data-sync-trusted')
+            ->assertDontSee('data-sync-trusted')
             ->call('startSync')->call('pollJob');
 
         $this->assertSame([], $this->sent('clients.example.com', 'DELETE', '/api/sync/trust'));
@@ -259,7 +261,8 @@ class SyncTransferTest extends TestCase
     {
         $this->tab()
             ->set('syncPeerId', $this->target->id)
-            ->assertSeeHtml('data-sync-forget')
+            ->assertData('tab.sync.peer', 'clients')
+            ->assertPageSays("s.call('forgetSyncTrust')")
             ->call('forgetSyncTrust')
             ->assertSee('no longer trusted there');
 
@@ -277,9 +280,9 @@ class SyncTransferTest extends TestCase
 
         // Checked, then the address changed: the check is not that target's any more.
         $tab->call('checkSync')
-            ->assertSeeHtml('data-sync-verdict="ok"')
+            ->assertData('tab.sync.state', 'ok')
             ->set('syncHost', '203.0.113.10')
-            ->assertDontSeeHtml('data-sync-verdict')
+            ->assertDontSee('data-sync-verdict')
             ->call('startSync')
             ->assertHasErrors('syncHost');
 
@@ -293,7 +296,7 @@ class SyncTransferTest extends TestCase
         $says = function (array $check, string $state, string $words): void {
             $this->check = $check + ['ok' => false, 'cipi' => null, 'auto_passphrase' => false, 'message' => ''];
             $this->tab()->set('syncHost', '203.0.113.9')->call('checkSync')
-                ->assertSeeHtml('data-sync-verdict="'.$state.'"')->assertSee($words)
+                ->assertData('tab.sync.state', $state)->assertSee($words)
                 ->call('startSync')->assertSet('jobRunning', false);
         };
 
@@ -322,7 +325,7 @@ class SyncTransferTest extends TestCase
         $this->tab(['to' => $this->target->id])
             ->assertSet('syncPeerId', $this->target->id)
             ->assertSet('syncHost', '198.51.100.42')
-            ->assertSeeHtml('data-sync-managed');
+            ->assertData('tab.sync.peer', 'clients');
 
         // An id that is not a server this user manages is no target at all.
         $this->tab(['to' => 999])->assertSet('syncPeerId', 0)->assertSet('syncHost', '');
@@ -332,10 +335,10 @@ class SyncTransferTest extends TestCase
     public function a_token_without_the_ability_and_an_older_server_are_told_apart(): void
     {
         $this->answers['vps.example.com GET /api/sync/key'] = [['message' => 'Invalid ability provided.'], 403];
-        $this->tab()->assertSee('This token cannot move apps')->assertSee('sync-manage')->assertDontSeeHtml('data-sync-step');
+        $this->tab()->assertPageSays('This token cannot move apps')->assertPageSays('sync-manage')->assertDontSee('data-sync-step');
 
         $this->answers['vps.example.com GET /api/sync/key'] = [['message' => 'Not found'], 404];
-        $this->tab()->assertSee('Transfers from the panel need a newer server')->assertDontSeeHtml('data-sync-step');
+        $this->tab()->assertPageSays('Transfers from the panel need a newer server')->assertDontSee('data-sync-step');
     }
 
     #[Test]
@@ -348,7 +351,7 @@ class SyncTransferTest extends TestCase
             ->set('syncPeerId', $this->target->id)
             ->call('checkSync')
             ->assertSee('missing the sync-manage ability')
-            ->assertSeeHtml('data-sync-verdict="trust"')
+            ->assertData('tab.sync.state', 'trust')
             ->assertSet('syncTrustedPeerId', 0);
 
         $this->assertCount(1, $this->sent('vps.example.com', 'POST', '/api/sync/check'));
@@ -362,8 +365,8 @@ class SyncTransferTest extends TestCase
         $this->actingAs($viewer);
 
         $this->tab()
-            ->assertSee('Moving apps needs Manage access')
-            ->assertDontSeeHtml('data-sync-step')
+            ->assertPageSays('Moving apps needs Manage access')
+            ->assertDontSee('data-sync-step')
             ->set('syncHost', '198.51.100.42')
             ->call('checkSync')->call('startSync')->call('forgetSyncTrust');
         $this->assertSame(0, $this->changes());
