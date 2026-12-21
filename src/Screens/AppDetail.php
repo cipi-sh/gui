@@ -30,6 +30,7 @@ use CipiGui\Support\ObjectCache;
 use CipiGui\Support\PageCache;
 use CipiGui\Support\PhpVersions;
 use CipiGui\Support\Presets;
+use CipiGui\Support\PublicId;
 use CipiGui\Support\Sections;
 use Illuminate\Support\Carbon;
 use CipiGui\Screens\Attributes\Locked;
@@ -4312,7 +4313,7 @@ class AppDetail extends Screen
             return null;
         }
 
-        return route('cipi-gui.server-manage', ['serverId' => $serverId] + ($tab !== null ? ['tab' => $tab] : []));
+        return route('cipi-gui.server-manage', ['serverId' => PublicId::server($serverId)] + ($tab !== null ? ['tab' => $tab] : []));
     }
 
     public function render(): ScreenView
@@ -4363,7 +4364,7 @@ class AppDetail extends Screen
         return $this->view('app-detail', [
             'phpVersions' => $phpVersions,
             'legacyPhpVersions' => $this->legacyPhpVersions,
-            'server' => $server ? ['id' => (int) $server->id, 'name' => (string) $server->name, 'host' => (string) $server->host] : null,
+            'server' => $server ? ['id' => $server->publicId(), 'name' => (string) $server->name, 'host' => (string) $server->host] : null,
             'serverIp' => $serverIp,
             'sshCommand' => self::sshCommand((string) ($this->app['user'] ?? ''), $serverIp),
             'head' => $head,
@@ -4375,13 +4376,13 @@ class AppDetail extends Screen
                     'domains' => $this->aliases === [] ? 0 : count($this->aliases) + 1,
                     'routing' => count($this->app['redirects'] ?? []) + count($this->app['proxies'] ?? []),
                 ],
-                'backHref' => route('cipi-gui.apps', $server ? ['server' => $server->id] : []),
+                'backHref' => route('cipi-gui.apps', $server ? ['server' => $server->publicId()] : []),
                 'backLabel' => 'Apps',
                 'ariaLabel' => 'App sections',
             ],
             'urls' => [
                 'apps' => route('cipi-gui.apps'),
-                'server_apps' => $server ? route('cipi-gui.apps', ['server' => $server->id]) : route('cipi-gui.apps'),
+                'server_apps' => $server ? route('cipi-gui.apps', ['server' => $server->publicId()]) : route('cipi-gui.apps'),
                 'server' => $this->serverPageUrl(),
                 'server_php' => route('cipi-gui.server-manage').'?tab=php',
                 'servers' => route('cipi-gui.servers'),

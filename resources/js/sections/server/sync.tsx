@@ -76,7 +76,7 @@ export function Sync({ s, ask }: SectionProps) {
 
     const all = st.syncScope !== 'chosen';
     const apps: { app: string; domain: string; kind: string }[] = d.apps ?? [];
-    const peers: { id: number; name: string }[] = d.peers ?? [];
+    const peers: { id: string; name: string }[] = d.peers ?? [];
     const checking = s.isBusy('checkSync');
     const name = <strong>{d.serverName}</strong>;
 
@@ -149,7 +149,7 @@ export function Sync({ s, ask }: SectionProps) {
                             <div className="grid gap-1.5">
                                 <Fields cols="sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem]">
                                     <Field label={t('Target server')} htmlFor="sync-peer">
-                                        <NativeSelect id="sync-peer" value={String(st.syncPeerId ?? 0)} onChange={(e) => s.set('syncPeerId', Number(e.target.value), true)}>
+                                        <NativeSelect id="sync-peer" value={String(d.peerKey ?? '0')} onChange={(e) => void s.call('chooseSyncPeer', e.target.value)}>
                                             {peers.map((peer) => (
                                                 <option key={peer.id} value={peer.id}>
                                                     {peer.name}

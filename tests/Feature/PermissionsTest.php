@@ -105,8 +105,8 @@ class PermissionsTest extends TestCase
 
         // Read-only on the server it may only view, Backup and the rest on the one it manages.
         TestableScreen::open(Databases::class)->call('loadDatabases')
-            ->assertListed('rows', ['server_id' => $this->prod->id, 'can_manage' => false])
-            ->assertListed('rows', ['server_id' => $this->staging->id, 'can_manage' => true])
+            ->assertListed('rows', ['server_id' => $this->prod->publicId(), 'can_manage' => false])
+            ->assertListed('rows', ['server_id' => $this->staging->publicId(), 'can_manage' => true])
             ->assertPageSays("{t('read-only')}");
         TestableScreen::open(Databases::class)->call('loadDatabases')->call('backup', 'shop', 'mariadb', $this->prod->id);
         Http::assertNotSent(fn (Request $r) => $r->method() === 'POST' && str_contains($r->url(), 'vps.example.com/api/dbs/'));

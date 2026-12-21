@@ -13,12 +13,14 @@ import { cn } from '@/lib/utils';
 import type { ScreenPayload, SharedProps } from '@/types';
 
 type ServerRow = {
-    id: number;
+    /** Its UUID. */
+    id: string;
     name: string;
     host: string;
     ip: string | null;
     machine_name: string | null;
     disk: { used: string; total: string; percent: number | null };
+    entry?: { status?: any; error?: string | null } | null;
 };
 
 type State = { serverStatuses: Record<string, { status?: any; error?: string | null }>; loaded: boolean; checkedAt: string | null };
@@ -179,7 +181,7 @@ export default function Dashboard({ screen }: { screen: ScreenPayload<State, Dat
     const base = `/${panel.prefix}`.replace(/\/+$/, '');
     const s = useScreen<State, Data>(screen);
     const { servers, summary, hasServers, isAdmin, appsOnly } = s.data;
-    const { loaded, checkedAt, serverStatuses } = s.state;
+    const { loaded, checkedAt } = s.state;
 
     // The servers are asked how they are after the page is there: none of them holds it up.
     useInit(() => {
@@ -302,7 +304,7 @@ export default function Dashboard({ screen }: { screen: ScreenPayload<State, Dat
                             <ServerCard
                                 key={server.id}
                                 server={server}
-                                entry={serverStatuses?.[String(server.id)]}
+                                entry={server.entry ?? undefined}
                                 loaded={loaded}
                                 open={(target) => void s.call('open', server.id, target)}
                             />

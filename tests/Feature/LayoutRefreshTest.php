@@ -90,11 +90,11 @@ class LayoutRefreshTest extends TestCase
 
         $nav = TestableScreen::open(Nav::class)
             ->assertListed('links', ['section' => 'Fleet'])
-            ->assertListed('links', ['label' => 'production', 'href' => route('cipi-gui.server-manage', ['serverId' => $prod->id])]);
+            ->assertListed('links', ['label' => 'production', 'href' => route('cipi-gui.server-manage', ['serverId' => $prod->publicId()])]);
 
         $staging = $this->server(['name' => 'staging', 'url' => 'https://staging.example.com']);
         $nav->dispatch('servers-changed')
-            ->assertListed('links', ['label' => 'staging', 'href' => route('cipi-gui.server-manage', ['serverId' => $staging->id])]);
+            ->assertListed('links', ['label' => 'staging', 'href' => route('cipi-gui.server-manage', ['serverId' => $staging->publicId()])]);
 
         $staging->delete();
         $nav->dispatch('servers-changed')->assertNotListed('links', ['label' => 'staging']);
@@ -113,7 +113,7 @@ class LayoutRefreshTest extends TestCase
             ->assertListed('links', ['label' => 'Apps', 'active' => true])
             ->assertPageSays("aria-current={link.active ? 'page' : undefined}");
 
-        $nav = $this->propsOf($this->get('/server/'.$prod->id), 'server-manage')['layout']['nav']['data']['links'];
+        $nav = $this->propsOf($this->get('/server/'.$prod->publicId()), 'server-manage')['layout']['nav']['data']['links'];
         $this->assertContains(['label' => 'production', 'active' => true], array_map(fn (array $l) => ['label' => $l['label'] ?? null, 'active' => $l['active'] ?? null], $nav));
 
         // On a phone a link closes the drawer it is in.

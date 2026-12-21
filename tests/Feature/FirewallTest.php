@@ -91,7 +91,7 @@ class FirewallTest extends TestCase
     #[Test]
     public function the_server_page_has_a_firewall_tab(): void
     {
-        $this->assertSame('firewall', $this->screenOf($this->get('/server/'.$this->server->id.'?tab=firewall'), 'server-manage')['state']['activeTab']);
+        $this->assertSame('firewall', $this->screenOf($this->get('/server/'.$this->server->publicId().'?tab=firewall'), 'server-manage')['state']['activeTab']);
         TestableScreen::open(ServerManage::class, ['serverId' => $this->server->id])
             ->call('setTab', 'firewall')
             ->assertSet('activeTab', 'firewall')

@@ -98,6 +98,6 @@ class SectionNavTest extends TestCase
             ->assertData('sectionNav.ariaLabel', 'App sections')
             ->assertPageSays(['Tools', 'setTab'])
             ->assertData('sectionNav.counts.domains', 2)
-            ->assertData('sectionNav.backHref', route('cipi-gui.apps', ['server' => $server->id]));
+            ->assertData('sectionNav.backHref', route('cipi-gui.apps', ['server' => $server->publicId()]));
     }
 }

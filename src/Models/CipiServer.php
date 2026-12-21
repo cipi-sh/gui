@@ -2,6 +2,7 @@
 
 namespace CipiGui\Models;
 
+use CipiGui\Support\PublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Crypt;
 
@@ -23,6 +24,19 @@ class CipiServer extends Model
         'token',
         'cf_access_client_secret',
     ];
+
+    /** Its UUID as it is made: what the panel calls it ({@see PublicId}). */
+    protected static function booted(): void
+    {
+        static::creating(fn (CipiServer $server) => PublicId::assign($server));
+        static::deleted(fn () => PublicId::forget());
+    }
+
+    /** What the panel calls this server: its UUID. */
+    public function publicId(): string
+    {
+        return (string) PublicId::server($this);
+    }
 
     protected function casts(): array
     {
@@ -194,7 +208,8 @@ class CipiServer extends Model
     public function forPage(): array
     {
         return [
-            'id' => (int) $this->id,
+            // Its UUID (5.2.0): what the page calls it, and sends back.
+            'id' => $this->publicId(),
             'name' => (string) $this->name,
             'host' => $this->host,
             'url' => $this->base_url,

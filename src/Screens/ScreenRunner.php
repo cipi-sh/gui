@@ -52,7 +52,10 @@ final class ScreenRunner
         // What is kept in the address is read before mount(), as mount() expects.
         foreach (self::meta($screen)['url'] as $prop => $url) {
             $value = $query[$url['as']] ?? null;
-            if (is_scalar($value)) {
+            if (is_scalar($value) && $url['server']) {
+                // A server: its UUID in the address, its number in the screen (an unknown one: none).
+                self::assign($screen, $prop, \CipiGui\Support\PublicId::serverId($value) ?? $url['except']);
+            } elseif (is_scalar($value)) {
                 self::assign($screen, $prop, $value);
             } elseif (is_array($value) && is_array($screen->{$prop} ?? null)) {
                 // A map kept in the address (scope[zone]=…): names to texts, one level, a handful of them.
@@ -203,7 +206,7 @@ final class ScreenRunner
     }
 
     /**
-     * @return array{props: array<string, \ReflectionProperty>, locked: list<string>, url: array<string, array{as: string, except: mixed}>, listeners: array<string, string>, title: ?string}
+     * @return array{props: array<string, \ReflectionProperty>, locked: list<string>, url: array<string, array{as: string, except: mixed, server: bool}>, listeners: array<string, string>, title: ?string}
      */
     private static function meta(Screen $screen): array
     {
@@ -223,7 +226,7 @@ final class ScreenRunner
             }
             foreach ($p->getAttributes(Url::class) as $a) {
                 $u = $a->newInstance();
-                $url[$p->getName()] = ['as' => $u->as ?? $p->getName(), 'except' => $u->except];
+                $url[$p->getName()] = ['as' => $u->as ?? $p->getName(), 'except' => $u->except, 'server' => $u->server];
             }
         }
         foreach ($ref->getMethods(\ReflectionMethod::IS_PUBLIC) as $m) {
@@ -234,6 +237,24 @@ final class ScreenRunner
         $title = ($ref->getAttributes(Title::class)[0] ?? null)?->newInstance()->title;
 
         return self::$meta[$class] = compact('props', 'locked', 'url', 'listeners', 'title');
+    }
+
+    /**
+     * @param  array<string, array{as: string, except: mixed, server: bool}>  $url
+     * @param  array<string, mixed>  $state
+     * @return array<string, string>
+     */
+    private static function urlValues(array $url, array $state): array
+    {
+        $out = [];
+        foreach ($url as $prop => $u) {
+            $value = $state[$prop] ?? null;
+            if ($u['server'] && is_scalar($value) && (string) $value !== (string) $u['except'] && (int) $value > 0) {
+                $out[$prop] = (string) (\CipiGui\Support\PublicId::server((int) $value) ?? $value);
+            }
+        }
+
+        return $out;
     }
 
     /** The state: every public property, by name. @return array<string, mixed> */
@@ -423,6 +444,8 @@ final class ScreenRunner
             'errors' => (object) array_map(fn (array $m) => $m[0] ?? '', $errors),
             'locked' => $meta['locked'],
             'url' => (object) $meta['url'],
+            // What the address shows of a property that is not its value: a server's UUID for its number.
+            'urlValues' => (object) self::urlValues($meta['url'], $state),
             'listeners' => (object) $meta['listeners'],
             'children' => (object) $screen->pullScreenChildren(),
             'events' => array_map(fn (array $e) => ['name' => $e['name'], 'params' => (object) self::plain($e['params'])], $screen->pullScreenEvents()),

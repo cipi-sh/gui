@@ -20,7 +20,9 @@ export type ScreenPayload<S = Record<string, any>, D = Record<string, any>> = {
     data: D;
     errors: Record<string, string>;
     locked: string[];
-    url: Record<string, { as: string; except: unknown }>;
+    url: Record<string, { as: string; except: unknown; server?: boolean }>;
+    /** What the address shows of a property instead of its value: a server's UUID for its number. */
+    urlValues?: Record<string, string>;
     listeners: Record<string, string>;
     children: Record<string, string>;
     events: { name: string; params: Record<string, any> }[];

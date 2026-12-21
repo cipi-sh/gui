@@ -1,5 +1,27 @@
 # Changelog
 
+## [5.2.0] — 2026-12-21
+
+**A server and an account are named by their UUID**, wherever the panel shows them: `/server/1` became `/server/3f2a…`, `?server=2` became `?server=9c1e…`. The numbers told how many servers there are and which came first. Nothing that was there before stops working.
+
+### Changed
+
+- **Every server and every account has a UUID**: a migration gives one to each row there is, and every new one gets its own as it is made — by the panel, single sign-on, an invite or the host app itself. The number stays the key every table joins on: grants, invites, passkeys, connections and the screens' own state point at a server or an account as they did.
+- **The addresses**: a server's page is `/server/<uuid>`; the apps and the databases of one server are `?server=<uuid>`, and a Transfer's target `?to=<uuid>`; every link the panel writes — the sidebar, the header, the Dashboard, an app's page, the Databases' "no database server" links — carries the UUID.
+- **What a page sends back**: the Dashboard, Servers, Apps, Databases, Team, the server page's picker, the header's switch, a Transfer's target, a dump being uploaded — a server and an account are named by their UUID, and found by it.
+- **A UUID is never read as a number**: `(int)` of `1e2b…` is 1, which could be another server. A name that is neither a UUID of the panel nor a number is no server at all.
+
+### Kept
+
+- **`/server/1`, `?server=2`, `?to=3`**: a bookmark or a link from before opens the same page, written at its address now (`/server/1?tab=disk` → `/server/<uuid>?tab=disk`), only for someone who may open it — to anyone else it is refused as before, without saying the UUID.
+- **A page loaded before the update** still sends numbers: they are read as they were.
+- **Before `php artisan migrate`** there is no UUID yet: every page opens as before, by number, and nothing redirects.
+
+### Tests
+
+- `PublicIdTest` (9): every server and account has its UUID, one from before is given one; a UUID is never read as a number; `/server/<uuid>`, `/server/<number>` redirected with its query, an unknown UUID refused, a number someone may not open refused without its UUID; `?server=` by UUID or by number, the address written with the UUID; the switch by either; the Dashboard, Servers and server page send UUIDs back; the Team names accounts and servers by UUID and keeps the grants by number, a key that is neither left out.
+- The tests that read ids read UUIDs (rows, links, menus, connection tests). PHPUnit 631, standalone 480 — and in the browser: on the demo before the migration every page opens by number; after it, `/server/1?tab=disk` opens at its UUID, no link names a server by number, `/apps?server=1` is written with the UUID, access given from the Team editor is saved; the smoke scripts of the server, apps, databases, team, settings and Cipi 6 sections pass.
+
 ## [5.1.0] — 2026-12-21
 
 **The panel answers at once.** A section clicked is marked and shown at once, while the server is asked; a section still being read lets go as soon as another is clicked; the answers a section needs are asked together. The sections of a server and of an app are grouped anew. With Cipi 6.0.1, Mailer and Disk no longer seem to hang.

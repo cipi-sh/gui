@@ -7,6 +7,7 @@ use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Support\Clock;
 use CipiGui\Screens\Attributes\Title;
+use CipiGui\Support\PublicId;
 
 #[Title('Dashboard')]
 class Dashboard extends Screen
@@ -41,8 +42,10 @@ class Dashboard extends Screen
         $this->loadStatuses();
     }
 
-    public function open(int $id, string $target = 'server'): void
+    /** @param  int|string  $id  the server's UUID (5.2.0), or its number from an older page */
+    public function open(int|string $id, string $target = 'server'): void
     {
+        $id = PublicId::serverId($id) ?? 0;
         if (! Access::serversWithLevel(auth()->user())->contains('id', $id)) {
             return;
         }
@@ -50,9 +53,9 @@ class Dashboard extends Screen
         session(['cipi_gui_server_id' => $id]);
 
         $this->redirect(match ($target) {
-            'apps' => route('cipi-gui.apps', ['server' => $id]),
+            'apps' => route('cipi-gui.apps', ['server' => PublicId::server($id)]),
             'databases' => route('cipi-gui.databases'),
-            default => route('cipi-gui.server-manage', ['serverId' => $id]),
+            default => route('cipi-gui.server-manage', ['serverId' => PublicId::server($id)]),
         });
     }
 
@@ -129,6 +132,8 @@ class Dashboard extends Screen
         return $this->view('dashboard', [
             'servers' => $active->map(fn (CipiServer $server) => $server->forPage() + [
                 'disk' => $this->disk($this->serverStatuses[$server->id]['status'] ?? null),
+                // What it answered, with the server: the page names it by its UUID, the state by its number.
+                'entry' => $this->serverStatuses[$server->id] ?? null,
             ])->values()->all(),
             'hasServers' => $servers->isNotEmpty(),
             'isAdmin' => Access::isAdmin($user),

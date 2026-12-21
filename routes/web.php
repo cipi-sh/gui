@@ -71,8 +71,9 @@ Route::middleware(['auth', 'cipi-gui.2fa'])->group(function () {
             ->where('connector', '[a-z0-9-]+');
     });
     Route::post('/servers/switch', ServerSwitchController::class)->name('cipi-gui.servers.switch');
+    // /server/<its UUID> (5.2.0); /server/<its number> from before still opens it, at its new address.
     Route::get('/server/{serverId?}', [ScreenController::class, 'page'])->defaults('screen', 'server-manage')->name('cipi-gui.server-manage')
-        ->whereNumber('serverId');
+        ->where('serverId', '[0-9]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}');
     Route::get('/apps', [ScreenController::class, 'page'])->defaults('screen', 'apps')->name('cipi-gui.apps');
     Route::get('/apps/{name}', [ScreenController::class, 'page'])->defaults('screen', 'app-detail')->name('cipi-gui.apps.show');
     Route::get('/databases', [ScreenController::class, 'page'])->defaults('screen', 'databases')->name('cipi-gui.databases');

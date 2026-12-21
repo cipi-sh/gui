@@ -24,10 +24,12 @@ import { tx } from '@/lib/tx';
 import { cn } from '@/lib/utils';
 import type { ScreenPayload } from '@/types';
 
-type Brief = { id: number; name: string; host: string };
+/** A server: `id` is its UUID. */
+type Brief = { id: string; name: string; host: string };
 type Row = {
     name: string;
-    server_id: number;
+    /** Its server's UUID. */
+    server_id: string;
     server_name: string;
     engine: string;
     engine_label: string;
@@ -65,11 +67,12 @@ type Data = {
     multiServer: boolean;
     everyServer: boolean;
     scopeServer: Brief | null;
-    scopeId: number;
-    serverErrors: { id: number; name: string; message: string }[];
+    /** The UUID of the server in view, '0' for every server. */
+    scopeId: string;
+    serverErrors: { id: string; name: string; message: string }[];
     scopeFailed: boolean;
     engineCards: { engine: string; label: string; servers: number; port: number | null; default: boolean; count: number }[];
-    noLocal: { id: number; name: string; url: string }[];
+    noLocal: { id: string; name: string; url: string }[];
     inViewCount: number;
     nothingLocal: boolean;
     serverOptions: FilterOption[];
@@ -81,13 +84,14 @@ type Data = {
     canCreate: boolean;
     createServers: Brief[];
     createServer: Brief | null;
+    createServerKey: string;
     createEngines: { engine: string; label: string; default: boolean; port: number | null }[];
     createApps: string[];
     linkApps: string[];
     linked: boolean;
     showAppColumn: boolean;
     upload: UploadTarget | null;
-    actionServerId: number;
+    actionServerId: string;
     isAdmin: boolean;
     urls: { servers: string };
     job: JobData;
@@ -115,7 +119,7 @@ function CreateDialog({ s }: { s: S }) {
                 <ModalBody className="grid gap-4">
                     {d.createServers.length > 1 && (
                         <Field label={t('Server')} htmlFor="db-server">
-                            <NativeSelect id="db-server" value={st.createServerId} onChange={(e) => s.set('createServerId', Number(e.target.value), true)}>
+                            <NativeSelect id="db-server" value={d.createServerKey} onChange={(e) => void s.call('chooseCreateServer', e.target.value)}>
                                 {d.createServers.map((server) => (
                                     <option key={server.id} value={server.id}>
                                         {server.name} — {server.host}
@@ -530,7 +534,7 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
                                     <p className="mt-1 text-2xl font-bold tracking-tight">{card.count}</p>
                                     <p className="mt-0.5 text-xs text-muted-foreground">
                                         {card.count === 1 ? t('database') : t('databases')}
-                                        {d.scopeId !== 0 && card.port ? ` · ${t('port :port', { port: card.port })}` : d.everyServer && card.servers > 0 ? ` · ${tn(card.servers, 'on :count server', 'on :count servers')}` : ''}
+                                        {d.scopeId !== '0' && card.port ? ` · ${t('port :port', { port: card.port })}` : d.everyServer && card.servers > 0 ? ` · ${tn(card.servers, 'on :count server', 'on :count servers')}` : ''}
                                     </p>
                                 </div>
                             ))}
@@ -560,7 +564,7 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
                     )}
 
                     <div className="flex flex-wrap items-center gap-2">
-                        {d.multiServer && <FilterMenu name="Server" options={d.serverOptions} value={d.scopeId} onChange={(value) => void s.call('setScope', Number(value))} />}
+                        {d.multiServer && <FilterMenu name="Server" options={d.serverOptions} value={d.scopeId} onChange={(value) => void s.call('setScope', String(value))} />}
                         <FilterMenu name="Engine" options={d.engineOptions} value={engineFilter} onChange={(value) => void s.call('setEngineFilter', String(value))} />
                         <div className="relative ml-auto w-full sm:w-72">
                             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />

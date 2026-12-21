@@ -85,8 +85,8 @@ type HeaderData = {
     displayName: string;
     initials: string;
     fleetView: boolean;
-    switcherServers: { id: number; name: string; host: string; error: boolean }[];
-    currentServerId: number | null;
+    switcherServers: { id: string; name: string; host: string; error: boolean }[];
+    currentServerId: string | null;
 };
 
 function Header({ header, onMenu }: { header: ScreenPayload; onMenu: () => void }) {

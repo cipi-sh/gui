@@ -111,6 +111,20 @@ trait InteractsWithCipiServer
      * in the fleet-wide apps list). 0 keeps the current one. The global "current
      * server" in the session is left alone.
      */
+    /**
+     * A server as a page names it — its UUID (5.2.0), its number from an older page, or
+     * 0 / nothing for the current one — as the number useServer() takes. One that is no
+     * server of the panel: -1, which no server is.
+     */
+    protected function serverRef(mixed $ref): int
+    {
+        if ($ref === null || $ref === '' || $ref === 0 || $ref === '0') {
+            return 0;
+        }
+
+        return \CipiGui\Support\PublicId::serverId($ref) ?? -1;
+    }
+
     protected function useServer(int $id): bool
     {
         if ($id === 0) {
@@ -626,7 +640,8 @@ trait InteractsWithCipiServer
      */
     protected function ensureServerSelected(?int $requested = null): void
     {
-        $requested ??= is_numeric(request()->query('server')) ? (int) request()->query('server') : null;
+        // Its UUID (5.2.0), or its number in a link from before.
+        $requested ??= \CipiGui\Support\PublicId::serverId(request()->query('server'));
 
         if ($requested && $this->serverVisible($requested) && CipiServer::where('is_active', true)->whereKey($requested)->exists()) {
             $this->serverId = $requested;

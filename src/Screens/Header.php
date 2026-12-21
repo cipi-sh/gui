@@ -41,9 +41,10 @@ class Header extends Screen
             'initials' => $initials,
             'fleetView' => $fleetView,
             'switcherServers' => $switcherServers->map(fn ($server) => [
-                'id' => $server->id, 'name' => $server->name, 'host' => $server->host, 'error' => (bool) $server->last_error,
+                // Its UUID (5.2.0): what the switch posts back.
+                'id' => $server->publicId(), 'name' => $server->name, 'host' => $server->host, 'error' => (bool) $server->last_error,
             ])->values()->all(),
-            'currentServerId' => $current?->id,
+            'currentServerId' => $current?->publicId(),
         ]);
     }
 }

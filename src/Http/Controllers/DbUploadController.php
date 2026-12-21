@@ -29,12 +29,12 @@ class DbUploadController
     public function start(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'server' => ['required', 'integer'],
+            'server' => ['required', 'regex:/^[0-9A-Fa-f-]{1,64}$/'],
             'filename' => ['required', 'string', 'max:255'],
             'size' => ['required', 'integer', 'min:1'],
         ]);
 
-        return $this->forward($request, (int) $validated['server'], function (CipiApiClient $api) use ($validated) {
+        return $this->forward($request, \CipiGui\Support\PublicId::serverId((string) $validated['server']) ?? 0, function (CipiApiClient $api) use ($validated) {
             $data = $api->startDbUpload($validated['filename'], (int) $validated['size']);
             if (! isset($data['upload_id'], $data['chunk_size'])) {
                 throw new CipiApiException('The server did not start the upload.', 502);
@@ -49,7 +49,7 @@ class DbUploadController
     public function chunk(Request $request, string $id): JsonResponse
     {
         $validated = $request->validate([
-            'server' => ['required', 'integer'],
+            'server' => ['required', 'regex:/^[0-9A-Fa-f-]{1,64}$/'],
             'index' => ['required', 'integer', 'min:0'],
             'chunk' => ['required', 'file'],
         ]);
@@ -59,15 +59,15 @@ class DbUploadController
         }
         $contents = (string) $file->get();
 
-        return $this->forward($request, (int) $validated['server'], fn (CipiApiClient $api) => $api->sendDbUploadChunk($id, (int) $validated['index'], $contents));
+        return $this->forward($request, \CipiGui\Support\PublicId::serverId((string) $validated['server']) ?? 0, fn (CipiApiClient $api) => $api->sendDbUploadChunk($id, (int) $validated['index'], $contents));
     }
 
     /** Give up: the server deletes what arrived. */
     public function cancel(Request $request, string $id): JsonResponse
     {
-        $validated = $request->validate(['server' => ['required', 'integer']]);
+        $validated = $request->validate(['server' => ['required', 'regex:/^[0-9A-Fa-f-]{1,64}$/']]);
 
-        return $this->forward($request, (int) $validated['server'], function (CipiApiClient $api) use ($id) {
+        return $this->forward($request, \CipiGui\Support\PublicId::serverId((string) $validated['server']) ?? 0, function (CipiApiClient $api) use ($id) {
             $api->cancelDbUpload($id);
 
             return ['upload_id' => $id, 'cancelled' => true];

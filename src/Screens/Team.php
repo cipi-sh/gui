@@ -10,6 +10,7 @@ use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\TwoFactorService;
 use CipiGui\Support\Panel;
+use CipiGui\Support\PublicId;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -36,18 +37,21 @@ class Team extends Screen
     // ── access editor (invite and edit share it) ──
     public string $editorRole = Access::USER;
 
-    /** @var array<int, string> server id => '' | view | manage */
+    // The editor names a server by its UUID (5.2.0), as the page does: byId() turns it back into
+    // the number grants are kept by, only where they are saved.
+
+    /** @var array<string, string> server UUID => '' | view | manage */
     public array $serverLevels = [];
 
-    /** @var array<int, array<string, list<string>>> server id => app => abilities */
+    /** @var array<string, array<string, list<string>>> server UUID => app => abilities */
     public array $appGrants = [];
 
     // What the servers answered, and what this screen decided: shown by the page, never written by it.
-    /** @var array<int, list<array{app: string, domain: string}>> */
+    /** @var array<string, list<array{app: string, domain: string}>> server UUID => its apps */
     #[Locked]
     public array $serverApps = [];
 
-    /** @var array<int, string> */
+    /** @var array<string, string> server UUID => why its apps could not be read */
     #[Locked]
     public array $serverAppErrors = [];
 
@@ -120,7 +124,7 @@ class Team extends Screen
             'editorRole' => ['required', 'in:admin,user'],
         ]);
 
-        [$servers, $apps] = $this->editorRole === Access::ADMIN ? [[], []] : Access::normalizeGrants($this->serverLevels, $this->appGrants);
+        [$servers, $apps] = $this->editorRole === Access::ADMIN ? [[], []] : Access::normalizeGrants($this->byId($this->serverLevels), $this->byId($this->appGrants));
 
         $invite = CipiInvite::create([
             'token' => Str::random(48),
@@ -193,8 +197,13 @@ class Team extends Screen
             : 'Two-factor authentication is required. '.$pending.' '.Str::plural('account', $pending).' without it '.($pending === 1 ? 'sets' : 'set').' it up at the next page.');
     }
 
-    public function confirmResetTwoFactor(int $userId): void
+    /** @param  int|string  $userId  the account's UUID (5.2.0), or its number from an older page */
+    public function confirmResetTwoFactor(int|string $userId): void
     {
+        $userId = PublicId::userId($userId) ?? 0;
+        if ($userId === 0) {
+            return;
+        }
         if ($userId === (int) Auth::id()) {
             $this->dispatch('notify', type: 'error', message: 'Your own 2FA is in Settings.');
 
@@ -240,9 +249,11 @@ class Team extends Screen
 
     // ── users ────────────────────────────────────────────────────────
 
-    public function openEdit(int $userId): void
+    /** @param  int|string  $userId  the account's UUID (5.2.0), or its number from an older page */
+    public function openEdit(int|string $userId): void
     {
-        $user = $this->userModel()::query()->find($userId);
+        $userId = PublicId::userId($userId) ?? 0;
+        $user = $userId === 0 ? null : $this->userModel()::query()->find($userId);
         if (! $user) {
             return;
         }
@@ -254,11 +265,16 @@ class Team extends Screen
 
         $grants = Access::grantsFor($user);
         foreach ($grants['servers'] as $serverId => $level) {
-            $this->serverLevels[$serverId] = $level;
+            if (($key = PublicId::server((int) $serverId)) !== null) {
+                $this->serverLevels[$key] = $level;
+            }
         }
         foreach ($grants['apps'] as $serverId => $apps) {
+            if (($key = PublicId::server((int) $serverId)) === null) {
+                continue;
+            }
             foreach ($apps as $app => $abilities) {
-                $this->appGrants[$serverId][$app] = $abilities;
+                $this->appGrants[$key][$app] = $abilities;
             }
         }
 
@@ -291,7 +307,7 @@ class Team extends Screen
         }
 
         if ($this->editorRole === Access::USER) {
-            Access::replaceGrants((int) $user->getKey(), $this->serverLevels, $this->appGrants);
+            Access::replaceGrants((int) $user->getKey(), $this->byId($this->serverLevels), $this->byId($this->appGrants));
         }
 
         Access::flush();
@@ -299,8 +315,13 @@ class Team extends Screen
         $this->dispatch('notify', type: 'success', message: "Access of {$this->editingName} saved.");
     }
 
-    public function confirmDelete(int $userId): void
+    /** @param  int|string  $userId  the account's UUID (5.2.0), or its number from an older page */
+    public function confirmDelete(int|string $userId): void
     {
+        $userId = PublicId::userId($userId) ?? 0;
+        if ($userId === 0) {
+            return;
+        }
         if ($userId === (int) Auth::id()) {
             $this->dispatch('notify', type: 'error', message: 'You cannot remove your own account.');
 
@@ -346,9 +367,29 @@ class Team extends Screen
         $this->editorRole = Access::USER;
         $this->serverLevels = [];
         $this->appGrants = [];
-        foreach (CipiServer::query()->where('is_active', true)->pluck('id') as $id) {
-            $this->serverLevels[(int) $id] = '';
+        foreach (CipiServer::query()->where('is_active', true)->get() as $server) {
+            $this->serverLevels[$server->publicId()] = '';
         }
+    }
+
+    /**
+     * What the editor holds, keyed by the servers' numbers again: what grants and invites
+     * are kept by. A key that is neither a server's UUID nor its number is left out —
+     * never cast: (int) of a UUID could be another server's number.
+     *
+     * @param  array<string|int, mixed>  $byUuid
+     * @return array<int, mixed>
+     */
+    protected function byId(array $byUuid): array
+    {
+        $out = [];
+        foreach ($byUuid as $key => $value) {
+            if (($id = PublicId::serverId((string) $key)) !== null) {
+                $out[$id] = $value;
+            }
+        }
+
+        return $out;
     }
 
     /** The apps of every server, for the per-app checkboxes. One request per server, concurrently. */
@@ -358,7 +399,11 @@ class Team extends Screen
         $this->serverApps = [];
         $this->serverAppErrors = [];
 
-        foreach (CipiApiClient::appsForMany($servers) as $serverId => $result) {
+        foreach (CipiApiClient::appsForMany($servers) as $id => $result) {
+            $serverId = PublicId::server((int) $id);
+            if ($serverId === null) {
+                continue;
+            }
             if ($result['apps'] === null) {
                 $this->serverAppErrors[$serverId] = (string) $result['error'];
                 $this->serverApps[$serverId] = [];
@@ -394,8 +439,10 @@ class Team extends Screen
     public function render(): ScreenView
     {
         $me = (int) Auth::id();
-        $users = $this->userModel()::query()->orderBy('name')->get()->map(fn ($user) => [
-            'id' => (int) $user->getKey(),
+        $all = $this->userModel()::query()->orderBy('name')->get();
+        $users = $all->map(fn ($user) => [
+            // Its UUID (5.2.0): what the page sends back to edit or remove it.
+            'id' => (string) PublicId::user($user),
             'name' => (string) ($user->name ?? ''),
             'email' => (string) ($user->email ?? ''),
             'role' => Access::role($user),
@@ -429,10 +476,10 @@ class Team extends Screen
         }
         $servers = [];
         foreach (CipiServer::query()->where('is_active', true)->orderBy('name')->get() as $server) {
-            $servers[] = ['id' => (int) $server->id, 'name' => (string) $server->name, 'host' => (string) $server->host];
+            $servers[] = ['id' => $server->publicId(), 'name' => (string) $server->name, 'host' => (string) $server->host];
         }
         $labels = fn (array $map) => array_map(fn ($key) => ['key' => (string) $key, 'label' => $map[$key][0], 'hint' => $map[$key][1]], array_keys($map));
-        $brief = fn (?array $user) => $user ? ['name' => $user['name'] ?: $user['email']] : null;
+        $brief = fn ($user) => $user ? ['name' => (string) ($user->name ?: $user->email)] : null;
 
         return $this->view('team', [
             'users' => $users,
@@ -441,8 +488,8 @@ class Team extends Screen
             'abilities' => $labels(Access::ABILITY_LABELS),
             'levels' => $labels(Access::SERVER_LEVELS),
             'inviteDays' => self::INVITE_DAYS,
-            'deleting' => $brief($this->deleteUserId ? collect($users)->firstWhere('id', $this->deleteUserId) : null),
-            'resetting' => $brief($this->resetTwoFactorUserId ? collect($users)->firstWhere('id', $this->resetTwoFactorUserId) : null),
+            'deleting' => $brief($this->deleteUserId ? $all->first(fn ($user) => (int) $user->getKey() === $this->deleteUserId) : null),
+            'resetting' => $brief($this->resetTwoFactorUserId ? $all->first(fn ($user) => (int) $user->getKey() === $this->resetTwoFactorUserId) : null),
             'twoFactorRequired' => $required,
             'withoutTwoFactor' => collect($users)->reject(fn ($u) => $u['two_factor'])->map(fn ($u) => $u['name'] ?: $u['email'])->values()->all(),
             'me' => $me,
