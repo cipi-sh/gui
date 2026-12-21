@@ -13,6 +13,7 @@ use CipiGui\Screens\Concerns\ManagesPreviews;
 use CipiGui\Screens\Concerns\ManagesCustomCertificate;
 use CipiGui\Screens\Concerns\ManagesDeployKey;
 use CipiGui\Screens\Concerns\ManagesOps;
+use CipiGui\Screens\Concerns\ReadsTogether;
 use CipiGui\Screens\Concerns\ManagesPhpIni;
 use CipiGui\Screens\Concerns\ManagesWebhook;
 use CipiGui\Models\CipiServer;
@@ -53,20 +54,29 @@ class AppDetail extends Screen
     use ManagesPhpIni;
     use ManagesWebhook;
     use ManagesOps;
+    use ReadsTogether;
 
     /** The lists the panel ships with; what the tabs show is Presets::get(), which an admin can edit. */
     public const ARTISAN_PRESETS = Presets::DEFAULTS[Presets::ARTISAN];
 
     public const RUN_PRESETS = Presets::DEFAULTS[Presets::RUN];
 
-    /** The section column groups tabs() under these headings, in this order. */
+    /**
+     * The section column groups tabs() under these headings, in this order:
+     * the app, how it is doing, how the web reaches it, how it is shipped,
+     * what it runs with, what protects it, the cloud it works with, and what
+     * is run in it. The SBOM is what a release is made of — a security
+     * matter, beside the scanner, not a step of the deploy.
+     */
     public const TAB_GROUPS = [
-        'General' => ['overview', 'health', 'metrics', 'traffic', 'analytics', 'logs'],
-        'Web' => ['domains', 'routing', 'cache', 'optimizer', 'php', 'octane', 'access'],
-        'Security' => ['shield', 'scanner'],
-        'Deploy' => ['deploy', 'previews', 'yml', 'sbom', 'env', 'authjson'],
-        'Services' => ['wordpress', 'aws', 'serverless'],
-        'Tools' => ['artisan', 'run'],
+        'General' => ['overview', 'logs'],
+        'Monitoring' => ['health', 'metrics', 'traffic', 'analytics'],
+        'Web' => ['domains', 'routing', 'cache', 'optimizer'],
+        'Deploy' => ['deploy', 'previews', 'yml'],
+        'Configuration' => ['env', 'php', 'octane', 'authjson'],
+        'Security' => ['shield', 'scanner', 'sbom', 'access'],
+        'Cloud' => ['aws', 'serverless'],
+        'Tools' => ['wordpress', 'artisan', 'run'],
     ];
 
     /**
@@ -513,20 +523,23 @@ class AppDetail extends Screen
         // (CipiApiClient::prefetch): the deploy status with the overview's lists.
         $this->prefetchDeployStatus = true;
         try {
-            $this->loadApp();
+            // What is asked ahead stays until the page is ready: a section read inside does not drop it.
+            CipiApiClient::held(function () {
+                $this->loadApp();
 
-            if ($this->app !== null && ! array_key_exists($this->activeTab, $this->tabs())) {
-                $this->activeTab = 'overview';
-            }
+                if ($this->app !== null && ! array_key_exists($this->activeTab, $this->tabs())) {
+                    $this->activeTab = 'overview';
+                }
 
-            if ($this->app !== null && $this->activeTab !== 'overview') {
-                $this->loadTab($this->activeTab);
-            }
+                if ($this->app !== null && $this->activeTab !== 'overview') {
+                    $this->loadTab($this->activeTab);
+                }
 
-            // A deploy may be running as the page opens: say so at once, not at the first poll.
-            if ($this->app !== null) {
-                $this->pollDeployStatus(true);
-            }
+                // A deploy may be running as the page opens: say so at once, not at the first poll.
+                if ($this->app !== null) {
+                    $this->pollDeployStatus(true);
+                }
+            });
         } finally {
             $this->prefetchDeployStatus = false;
             CipiApiClient::forgetPrefetched();
@@ -818,7 +831,19 @@ class AppDetail extends Screen
         $this->loadTab($tab);
     }
 
+    /** The sections of this page are this app's, on its server ({@see ReadsTogether}). */
+    protected function readsScope(): string
+    {
+        return ($this->currentServer()?->id ?? 0).'|'.$this->appName;
+    }
+
+    /** A section's reads, asked at once the second time ({@see ReadsTogether}). */
     protected function loadTab(string $tab): void
+    {
+        $this->readTogether($tab, fn () => $this->loadSection($tab));
+    }
+
+    protected function loadSection(string $tab): void
     {
         match ($tab) {
             'domains' => [$this->loadWwwStatus(), $this->loadCustomCert()],

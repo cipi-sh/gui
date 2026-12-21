@@ -908,7 +908,7 @@ namespace {
     $appsC = (string) file_get_contents($root.'/src/Screens/Apps.php');
     // Previews.
     $pv = (string) file_get_contents($root.'/src/Screens/Concerns/ManagesPreviews.php');
-    $check(str_contains($ad, "'Deploy' => ['deploy', 'previews', 'yml', 'sbom', 'env', 'authjson'],") && str_contains($ad, "return \$this->appType(\$app) !== 'custom'\n            && (string) (\$app['repository'] ?? '') !== ''\n            && \$this->appPreviewOf(\$app) === null;"),
+    $check(str_contains($ad, "'Deploy' => ['deploy', 'previews', 'yml'],") && str_contains($ad, "return \$this->appType(\$app) !== 'custom'\n            && (string) (\$app['repository'] ?? '') !== ''\n            && \$this->appPreviewOf(\$app) === null;"),
         'Previews: a section of every app deployed from a repository — not of a custom app, not of a preview');
     $check(substr_count($pv, 'if (! $this->canManagePreviews()) {') === 3 && str_contains($pv, "return Access::canManageServer(\$this->panelUser(), (int) (\$this->serverId ?? 0));")
         && str_contains($pv, "if (! in_array(\$name, array_column(\$this->previews, 'name'), true)) {\n            return;") && (bool) preg_match('/#\[Locked\]\s+public array \$previews = \[\];/', $pv),
@@ -925,7 +925,7 @@ namespace {
     $check($sdProbe::serverDomainWildcard(' *.Example.com ') === '*.example.com' && $sdProbe::serverDomainWildcard('cipi.example.com.') === '*.cipi.example.com' && $sdProbe::serverDomainWildcard('*') === null
         && $sdProbe::serverDomainWildcard('*.*.example.com') === null && $sdProbe::serverDomainWildcard('x.com; rm -rf /') === null && $sdProbe::serverDomainWildcard('localhost') === null,
         'the server\'s domain: a wildcard, with or without its "*.", a third level too — what is not a domain never leaves the panel');
-    $check(str_contains($sm, "'domain' => 'Domain',") && str_contains($sm, "'General' => ['overview', 'domain', 'metrics', 'health', 'monitor'],") && str_contains($sm, "'domain' => fn () => \$this->loadServerDomain(),")
+    $check(str_contains($sm, "'domain' => 'Domain',") && str_contains($sm, "'General' => ['overview', 'domain'],") && str_contains($sm, "'domain' => fn () => \$this->loadServerDomain(),")
         && substr_count($sdT, 'if (! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {') === 3 && str_contains($sdT, '$this->dispatchJob('), 'Server → Domain: read by who sees the server, changed by who manages it — as a job, followed live');
     $check(str_contains($client, "\$this->put('/server/domain', \$payload)") && str_contains($client, "\$this->delete('/server/domain')") && str_contains($client, 'post("/apps/{$app}/webhook/rotate")') && str_contains($client, 'put("/apps/{$app}/webhook/auto", [\'auto\' => $auto])')
         && str_contains($client, 'post("/apps/{$app}/previews", $payload)') && str_contains($client, 'delete("/previews/{$preview}")') && str_contains($client, 'get("/apps/{$name}/run-commands")'), 'the client: the routes of the server\'s domain, the webhook, previews and an app\'s commands');
@@ -1043,7 +1043,7 @@ namespace {
     $check(str_contains($ad19, "return \$this->appType(\$app) !== 'custom' && (\$app['shared_dirs_known'] ?? false) === true;") && str_contains($ad19, "&& (\$app['switch'] ?? null) !== null;")
         && str_contains($ad19, "\$payload['shared_dirs'] = \$dirs;") && str_contains($ad19, "\$payload['switch'] = \$this->editSwitch;") && str_contains($ad19, "if (\$dirs !== \$this->app['shared_dirs']) {"),
         'Configuration: the shared directories (not for a custom app) and the switch (an app with a server of its own) are sent only when they change');
-    $check(str_contains($ad19, "'General' => ['overview', 'health', 'metrics', 'traffic', 'analytics', 'logs'],") && str_contains($ad19, "\$tabs['health'] = 'Health';") && str_contains($ad19, "'health' => \$this->loadAppStatus(),"), 'Health is a section of every app, read when it opens');
+    $check(str_contains($ad19, "'Monitoring' => ['health', 'metrics', 'traffic', 'analytics'],") && str_contains($ad19, "\$tabs['health'] = 'Health';") && str_contains($ad19, "'health' => \$this->loadAppStatus(),"), 'Health is a section of every app, read when it opens');
     $check(str_contains($cl19, "in_array(\$this->appType(\$app), ['laravel', 'custom'], true)") && str_contains($cl19, '$this->appPreviewOf($app) === null') && str_contains($cl19, 'Access::canManageServer($this->panelUser()')
         && str_contains($cl19, "'branch' => \$isCustom ? '' : \$this->cloneBranch,") && str_contains($cl19, "\$payload['with_db'] = \$this->cloneWithDb;") && str_contains($cl19, "if (\$this->cloneDomain === strtolower((string) (\$this->app['domain'] ?? ''))) {"),
         'Clone app: a Laravel or a custom app, not a preview, for who manages the server; no branch for a custom app; not on its own domain');
@@ -1084,8 +1084,8 @@ namespace {
     $check($mgr::caPemError($pem) === null && str_contains((string) $mgr::caPemError($pem.$pem), '2 certificates')
         && str_contains((string) $mgr::caPemError($pem."-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n"), 'private key') && str_contains((string) $mgr::caPemError('hello'), 'PEM'),
         'a pasted CA: one certificate, never a key — told before anything is sent');
-    $check(str_contains($sm22, "'audit' => 'Audit trail',") && str_contains($sm22, "'Security' => ['ssh', 'firewall', 'shield', 'scanner', 'certificates', 'encryption', 'zt', 'ip', 'audit'],") && str_contains($sm22, "'audit' => fn () => \$this->loadAuditTrail(),") && str_contains($sm22, 'use ManagesAuditTrail;'),
-        'Server → Audit trail, under Security');
+    $check(str_contains($sm22, "'audit' => 'Audit trail',") && str_contains($sm22, "'Access' => ['ssh', 'zt', 'ip', 'audit'],") && str_contains($sm22, "'audit' => fn () => \$this->loadAuditTrail(),") && str_contains($sm22, 'use ManagesAuditTrail;'),
+        'Server → Audit trail, under Access');
     $check(str_contains($at22, "'per_page' => 50,") && str_contains($at22, "'auditApp' => ['nullable', 'regex:/^([a-z][a-z0-9]{2,31})?\$/']") && str_contains($at22, 'public function verifyAuditTrail(): void') && ! str_contains($at22, 'delete'),
         'the trail: filtered, paged, its chain verified — read-only');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm22) ? $vm22[1] : '0'), '4.22.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.22.0]'), 'version 4.22.0+ (changelog 4.22.0)');
@@ -1119,13 +1119,13 @@ namespace {
         'the client: the server, the policies, the set-up, an app\'s state and checks, mail and files on and off, the copy, the key — the only DELETEs turn things off; nothing destroys');
     $sm23a = $read('src/Screens/ServerManage.php');
     $sa23 = $read('src/Screens/Concerns/ManagesServerAws.php');
-    $check(str_contains($sm23a, "'aws' => 'AWS',") && str_contains($sm23a, "'Stack' => ['php', 'node', 'engines', 'services', 'docker', 'wordpress', 'search', 'packages', 'aws'") && str_contains($sm23a, "'aws' => fn () => \$this->loadAws(),") && str_contains($sm23a, 'use ManagesServerAws;'),
-        'Server → AWS, under Stack');
+    $check(str_contains($sm23a, "'aws' => 'AWS',") && str_contains($sm23a, "'Cloud' => ['aws', 'serverless'],") && str_contains($sm23a, "'aws' => fn () => \$this->loadAws(),") && str_contains($sm23a, 'use ManagesServerAws;'),
+        'Server → AWS, under Cloud');
     $check(str_contains($sa23, "if (! \$this->serverAllowed(Access::MANAGE, (int) \$this->serverId)) {") && str_contains($sa23, "\$this->startJob('Set up AWS'") && ! str_contains($sa23, 'uninstall()'),
         'setting AWS up needs Manage on the server and is a job; nothing removes it');
     $ad23a = $read('src/Screens/AppDetail.php');
     $aa23 = $read('src/Screens/Concerns/ManagesAppAws.php');
-    $check(str_contains($ad23a, "\$tabs['aws'] = 'AWS';") && str_contains($ad23a, "in_array(\$this->appType(\$app), ['laravel', 'symfony', 'wordpress', 'custom'], true)") && str_contains($ad23a, "'Services' => ['wordpress', 'aws'")
+    $check(str_contains($ad23a, "\$tabs['aws'] = 'AWS';") && str_contains($ad23a, "in_array(\$this->appType(\$app), ['laravel', 'symfony', 'wordpress', 'custom'], true)") && str_contains($ad23a, "'Cloud' => ['aws', 'serverless'],")
         && substr_count($ad23a, "'aws' => \$this->loadAppAws(),") === 2 && str_contains($ad23a, 'use ManagesAppAws;'),
         'App → AWS: for Laravel, Symfony, WordPress (and a custom app, which the server tells), read when opened and again when a job ends');
     $actions = ['awsMailOn', 'awsMailOff', 'awsStorageOn', 'awsStorageOff', 'awsSync', 'awsRotateKey'];
@@ -1211,13 +1211,13 @@ namespace {
 
     $sm24 = $read('src/Screens/ServerManage.php');
     $ss24 = $read('src/Screens/Concerns/ManagesServerServerless.php');
-    $check(str_contains($sm24, "'serverless' => 'Lambda',") && str_contains($sm24, "'Stack' => ['php', 'node', 'engines', 'services', 'docker', 'wordpress', 'search', 'packages', 'aws', 'serverless'],")
+    $check(str_contains($sm24, "'serverless' => 'Lambda',") && str_contains($sm24, "'Cloud' => ['aws', 'serverless'],")
         && str_contains($sm24, "'serverless' => fn () => [\$this->loadAws(), \$this->loadServerless()],") && str_contains($sm24, 'use ManagesServerServerless;'),
-        'Server → Lambda, under Stack, next to AWS — which it reads too, to say when AWS comes first');
+        'Server → Lambda, under Cloud, next to AWS — which it reads too, to say when AWS comes first');
     $check(str_contains($ss24, "if (! \$this->serverAllowed(Access::MANAGE, (int) \$this->serverId)) {") && str_contains($ss24, "\$this->startJob('Set up Lambda'") && str_contains($ss24, "in_array(\$this->slsNat, ['instance', 'gateway'], true)")
         && ! preg_match('/uninstall\(/', $ss24), 'setting Lambda up needs Manage on the server, a NAT of the two, and is a job; nothing removes it');
     $ad24 = $read('src/Screens/AppDetail.php');
-    $check(str_contains($ad24, "\$tabs['serverless'] = 'Lambda';") && str_contains($ad24, "if (\$isLaravel && \$can('view')) {") && str_contains($ad24, "'Services' => ['wordpress', 'aws', 'serverless'],")
+    $check(str_contains($ad24, "\$tabs['serverless'] = 'Lambda';") && str_contains($ad24, "if (\$isLaravel && \$can('view')) {") && str_contains($ad24, "'Cloud' => ['aws', 'serverless'],")
         && substr_count($ad24, "'serverless' => \$this->loadAppServerless(),") === 3 && str_contains($ad24, 'use ManagesAppServerless;'),
         'App → Lambda: for Laravel apps, read when opened, when a job ends and when a deploy ends');
     $check(version_compare((string) (preg_match("/VERSION = '([0-9.]+)'/", $read('src/Support/Theme.php'), $vm24) ? $vm24[1] : '0'), '4.24.0', '>=') && str_contains((string) file_get_contents($root.'/CHANGELOG.md'), '## [4.24.0]'), 'version 4.24.0+ (changelog 4.24.0)');

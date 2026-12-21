@@ -275,7 +275,7 @@ export function Engines({ s, ask }: SectionProps) {
 
             <p className="text-sm text-muted-foreground">
                 {t('Per-database sizes:')}{' '}
-                <button type="button" className="text-signal underline-offset-2 hover:underline" onClick={() => void s.call('setTab', 'disk')}>
+                <button type="button" className="text-signal underline-offset-2 hover:underline" onClick={() => void s.load('setTab', 'disk')}>
                     {t('Disk tab')}
                 </button>
                 .

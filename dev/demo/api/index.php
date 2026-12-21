@@ -55,6 +55,15 @@ if (preg_match('#^/([a-z0-9-]+)(/api/.*)$#', $path, $m)) {
     $profile = explode('.', $host)[0];
 }
 
+// A server that takes its time — CIPI_DEMO_SLOW="/disk=6,/mailer/check=4": what the panel does
+// while it waits (run the demo API and the panel with PHP_CLI_SERVER_WORKERS=4, as a server would).
+foreach (array_filter(explode(',', (string) getenv('CIPI_DEMO_SLOW'))) as $slowRule) {
+    [$slowPath, $slowSeconds] = array_pad(explode('=', $slowRule, 2), 2, '0');
+    if ($method === 'GET' && $path === '/api'.trim($slowPath)) {
+        usleep((int) (min(30.0, max(0.0, (float) $slowSeconds)) * 1000000));
+    }
+}
+
 // A stand-in provider, for the page of an integration: http://<demo>/boogle as the address of a Boogle account.
 if ($profile === 'boogle') {
     require __DIR__.'/boogle.php';

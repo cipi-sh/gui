@@ -75,7 +75,7 @@ function DeployBanner({ s, ask }: { s: AppScreen; ask: Ask }) {
                         >
                             <Unlock /> {t('Unlock')}
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => void s.call('setTab', 'deploy')}>
+                        <Button variant="ghost" size="sm" onClick={() => void s.load('setTab', 'deploy')}>
                             {t('Deploy tab')}
                         </Button>
                     </div>
@@ -169,9 +169,16 @@ export default function AppDetail({ screen }: { screen: ScreenPayload<Record<str
     const head = d.head;
     const can = st.can ?? {};
     const { dialog, ask } = useConfirm();
+    // The section clicked shows at once that it is being read; a click on another lets it go.
+    const [going, setGoing] = useState<string | null>(null);
+    const open = (next: string) => {
+        setGoing(next);
+        void s.load('setTab', next).then(() => setGoing((now) => (now === next ? null : now)));
+    };
 
-    // A deploy in progress — whoever started it. Asked often while one runs, now and then otherwise.
-    usePoll(() => void s.call('pollDeployStatus'), head?.deploy_active ? 3000 : 10000, Boolean(app) && !st.deployStatusUnsupported);
+    // A deploy in progress — whoever started it. Asked often while one runs, now and then otherwise;
+    // not while the page is waiting for an answer already, so asks do not pile up behind a slow one.
+    usePoll(() => void (s.busy ? null : s.call('pollDeployStatus')), head?.deploy_active ? 3000 : 10000, Boolean(app) && !st.deployStatusUnsupported);
 
     if (!app) {
         return (
@@ -205,13 +212,17 @@ export default function AppDetail({ screen }: { screen: ScreenPayload<Record<str
         );
     }
 
-    const Section = SECTIONS[st.activeTab];
+    const tab = going ?? String(st.activeTab ?? 'overview');
+    // The overview is read with the app: it shows at once. Any other section, once the server has answered.
+    const reading = tab !== st.activeTab && tab !== 'overview';
+    const Section = SECTIONS[tab];
+    const sectionLabel = Object.values((d.sectionNav?.sections ?? {}) as Record<string, Record<string, string>>).reduce<string>((found, items) => found || items[tab] || '', '') || tab;
     const auditRecord = st.auditLogIndex !== null && st.auditLogIndex !== undefined ? ((st.auditRecords ?? [])[st.auditLogIndex] ?? {}) : null;
     const noRepository = !head.is_node && !head.is_laravel && app.repository === '';
 
     return (
         <AppLayout title={s.title ?? app.app}>
-            <SectionLayout nav={d.sectionNav} onSelect={(tab) => void s.call('setTab', tab)}>
+            <SectionLayout nav={d.sectionNav} active={tab} onSelect={open}>
                 <PageHeader
                     title={app.app}
                     eyebrow={
@@ -401,7 +412,17 @@ export default function AppDetail({ screen }: { screen: ScreenPayload<Record<str
                     </Notice>
                 )}
 
-                {Section ? <Section s={s} ask={ask} /> : <Hint>{t('This section is not available.')}</Hint>}
+                {reading ? (
+                    <div aria-busy="true" className="grid gap-4">
+                        <Skeleton className="h-40" />
+                        <Skeleton className="h-56" />
+                        <p className="text-sm text-muted-foreground">{t('Loading :section from the server…', { section: t(sectionLabel) })}</p>
+                    </div>
+                ) : Section ? (
+                    <Section s={s} ask={ask} />
+                ) : (
+                    <Hint>{t('This section is not available.')}</Hint>
+                )}
             </SectionLayout>
 
             {auditRecord && (

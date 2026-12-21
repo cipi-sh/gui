@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { Boxes, RefreshCw, Server as ServerIcon } from 'lucide-react';
+import { useState } from 'react';
 
 import { useConfirm } from '@/components/confirm';
 import { NativeSelect } from '@/components/details';
@@ -33,7 +34,7 @@ const ABILITIES: Record<string, string> = {
     domain: '(abilities `apps-view` and `nginx-manage`)',
     certificates: '(ability `ssl-manage`)',
     metrics: '(abilities `metrics-view` and `metrics-manage`)',
-    smtp: '(abilities `smtp-view` and `smtp-manage`, or `notifications-view` and `notifications-manage`)',
+    notifications: '(abilities `smtp-view` and `smtp-manage`, or `notifications-view` and `notifications-manage`)',
     audit: '(ability `audit-view`: a token made before the audit trail existed does not have it)',
 };
 
@@ -43,8 +44,11 @@ export default function ServerManage({ screen }: { screen: ScreenPayload<Record<
     const d = s.data;
     const { dialog, ask } = useConfirm();
     const server = d.server;
-    const tab = String(st.activeTab ?? 'overview');
-    const loaded = Boolean(st.loaded?.[tab]);
+    // The section clicked shows at once: what the page holds of it already, or that it is being read.
+    const [going, setGoing] = useState<string | null>(null);
+    const tab = going ?? String(st.activeTab ?? 'overview');
+    // What a section shows comes with the answer: until it is in, the section is being read.
+    const loaded = tab === st.activeTab && Boolean(st.loaded?.[tab]);
     const unsupported = Boolean(st.unsupported?.[tab]);
     const failed = String(st.tabError?.[tab] ?? '');
     const reason = String(st.unsupportedReason?.[tab] ?? '');
@@ -53,10 +57,16 @@ export default function ServerManage({ screen }: { screen: ScreenPayload<Record<
     const refreshing = s.isBusy('refresh') || s.isBusy('setTab');
 
     // The page is sent before the server is asked: the first read starts here.
-    useInit(() => void s.call('init'));
+    useInit(() => void s.load('init'));
+
+    // Another section: shown at once, read in the background; a click on yet another lets this one go.
+    const open = (next: string) => {
+        setGoing(next);
+        void s.load('setTab', next).then(() => setGoing((now) => (now === next ? null : now)));
+    };
 
     const again = (label: string) => (
-        <Button variant="outline" size="sm" onClick={() => void s.call('refresh')} disabled={s.isBusy('refresh')}>
+        <Button variant="outline" size="sm" onClick={() => void s.load('refresh')} disabled={s.isBusy('refresh')}>
             <RefreshCw className={cn(s.isBusy('refresh') && 'animate-spin')} /> {label}
         </Button>
     );
@@ -119,7 +129,7 @@ export default function ServerManage({ screen }: { screen: ScreenPayload<Record<
                                 <Boxes /> {t('Apps')}
                             </Link>
                         </Button>
-                        <Button variant="outline" onClick={() => void s.call('refresh')} disabled={refreshing}>
+                        <Button variant="outline" onClick={() => void s.load('refresh')} disabled={refreshing}>
                             <RefreshCw className={cn(refreshing && 'animate-spin')} /> {t('Refresh')}
                         </Button>
                     </>
@@ -147,7 +157,7 @@ export default function ServerManage({ screen }: { screen: ScreenPayload<Record<
 
     return (
         <AppLayout title={s.title ?? t('Server')}>
-            <SectionLayout nav={d.sectionNav} onSelect={(next) => void s.call('setTab', next)}>
+            <SectionLayout nav={d.sectionNav} active={tab} onSelect={open}>
                 {header}
 
                 <div className="grid gap-4">

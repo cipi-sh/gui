@@ -1,5 +1,5 @@
 import { AtSign, Download, Globe, Inbox, KeyRound, ListChecks, Lock, Mail, Plus, Power, RefreshCw, Send, Server, ShieldCheck, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Detail, Details, NativeSelect } from '@/components/details';
 import { Field, FieldActions, Fields, FormActions, Optional } from '@/components/field';
@@ -11,6 +11,7 @@ import { AddLine, Chips, DnsRecords, SixGate, SixSaid, SlotError, Tile, Title } 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ago, bytes, dateTime, number } from '@/lib/format';
 import { t, tn } from '@/lib/i18n';
@@ -22,8 +23,18 @@ import type { SectionProps } from './types';
 const CHECK_TONE: Record<string, 'success' | 'medium' | 'high' | 'muted'> = { ok: 'success', warn: 'medium', fail: 'high', skip: 'muted' };
 
 /** Can this server deliver mail: port 25, its name, reverse DNS, a certificate, blocklists — and what to do when not. */
-function Readiness({ s }: SectionProps) {
+function Readiness({ s, auto = false }: SectionProps & { auto?: boolean }) {
     const check = s.state.six.mailCheck;
+    const failed = Boolean(s.state.sixErrors?.mailCheck);
+    const checking = s.isBusy('opRead') && !check;
+
+    // Before installing, the section asks once it shows: the check asks the DNS and tries port 25,
+    // seconds the section is not kept waiting for — and a click elsewhere lets it go.
+    useEffect(() => {
+        if (auto && !check && !failed) {
+            void s.load('opRead', 'mailCheck', 'mailer.check');
+        }
+    }, []);
 
     return (
         <Section
@@ -36,7 +47,13 @@ function Readiness({ s }: SectionProps) {
             }
         >
             <SlotError s={s} slot="mailCheck" />
-            {!check ? (
+            {!check && checking ? (
+                <div aria-busy="true" className="grid gap-2">
+                    <Skeleton className="h-10" />
+                    <Skeleton className="h-10" />
+                    <p className="text-sm text-muted-foreground">{t('Checking: the DNS, the reverse DNS, the blocklists and port 25 — a few seconds.')}</p>
+                </div>
+            ) : !check ? (
                 <p className="text-sm text-muted-foreground">{t('Not checked yet: it asks the DNS and tries port 25, a few seconds.')}</p>
             ) : (
                 <ul className="divide-y border">
@@ -603,7 +620,7 @@ export function ServerMailer(props: SectionProps) {
                     <SixSaid s={s} />
                     {!ml.installed ? (
                         <>
-                            <Readiness {...props} />
+                            <Readiness {...props} auto />
                             <Install {...props} />
                         </>
                     ) : (

@@ -347,7 +347,7 @@ class PhpIniTest extends TestCase
             $this->assertStringContainsString($needle, $demo);
         }
         // An app's PHP tab is in a group of the section column.
-        $this->assertContains('php', AppDetail::TAB_GROUPS['Web']);
+        $this->assertContains('php', AppDetail::TAB_GROUPS['Configuration']);
     }
 
     // ── The page cache: an app's own cookies ─────────────────────────

@@ -129,14 +129,24 @@ class CipiApiClient
      * forgetPrefetched() when the block that needs them is over, so an answer
      * nobody took is not served to a later call.
      *
-     * @param  list<string|array{0: string, 1?: array<string, mixed>}>  $paths  a path, or [path, query]
+     * A path already asked ahead, and not taken yet, is not asked again.
+     *
+     * @param  list<string|array{0: string, 1?: array<string, mixed>, 2?: ?int}>  $paths  a path, or [path, query, timeout]
      */
     public function prefetch(array $paths): void
     {
         $requests = [];
         foreach ($paths as $entry) {
-            [$path, $query] = is_array($entry) ? [(string) $entry[0], (array) ($entry[1] ?? [])] : [(string) $entry, []];
-            $requests[$this->prefetchKey($path, $query)] = [$path, $query];
+            [$path, $query, $timeout] = is_array($entry)
+                ? [(string) ($entry[0] ?? ''), (array) ($entry[1] ?? []), isset($entry[2]) && is_int($entry[2]) ? $entry[2] : null]
+                : [(string) $entry, [], null];
+            if ($path === '' || $path[0] !== '/') {
+                continue;
+            }
+            $key = $this->prefetchKey($path, $query);
+            if (! isset(self::$prefetched[$key])) {
+                $requests[$key] = [$path, $query, $timeout];
+            }
         }
         if (count($requests) < 2) {
             return; // one request gains nothing from a pool
@@ -146,8 +156,9 @@ class CipiApiClient
         try {
             $responses = Http::pool(function (Pool $pool) use ($requests, $server) {
                 $out = [];
-                foreach ($requests as $key => [$path, $query]) {
-                    $out[] = self::configure($pool->as($key), $server)->get($server->api_url.$path, $query);
+                foreach ($requests as $key => [$path, $query, $timeout]) {
+                    $request = self::configure($pool->as($key), $server);
+                    $out[] = ($timeout !== null ? $request->timeout($timeout) : $request)->get($server->api_url.$path, $query);
                 }
 
                 return $out;
@@ -164,10 +175,61 @@ class CipiApiClient
         }
     }
 
-    /** Drop what prefetch() fetched and nobody used. */
+    /** Drop what prefetch() fetched and nobody used — unless a block that holds them is still running. */
     public static function forgetPrefetched(): void
     {
+        if (self::$holding > 0) {
+            return;
+        }
         self::$prefetched = [];
+    }
+
+    /** Blocks running inside held(): what is asked ahead stays until the outermost one ends. */
+    private static int $holding = 0;
+
+    /** The GETs asked while recorded() runs: [path, query, timeout] each. */
+    private static ?array $recorded = null;
+
+    /**
+     * Run $block with what is asked ahead kept until it ends: a section asks
+     * every read it will make at once, and a loader inside it that asks its own
+     * ahead (the Overview, the Services) and forgets them does not drop the
+     * section's.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $block
+     * @return T
+     */
+    public static function held(callable $block): mixed
+    {
+        self::$holding++;
+        try {
+            return $block();
+        } finally {
+            self::$holding--;
+            self::forgetPrefetched();
+        }
+    }
+
+    /**
+     * Run $block and say which GETs it made, in order, without repeats: what a
+     * section of a page reads, so that the next time they can be asked at once.
+     *
+     * @return list<array{0: string, 1: array<string, mixed>, 2: ?int}>
+     */
+    public static function recorded(callable $block): array
+    {
+        $outer = self::$recorded;
+        self::$recorded = [];
+        try {
+            $block();
+
+            return array_values(array_unique(self::$recorded, SORT_REGULAR));
+        } finally {
+            $made = self::$recorded ?? [];
+            self::$recorded = $outer === null ? null : array_merge($outer, $made);
+        }
     }
 
     /** @param  array<string, mixed>  $query */
@@ -1348,7 +1410,7 @@ class CipiApiClient
         return is_array($data) ? array_values(array_filter($data, fn ($e) => is_array($e) && ! empty($e['engine']))) : [];
     }
 
-    protected function diskTimeout(): int
+    public function diskTimeout(): int
     {
         return max((int) config('cipi-gui.http_disk_timeout', 180), (int) config('cipi-gui.http_timeout', 30));
     }
@@ -2556,6 +2618,27 @@ class CipiApiClient
      */
     public function op(string $id, array $input = []): array
     {
+        [$method, $path, $input] = self::opTarget($id, $input);
+
+        return match ($method) {
+            'GET' => $this->get($path, $input, self::OP_READ_TIMEOUT),
+            'DELETE' => $this->delete($path, $input),
+            'PUT' => $this->put($path, $input),
+            default => $this->post($path, $input),
+        };
+    }
+
+    /** Seconds a read of the operations' table may take: some ask the internet (DNS, a port), or measure. */
+    public const OP_READ_TIMEOUT = 60;
+
+    /**
+     * Where an operation goes: its method, its path with the inputs that are
+     * part of it, and the rest of its inputs — what was left empty is not sent.
+     *
+     * @return array{0: string, 1: string, 2: array<string, mixed>}
+     */
+    public static function opTarget(string $id, array $input = []): array
+    {
         $op = \CipiGui\Support\Ops::get($id);
         if ($op === null) {
             throw new CipiApiException("Unknown operation '{$id}'", 0);
@@ -2573,12 +2656,29 @@ class CipiApiClient
         // What was left empty is not sent: the API reads an absent input as "not given".
         $input = array_filter($input, fn ($v) => $v !== null && $v !== '');
 
-        return match ($op['method']) {
-            'GET' => $this->get($path, $input, 60),
-            'DELETE' => $this->delete($path, $input),
-            'PUT' => $this->put($path, $input),
-            default => $this->post($path, $input),
-        };
+        return [$op['method'], $path, $input];
+    }
+
+    /**
+     * Ask several reads of the operations' table at once (prefetch()): id => inputs.
+     * One that is not a read, or lacks an input of its path, is left to be asked as it is.
+     *
+     * @param  array<int, array{0: string, 1?: array<string, mixed>}>  $reads
+     */
+    public function prefetchOps(array $reads): void
+    {
+        $paths = [];
+        foreach ($reads as $read) {
+            try {
+                [$method, $path, $query] = self::opTarget((string) $read[0], (array) ($read[1] ?? []));
+            } catch (CipiApiException) {
+                continue;
+            }
+            if ($method === 'GET') {
+                $paths[] = [$path, $query, self::OP_READ_TIMEOUT];
+            }
+        }
+        $this->prefetch($paths);
     }
 
     protected function get(string $path, array $query = [], ?int $timeout = null): array
@@ -2613,6 +2713,10 @@ class CipiApiClient
     protected function request(string $method, string $path, array $data = [], array $query = [], ?string $rawBody = null, ?int $timeout = null): array
     {
         $url = $this->server->api_url.$path;
+
+        if ($method === 'get' && self::$recorded !== null) {
+            self::$recorded[] = [$path, $query, $timeout];
+        }
 
         // An answer asked ahead with prefetch(): taken once, handled like any other.
         if ($method === 'get' && self::$prefetched !== []) {

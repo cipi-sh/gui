@@ -25,7 +25,7 @@ export function SixGate({ s, section, feature, children }: { s: S; section: stri
     const state = s.state.six?.[`@${section}`];
     const why = sixError(s, `@${section}`);
     const again = (
-        <Button variant="outline" size="sm" onClick={() => void s.call('setTab', section)} disabled={s.isBusy('setTab')}>
+        <Button variant="outline" size="sm" onClick={() => void s.load('setTab', section)} disabled={s.isBusy('setTab')}>
             <RefreshCw /> {t('Check again')}
         </Button>
     );
