@@ -135,6 +135,8 @@ SHOTS = {
     'infra-cloudflare-record-lp': dict(path=CF_RECORDS, steps=[('click', 'New record', 1500)], frame=dict(dialog=True), vh=1500, pad=0, aspect=1.0),
     'infra-digitalocean': dict(path='/infrastructure/digitalocean?tab=droplets', frame=dict(head=True, cards=['Droplets'])),
     'infra-digitalocean-lp': dict(path='/infrastructure/digitalocean?tab=droplets', frame=dict(head=True, cards=['Droplets']), aspect=LP),
+    'infra-webdock': dict(path='/infrastructure/webdock?tab=servers', frame=dict(head=True, cards=['Servers'])),
+    'infra-webdock-new': dict(path='/infrastructure/webdock?tab=servers', steps=[('click', 'New server', 1500)], frame=dict(dialog=True), vh=1500, pad=0),
     'infra-aws-ec2': dict(path='/infrastructure/aws?tab=ec2', frame=dict(head=True, cards=['EC2 instances'])),
     'infra-aws-ec2-lp': dict(path='/infrastructure/aws?tab=ec2', frame=dict(head=True, cards=['EC2 instances']), aspect=LP),
     'infra-sentry': dict(path='/infrastructure/sentry?tab=issues', frame=dict(head=True, cards=['Issues'])),

@@ -261,4 +261,39 @@ class InfrastructureTest extends TestCase
 
         $this->get('/infrastructure/nope')->assertNotFound();
     }
+
+    #[Test]
+    public function webdock_work_that_goes_on_is_followed_by_its_callback_until_it_ends(): void
+    {
+        Http::fake([
+            'api.webdock.io/v1/servers/mozart/actions/snapshot' => Http::response(['id' => 9, 'name' => 'before-deploy', 'completed' => false], 202, ['X-Callback-ID' => 'cb-4711']),
+            'api.webdock.io/v1/servers*' => Http::response([['slug' => 'mozart', 'name' => 'mozart', 'status' => 'running', 'ipv4' => '203.0.113.10', 'virtualization' => 'kvm']]),
+            'api.webdock.io/v1/events*' => Http::sequence()
+                ->push([['callbackId' => 'cb-4711', 'serverSlug' => 'mozart', 'action' => 'snapshot', 'status' => 'working', 'message' => '']])
+                ->push([['callbackId' => 'cb-4711', 'serverSlug' => 'mozart', 'action' => 'snapshot', 'status' => 'finished', 'message' => 'Snapshot created']]),
+        ]);
+        $this->actingAs($this->admin());
+        $this->server(['name' => 'mozart', 'ip' => '203.0.113.10']);
+        CipiConnectorAccount::create(['connector' => 'webdock', 'name' => 'Example ApS', 'credentials' => ['token' => 'wd-secret-token'], 'status' => 'ok · Example ApS', 'checked_at' => now()]);
+
+        TestableScreen::open(Infrastructure::class, ['connector' => 'webdock'])
+            ->assertSee('203.0.113.10 → mozart')
+            ->call('start', 'snapshot', 'mozart')
+            ->set('form.name', 'before-deploy')
+            ->call('submit')
+            ->assertHasNoErrors()
+            ->assertSet('resultPoll', 'cb-4711')
+            ->assertSet('resultTitle', 'Webdock is taking the snapshot before-deploy')
+            ->call('poll')
+            ->assertSet('resultPoll', 'cb-4711')
+            ->assertSet('resultTitle', 'Webdock is working on it: snapshot · mozart')
+            ->call('poll')
+            ->assertSet('resultPoll', null)
+            ->assertSet('resultTitle', null)
+            ->assertDispatched('notify', type: 'success', message: 'Webdock: Snapshot created');
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/servers/mozart/actions/snapshot')
+            && $r['name'] === 'before-deploy' && $r->header('Authorization') === ['Bearer wd-secret-token']);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/events?callbackId=cb-4711'));
+    }
 }

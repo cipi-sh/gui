@@ -1,8 +1,8 @@
 <?php
 
 /**
- * The providers of the panel's integrations, for the demo: Cloudflare, DigitalOcean, AWS, Sentry, Oh Dear,
- * Aikido and Mailgun answer here with invented data in the shapes of their APIs, so the Infrastructure pages
+ * The providers of the panel's integrations, for the demo: Cloudflare, DigitalOcean, AWS, Webdock, Sentry,
+ * Oh Dear, Aikido and Mailgun answer here with invented data in the shapes of their APIs, so the Infrastructure pages
  * show what they show for real (and the screenshots of cipi.sh can be taken from them).
  *
  * Loaded by the demo host when CIPI_DEMO_PROVIDERS=1 (dev/demo.sh --providers): Http::fake() for those hosts
@@ -53,6 +53,22 @@ return function (): void {
         $droplet(412300013, 'clients-db-replica', 'active', '198.51.100.61', 's-2vcpu-4gb', 'nyc3', '24.04 (LTS) x64', 41),
         $droplet(412300014, 'old-wordpress', 'off', '198.51.100.88', 's-1vcpu-1gb', 'ams3', '22.04 (LTS) x64', 612),
     ];
+
+    // ── Webdock (Denmark): the staging server lives there; a new one answers with its callback ──
+    $day = fn (int $days) => gmdate('Y-m-d H:i:s', $now - $days * 86400);
+    $wdServer = fn (string $slug, string $status, ?string $ip, string $profile, string $image, string $imageName, string $virt, int $days) => [
+        'slug' => $slug, 'name' => $slug, 'date' => $day($days), 'location' => 'dk', 'image' => $image, 'profile' => $profile, 'ipv4' => $ip, 'ipv6' => null,
+        'status' => $status, 'virtualization' => $virt, 'webServer' => $image === 'webdock-ubuntu-noble-cloud' ? 'None' : 'Nginx', 'aliases' => [],
+        'imageData' => ['slug' => $image, 'name' => $imageName], 'profileData' => ['slug' => $profile, 'name' => ['webdockepyc-bit' => 'VPS Advanced', 'webdockepyc-pro' => 'VPS Pro', 'webdocknano4' => 'VPS Nano'][$profile] ?? $profile],
+    ];
+    $wdServers = [
+        $wdServer('staging', 'running', '203.0.113.77', 'webdockepyc-bit', 'webdock-ubuntu-noble-cloud', 'Ubuntu Noble', 'kvm', 63),
+        $wdServer('cipi-eu-2', 'provisioning', '203.0.113.81', 'webdockepyc-pro', 'webdock-ubuntu-noble-cloud', 'Ubuntu Noble', 'kvm', 0),
+        $wdServer('mail-relay', 'running', '203.0.113.90', 'webdocknano4', 'webdock-ubuntu-noble-cloud', 'Ubuntu Noble', 'kvm', 141),
+        $wdServer('legacy-shop', 'stopped', '203.0.113.95', 'webdocknano4', 'krellide:webdock-jammy-lemp', 'Ubuntu Jammy LEMP', 'container', 980),
+    ];
+    $wdProfile = fn (string $slug, string $name, int $threads, int $ramGb, int $diskGb, int $cents) => ['slug' => $slug, 'name' => $name, 'ram' => $ramGb * 1024, 'disk' => $diskGb * 1024, 'cpu' => ['cores' => $threads, 'threads' => $threads], 'price' => ['amount' => $cents, 'currency' => 'EUR'], 'network_bandwidth' => 1000, 'platform' => 'epyc_vps'];
+    $wdKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoKeyOfTheExampleAgencyLaptop0000000 ops@example.com';
 
     // ── AWS (EC2 in Frankfurt; the Query API answers XML) ──
     $instance = fn (string $id, string $name, string $state, ?string $public, string $private, string $type, string $zone) => '<item><instanceId>'.$id.'</instanceId><imageId>ami-0a5b9c1d2e3f40516</imageId>'
@@ -150,6 +166,47 @@ return function (): void {
         'api.digitalocean.com/v2/account' => $json(['account' => ['email' => 'ops@example.com', 'status' => 'active', 'droplet_limit' => 25, 'team' => ['name' => 'Example Agency']]]),
         'api.digitalocean.com/v2/customers/my/balance' => $json(['month_to_date_balance' => '0.00', 'account_balance' => '0.00', 'month_to_date_usage' => '58.40']),
         'api.digitalocean.com/v2/droplets*' => $json(['droplets' => $droplets, 'links' => [], 'meta' => ['total' => count($droplets)]]),
+
+        // Webdock: servers, what a new one is made of, snapshots, keys, scripts, events; work that goes on has its callback.
+        'api.webdock.io/v1/account/accountInformation' => $json([['companyName' => 'Example ApS', 'userName' => 'Ops', 'userEmail' => 'ops@example.com', 'accountBalance' => '48.20', 'accountBalanceCurrency' => 'EUR']]),
+        'api.webdock.io/v1/account/publicKeys*' => fn (Request $r) => $r->method() === 'GET' ? $json([['id' => 7, 'name' => 'ops laptop', 'key' => $wdKey, 'created' => $day(120)]]) : $json(['id' => 8] + (array) $r->data()),
+        'api.webdock.io/v1/account/scripts*' => fn (Request $r) => $r->method() === 'GET'
+            ? $json([['id' => 42, 'name' => 'Cipi install · ops laptop', 'filename' => 'cipi-install.sh', 'slug' => 'cipi-install-ops-laptop', 'description' => '', 'content' => \Cipi\Connectors\Connectors\Webdock::installScript($wdKey)]])
+            : $json(['id' => 43] + (array) $r->data()),
+        'api.webdock.io/v1/locations' => $json([['id' => 'dk', 'name' => 'Denmark', 'city' => 'Nørre Aaby', 'country' => 'Denmark', 'description' => 'Webdock Datacenter DK DC1', 'icon' => '']]),
+        'api.webdock.io/v1/profiles*' => $json([$wdProfile('webdocknano4', 'VPS Nano', 1, 2, 30, 215), $wdProfile('webdockepyc-bit', 'VPS Advanced', 2, 4, 60, 430), $wdProfile('webdockepyc-pro', 'VPS Pro', 4, 8, 120, 1960)]),
+        'api.webdock.io/v1/images' => $json([
+            ['slug' => 'webdock-ubuntu-noble-cloud', 'name' => 'Ubuntu Noble', 'webServer' => null, 'phpVersion' => null],
+            ['slug' => 'webdock-ubuntu-jammy-cloud', 'name' => 'Ubuntu Jammy (cloud)', 'webServer' => null, 'phpVersion' => null],
+            ['slug' => 'krellide:webdock-noble-lemp', 'name' => 'Ubuntu Noble LEMP', 'webServer' => 'Nginx', 'phpVersion' => '8.3'],
+        ]),
+        'api.webdock.io/v1/servers/snapshots' => $json([
+            ['id' => 501, 'name' => 'before-php-8.5', 'date' => $day(2), 'type' => 'user', 'virtualization' => 'kvm', 'completed' => true, 'deletable' => true, 'serverSlug' => 'staging'],
+            ['id' => 498, 'name' => 'daily', 'date' => $day(1), 'type' => 'daily', 'virtualization' => 'kvm', 'completed' => true, 'deletable' => false, 'serverSlug' => 'staging'],
+            ['id' => 470, 'name' => 'weekly', 'date' => $day(5), 'type' => 'weekly', 'virtualization' => 'kvm', 'completed' => true, 'deletable' => false, 'serverSlug' => 'mail-relay'],
+        ]),
+        'api.webdock.io/v1/events*' => function (Request $r) use ($json, $iso) {
+            parse_str((string) parse_url($r->url(), PHP_URL_QUERY), $q);
+            if (isset($q['callbackId'])) {
+                return $json([['id' => 1, 'callbackId' => $q['callbackId'], 'serverSlug' => 'cipi-eu-2', 'action' => 'provision', 'status' => 'finished', 'message' => 'Server provisioned', 'startTime' => $iso(300)]]);
+            }
+
+            return $json([
+                ['id' => 3, 'callbackId' => 'cb-3', 'serverSlug' => 'cipi-eu-2', 'eventType' => 'provision', 'action' => 'provision', 'status' => 'working', 'message' => 'Provisioning server', 'startTime' => $iso(90)],
+                ['id' => 2, 'callbackId' => 'cb-2', 'serverSlug' => 'staging', 'eventType' => 'snapshot', 'action' => 'snapshot', 'status' => 'finished', 'message' => 'Snapshot before-php-8.5 created', 'startTime' => $iso(172800)],
+                ['id' => 1, 'callbackId' => 'cb-1', 'serverSlug' => 'legacy-shop', 'eventType' => 'stop', 'action' => 'stop', 'status' => 'finished', 'message' => 'Server stopped', 'startTime' => $iso(864000)],
+            ]);
+        },
+        'api.webdock.io/v1/servers*' => function (Request $r) use ($json, $wdServers) {
+            if ($r->method() === 'GET') {
+                return $json($wdServers);
+            }
+
+            // A new server, an action on one: Webdock goes on after its answer, with a callback to follow.
+            return Http::response($r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/servers')
+                ? ['slug' => 'web-3', 'name' => (string) ($r->data()['name'] ?? 'web-3'), 'ipv4' => '203.0.113.120', 'status' => 'provisioning', 'virtualization' => 'kvm']
+                : [], 202, ['X-Callback-ID' => 'demo-'.substr(md5($r->url().microtime()), 0, 12)]);
+        },
 
         // AWS: STS for who, EC2 for the machines.
         '*.amazonaws.com/*' => function (Request $r) use ($ec2, $sts) {

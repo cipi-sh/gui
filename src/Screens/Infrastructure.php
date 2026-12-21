@@ -469,6 +469,11 @@ class Infrastructure extends Screen
         if ($outcome->poll === null) {
             $account->forget();
             unset($this->listing);
+
+            // Done with nothing to read: the dialog that said it was still going closes, the toast says how it ended.
+            if ($outcome->data === null) {
+                $this->closeResult();
+            }
         }
 
         $this->present($outcome);

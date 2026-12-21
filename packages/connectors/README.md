@@ -1,6 +1,6 @@
 # cipi/connectors
 
-The infrastructure connectors of [Cipi](https://cipi.sh): Cloudflare, DigitalOcean, Hetzner, AWS, Google Cloud, Azure, OVHcloud, Vultr, Akamai, Scaleway, Contabo, UpCloud, Porkbun, Gandi, Namecheap, Johnny, Backblaze B2, Wasabi, Postmark, Mailgun, Resend, Boogle, Oh Dear, Better Stack, Sentry, Datadog, Aikido and Hackly.
+The infrastructure connectors of [Cipi](https://cipi.sh): Cloudflare, DigitalOcean, Hetzner, AWS, Google Cloud, Azure, OVHcloud, Vultr, Akamai, Scaleway, Contabo, UpCloud, Webdock, Porkbun, Gandi, Namecheap, Johnny, Backblaze B2, Wasabi, Postmark, Mailgun, Resend, Boogle, Oh Dear, Better Stack, Sentry, Datadog, Aikido and Hackly.
 
 One definition per provider, used by both programs that show them:
 

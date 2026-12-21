@@ -9,7 +9,7 @@
  * two passkeys and two-factor sign-in, with the demo's authenticator secret.
  *
  * --providers also adds an account of each integration the demo answers for
- * (dev/demo/providers.php): Cloudflare, DigitalOcean, AWS, Sentry, Oh Dear,
+ * (dev/demo/providers.php): Cloudflare, DigitalOcean, AWS, Webdock, Sentry, Oh Dear,
  * Aikido and Mailgun, with credentials that reach nothing.
  *
  * The URL pattern contains {profile}; it defaults to the bundled PHP server
@@ -76,6 +76,7 @@ if (in_array('--providers', $argv, true)) {
         ['cloudflare', 'Example Agency', ['token' => 'demo-cloudflare-token'], 'ok · Example Agency · 3 zones'],
         ['digitalocean', 'Example Agency', ['token' => 'dop_v1_demo'], 'ok · ops@example.com · Example Agency'],
         ['aws', 'Frankfurt', ['access_key_id' => 'AKIADEMOEXAMPLE00000', 'secret_access_key' => 'demo', 'region' => 'eu-central-1'], 'ok · 123456789012 · cipi-panel'],
+        ['webdock', 'Example ApS', ['token' => 'demo-webdock-token'], 'ok · Example ApS · ops@example.com · balance 48.20 EUR'],
         ['sentry', 'Example Agency', ['url' => 'https://sentry.io', 'organization' => 'example', 'token' => 'sntryu_demo'], 'ok · Example Agency · 3 projects'],
         ['ohdear', 'Example Agency', ['token' => 'demo-ohdear-token'], 'ok · Ops · Example Agency'],
         ['aikido', 'Example Agency', ['region' => 'eu', 'client_id' => 'demo', 'client_secret' => 'demo'], 'ok · Example Agency · 5 open'],
@@ -88,8 +89,8 @@ if (in_array('--providers', $argv, true)) {
     }
 } else {
     // Without it, none of the accounts it adds: a demo seeded for the screenshots, then plainly, is plain again.
-    $removed = \CipiGui\Models\CipiConnectorAccount::query()->whereIn('connector', ['cloudflare', 'digitalocean', 'aws', 'sentry', 'ohdear', 'aikido', 'mailgun'])
-        ->whereIn('name', ['Example Agency', 'Frankfurt', 'EU'])->delete();
+    $removed = \CipiGui\Models\CipiConnectorAccount::query()->whereIn('connector', ['cloudflare', 'digitalocean', 'aws', 'webdock', 'sentry', 'ohdear', 'aikido', 'mailgun'])
+        ->whereIn('name', ['Example Agency', 'Frankfurt', 'EU', 'Example ApS'])->delete();
     if ($removed > 0) {
         echo "  ✓ the integrations' demo accounts removed ({$removed})\n";
     }
