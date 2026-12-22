@@ -1,6 +1,6 @@
 # A release, from CHANGELOG.md. When a push to main brings a new
 # "## [X.Y.Z] — YYYY-MM-DD" section, the tag X.Y.Z is made on that commit and the
-# GitHub release takes the section as its notes (Packagist reads the tag).
+# GitHub release takes the section as its notes.
 #
 # Nothing is pushed to main: the version is decided in the pull request
 # (python3 .github/scripts/changelog.py release, or the section written by hand),
