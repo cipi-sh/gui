@@ -1,4 +1,4 @@
-import { Check, Database, KeyRound, Loader2, Package, X } from 'lucide-react';
+import { Check, Database, Download, KeyRound, Loader2, Package, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Notice } from '@/components/notice';
@@ -36,6 +36,8 @@ export type JobData = {
     poll_ms: number;
     secrets?: { label: string; value: string; masked: boolean }[];
     backup_file?: string | null;
+    /** null: this server cannot send it here. */
+    backup_download?: { allowed: boolean; minutes: number } | null;
     live_lines?: string[];
     published?: boolean;
     repository?: Repository | null;
@@ -206,6 +208,38 @@ function EngineUninstall({ gone }: { gone: EngineGone }) {
     );
 }
 
+/** The dump of a finished backup, taken to this computer — or what the panel's token on that server lacks for it. */
+function BackupDownload({ s, download }: { s: Screen<any, any>; download: { allowed: boolean; minutes: number } }) {
+    const error = s.error('backupDownload');
+
+    if (!download.allowed) {
+        return (
+            <div className="mt-3 space-y-2">
+                <p className="text-sm text-muted-foreground">{t('To download it from here, the panel’s token on this server has to name the dbs-download permission: full access does not cover it. Make one on the server, then put it in Servers → Edit or rotate token.')}</p>
+                <SecretList>
+                    <Secret label={t('On the server')} value="sudo cipi api token create --name=panel-dumps --full-access --abilities=dbs-download" />
+                </SecretList>
+            </div>
+        );
+    }
+
+    return (
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Button variant="outline" size="sm" onClick={() => void s.call('downloadBackup')} disabled={s.isBusy('downloadBackup')}>
+                {s.isBusy('downloadBackup') ? <Loader2 className="animate-spin" /> : <Download />} {t('Download')}
+            </Button>
+            <span className="text-xs text-muted-foreground">
+                {tn(download.minutes, 'A copy of the whole database, on this computer. The link lasts :count minute.', 'A copy of the whole database, on this computer. The link lasts :count minutes.')}
+            </span>
+            {error && (
+                <p role="alert" className="basis-full text-sm text-danger">
+                    {tServer(error)}
+                </p>
+            )}
+        </div>
+    );
+}
+
 /**
  * The job a screen started, followed until it ends: its state, what its
  * command prints as it runs, and what it leaves — one-time secrets, a backup's
@@ -315,6 +349,7 @@ export function JobOverlay({ s }: { s: Screen<any, any> }) {
                             <SecretList>
                                 <Secret label={t('Backup file')} value={job.backup_file} />
                             </SecretList>
+                            {job.backup_download && <BackupDownload s={s} download={job.backup_download} />}
                         </div>
                     )}
 

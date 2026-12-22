@@ -7,7 +7,9 @@ use CipiGui\Screens\Concerns\ManagesAsyncJobs;
 use CipiGui\Services\Access;
 use CipiGui\Services\CipiApiClient;
 use CipiGui\Services\CipiApiException;
+use CipiGui\Support\DumpLinks;
 use CipiGui\Support\Panel;
+use CipiGui\Screens\Attributes\Locked;
 use CipiGui\Screens\Attributes\Title;
 use CipiGui\Screens\Attributes\Url;
 use CipiGui\Support\PublicId;
@@ -107,6 +109,16 @@ class Databases extends Screen
 
     /** Pending backup job: the file it returns is remembered for restore. */
     public ?string $pendingBackup = null;
+
+    /**
+     * The finished backup whose dump can be downloaded: its job, its database,
+     * and what the server says (API 1.64+ / Cipi ≥ 6.0.5) — `allowed` is false
+     * when the panel's token there does not name the dbs-download ability.
+     *
+     * @var array{job: string, database: string, allowed: bool, minutes: int}|null
+     */
+    #[Locked]
+    public ?array $backupDownload = null;
 
     public function mount(): void
     {
@@ -472,8 +484,62 @@ class Databases extends Screen
             return;
         }
 
+        $this->backupDownload = null;
         $this->pendingBackup = $name;
         $this->startJob("Back up {$name}".$this->jobServerSuffix(), fn (CipiApiClient $api) => $api->backupDatabase($name, $engine !== '' ? $engine : null));
+    }
+
+    /**
+     * Download the dump of the backup in the dialog: the server makes a link,
+     * the panel keeps it in the session and the browser is sent to the
+     * panel's own (DbDumpController). What the server refuses is said in the
+     * dialog: a dump over its limit, one no longer there, a token without the ability.
+     */
+    public function downloadBackup(): void
+    {
+        $dump = $this->jobBackupDownload();
+        if ($dump === null || ! $dump['allowed'] || ! $this->serverAllowed(Access::MANAGE, (int) $this->serverId)) {
+            return;
+        }
+
+        $this->resetErrorBag('backupDownload');
+        try {
+            $link = $this->client()->dbDumpLink($this->backupDownload['database'], $this->backupDownload['job']);
+        } catch (CipiApiException $e) {
+            $this->addError('backupDownload', $this->friendlyApiError($e));
+
+            return;
+        }
+
+        $id = DumpLinks::keep((int) $this->serverId, $this->backupDownload['database'], $this->backupDownload['job'], $link);
+        if ($id === null) {
+            $this->addError('backupDownload', 'The server did not give a link to the dump.');
+
+            return;
+        }
+        $this->dispatch('save-file', url: route('cipi-gui.db-dumps.show', ['id' => $id], false));
+    }
+
+    protected function jobBackupDownload(): ?array
+    {
+        $dump = $this->backupDownload;
+
+        return $dump !== null && $this->activeJobStatus === 'completed' && $dump['job'] === $this->activeJobId
+            ? ['allowed' => $dump['allowed'], 'minutes' => $dump['minutes']]
+            : null;
+    }
+
+    /** Asked once a backup has finished: nothing is offered by a server that cannot do it. */
+    protected function offerBackupDownload(string $database): void
+    {
+        try {
+            $limits = $this->client()->dbDumpLimits();
+        } catch (CipiApiException) {
+            return; // No route (API before 1.64), a 503 (Cipi before 6.0.5): the path in the dialog, as before.
+        }
+        if ($limits !== null) {
+            $this->backupDownload = ['job' => (string) $this->activeJobId, 'database' => $database, 'allowed' => $limits['allowed'], 'minutes' => max(1, (int) ($limits['link_minutes'] ?? 5))];
+        }
     }
 
     public function openRestore(string $name, string $engine = '', int|string $serverId = 0): void
@@ -485,7 +551,7 @@ class Databases extends Screen
         $this->resetErrorBag();
         $this->restoreName = $name;
         $this->restoreEngine = $engine !== '' ? $engine : null;
-        $this->restoreFile = $this->rememberedBackups()[$name] ?? '/home/cipi/backups/';
+        $this->restoreFile = $this->rememberedBackups()[$name] ?? '/var/log/cipi/backups/'; // where cipi db backup saves
         $this->restoreConfirmation = '';
         $this->restoreMode = 'file';
         $this->featuresOf((int) $this->serverId); // can this server take an upload?
@@ -590,6 +656,7 @@ class Databases extends Screen
             $all = session('cipi_gui_db_backups', []);
             $all[$this->serverId][$this->pendingBackup] = $file;
             session(['cipi_gui_db_backups' => $all]);
+            $this->offerBackupDownload($this->pendingBackup);
         }
         $this->pendingBackup = null;
 

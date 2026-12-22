@@ -352,6 +352,33 @@ function handle(string $method, string $route, array $body, array $query, string
         return [200, ['data' => ['deleted' => true]]];
     }
 
+    // The dump of a finished backup, downloaded (API 1.64+): a link, then the file at it. On staging the panel's
+    // token does not name dbs-download, as every token made before it.
+    if ($method === 'GET' && $r('/dbs/dumps/limits')) {
+        return [200, ['data' => ['allowed' => $profile !== 'staging', 'ability' => 'dbs-download', 'max_size' => 1073741824, 'link_minutes' => 5]]];
+    }
+    if ($method === 'POST' && $r('/dbs/([a-z0-9_]+)/dumps/([0-9a-f-]{36})/link')) {
+        if ($profile === 'staging') {
+            throw new DemoHttpError(403, 'This token cannot download database dumps. Full access does not cover it: the token has to name the ability dbs-download — cipi api token create --name=<name> --full-access --abilities=dbs-download');
+        }
+        $file = basename((string) (jobView($state, $p(2))['result']['file'] ?? ''));
+        if ($file === '') {
+            throw new DemoHttpError(404, 'Backup not found');
+        }
+
+        return [201, ['data' => ['url' => "http://demo.invalid/api/dbs/{$p(1)}/dumps/{$p(2)}?expires=".(time() + 300).'&token=1&signature=demo', 'filename' => $file, 'size' => strlen(demoDump($p(1))), 'expires_at' => gmdate('c', time() + 300)]]];
+    }
+    if ($method === 'GET' && $r('/dbs/([a-z0-9_]+)/dumps/([0-9a-f-]{36})')) {
+        if (($query['signature'] ?? '') !== 'demo' || (int) ($query['expires'] ?? 0) < time()) {
+            throw new DemoHttpError(403, 'This link is not valid any more. Ask for a new one.');
+        }
+        $dump = demoDump($p(1));
+        header('Content-Type: application/gzip');
+        header('Content-Length: '.strlen($dump));
+        echo $dump;
+        exit;
+    }
+
     // A database shown as an app's (cipi db link): a label kept with the database, nothing written to the app.
     if ($r('/dbs/([a-z0-9_]+)/link') && in_array($method, ['POST', 'DELETE'], true)) {
         $engine = $body['engine'] ?? ($query['engine'] ?? null);
@@ -2352,6 +2379,14 @@ function dispatchJob(array &$state, string $profile, string $type, array $params
     return ['job_id' => $id, 'status' => 'pending'];
 }
 
+/** The dump of a demo database: the same bytes every time, a table and a few rows. */
+function demoDump(string $name): string
+{
+    $rows = implode(",\n", array_map(fn (int $i) => "({$i}, 'demo {$i}')", range(1, 200)));
+
+    return (string) gzencode("-- Cipi demo: {$name}\nCREATE TABLE items (id INT PRIMARY KEY, name VARCHAR(60));\nINSERT INTO items VALUES\n{$rows};\n", 6);
+}
+
 function jobView(array &$state, string $id): array
 {
     if (! isset($state['jobs'][$id])) {
@@ -2683,10 +2718,11 @@ function runJob(array &$s, string $type, array $p): array
             return [true, "→ Creating database '{$name}' on ".engineLabel($engine)."...\n\n  Engine: {$engine}  Database: {$name}  User: {$name}  Password: {$pass}\n  URL: {$url}\n\n✓ Database created", ['engine' => $engine, 'database' => $name, 'user' => $name, 'password' => $pass, 'url' => $url]];
 
         case 'db-backup':
-            $file = '/home/cipi/backups/'.$p['name'].'_'.gmdate('Y-m-d_Hi').'.sql.gz';
+            $engine = ($p['engine'] ?? null) ?: 'mariadb';
+            $file = "/var/log/cipi/backups/{$engine}_{$p['name']}_".gmdate('Ymd_His').'.sql.gz';
             $s['backups'][$p['name']] = $file;
 
-            return [true, "→ Backing up '{$p['name']}'...\n  ✓ Dump compressed (gzip -6)\n  Backup: {$file}\n\n✓ Backup completed", ['file' => $file]];
+            return [true, "→ Backing up '{$p['name']}' ({$engine})...\n✓ Saved: {$file} (4.0K)", ['file' => $file]];
 
         case 'db-restore':
             $from = empty($p['uploaded']) ? $p['file'] : 'the uploaded dump '.basename($p['file']);

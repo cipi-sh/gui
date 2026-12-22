@@ -6,6 +6,7 @@ use CipiGui\Http\Controllers\Auth\LoginController;
 use CipiGui\Http\Controllers\Auth\PasskeyController;
 use CipiGui\Http\Controllers\Auth\SsoController;
 use CipiGui\Http\Controllers\Auth\TwoFactorController;
+use CipiGui\Http\Controllers\DbDumpController;
 use CipiGui\Http\Controllers\DbUploadController;
 use CipiGui\Http\Controllers\ScreenController;
 use CipiGui\Http\Controllers\ServerSwitchController;
@@ -81,6 +82,8 @@ Route::middleware(['auth', 'cipi-gui.2fa'])->group(function () {
     Route::post('/databases/uploads', [DbUploadController::class, 'start'])->name('cipi-gui.db-uploads.start');
     Route::post('/databases/uploads/{id}/chunks', [DbUploadController::class, 'chunk'])->name('cipi-gui.db-uploads.chunk')->whereUuid('id');
     Route::delete('/databases/uploads/{id}', [DbUploadController::class, 'cancel'])->name('cipi-gui.db-uploads.cancel')->whereUuid('id');
+    // The dump of a finished backup, from a server to the browser (API 1.64+ / Cipi ≥ 6.0.5).
+    Route::get('/databases/dumps/{id}', DbDumpController::class)->name('cipi-gui.db-dumps.show')->whereUuid('id');
     Route::get('/settings', [ScreenController::class, 'page'])->defaults('screen', 'settings')->name('cipi-gui.settings');
 
     // What is done on a page: its screen's signed state, what changed, the method to call (see ScreenController).

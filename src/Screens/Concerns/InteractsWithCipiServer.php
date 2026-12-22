@@ -168,6 +168,8 @@ trait InteractsWithCipiServer
         return match (true) {
             $message === 'Server Error' || str_starts_with($message, 'API request failed with status 500') => 'Panel API error (HTTP 500). On the managed server run: sudo cipi self-update && sudo cipi api update',
             $e->getStatusCode() === 401 => 'The server rejected the API token (401). Update it under Connections, or create a new one with sudo cipi api token create.',
+            // An ability full access does not cover: the API's own words say how to have it.
+            $e->getStatusCode() === 403 && str_contains($message, '--full-access --abilities=') => $message,
             $e->getStatusCode() === 403 && ($message === 'Invalid ability provided.' || str_contains(strtolower($message), 'ability')) => 'This token is missing the ability for that action (403). Recreate it with the full ability list from the docs.',
             $e->getStatusCode() === 403 && str_contains($message, 'IP not allowed') => $message.' — add this panel to the API IP whitelist on the server (sudo cipi api ip-whitelist).',
             default => $message,

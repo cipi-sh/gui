@@ -1894,6 +1894,45 @@ class CipiApiClient
         $this->delete('/dbs/uploads/'.rawurlencode($uploadId));
     }
 
+    // The dump of a finished backup, downloaded (API 1.64+ / Cipi ≥ 6.0.5): a link, then the file at it.
+
+    /** @return array{allowed: bool, ability: string, max_size: int, link_minutes: int}|null null when the server has no download */
+    public function dbDumpLimits(): ?array
+    {
+        $data = $this->get('/dbs/dumps/limits')['data'] ?? null;
+
+        return is_array($data) && is_bool($data['allowed'] ?? null) ? $data : null;
+    }
+
+    /** A link to the dump that the backup job $jobId of $name left. @return array{url: string, filename: string, size: int, expires_at: string} */
+    public function dbDumpLink(string $name, string $jobId): array
+    {
+        return $this->post('/dbs/'.rawurlencode($name).'/dumps/'.rawurlencode($jobId).'/link')['data'] ?? [];
+    }
+
+    /**
+     * Open the dump at $path (DumpLinks): its bytes as they arrive, never the
+     * whole of it in memory. The time limit is for a server that stops
+     * sending, and a redirect is not followed: the file is on that server.
+     */
+    public function openDbDump(string $path): \Psr\Http\Message\StreamInterface
+    {
+        try {
+            $response = self::configure(Http::createPendingRequest(), $this->server)
+                ->withOptions(['stream' => true, 'allow_redirects' => false, 'read_timeout' => 60])
+                ->timeout(300)
+                ->get($this->server->api_url.$path);
+        } catch (ConnectionException $e) {
+            throw new CipiApiException('Unable to connect to server. Check the URL and network.', 503, ['connection' => $e->getMessage()], $e);
+        }
+        if ($response->status() !== 200) {
+            $this->handle($response);
+            throw new CipiApiException('The server did not send the dump.', 502);
+        }
+
+        return $response->toPsrResponse()->getBody();
+    }
+
     /** Restore a database from a dump uploaded with startDbUpload()/sendDbUploadChunk() (async job). */
     public function restoreDatabaseFromUpload(string $name, string $uploadId, ?string $engine = null): array
     {
