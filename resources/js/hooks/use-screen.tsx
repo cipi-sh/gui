@@ -162,6 +162,15 @@ export function useScreen<S = Record<string, any>, D = Record<string, any>>(init
             if (event.name === 'notify') {
                 notify(event.params.type, event.params.message);
             }
+            // A file too large to come with the answer (a database's dump): the browser fetches it, from the panel itself.
+            if (event.name === 'save-file' && typeof event.params.url === 'string' && /^\/(?!\/)/.test(event.params.url)) {
+                const link = document.createElement('a');
+                link.href = event.params.url;
+                link.download = '';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+            }
             emit(event.name, event.params ?? {});
             window.dispatchEvent(new CustomEvent(`cipi:${event.name}`, { detail: event.params ?? {} }));
         }

@@ -2,6 +2,29 @@
 
 Versions 2.2.2 and earlier are not listed here: see the Git history.
 
+## [Unreleased]
+
+## [5.3.0] — 2026-12-22
+
+**The dump of a backup, on your computer** (cipi-sh/cipi#642): **Databases → Backup** says where the dump is on the server, and now has a **Download** next to it. For Cipi 6.0.5 and cipi/api 1.64; on an older server the dialog is as it was.
+
+### Added
+
+- **Download the dump of a finished backup**, for who manages the server. The file goes from the server to the browser through the panel, a piece at a time: a dump of 57 MB took 1 MB of memory. The address is good for the account that asked, for 5 minutes. The server refuses a dump over 1 GB and the dialog says so, with the path to copy it from.
+- **It is off until the server says otherwise.** The panel's token on that server has to name the `dbs-download` permission, and full access does not cover it: no server you have connected gives its databases out because the panel was updated. Without it the dialog has the command that makes such a token; put it in **Servers → Edit or rotate token**.
+
+### Fixed
+
+- The Backup button and the Restore dialog named `/home/cipi/backups` as the folder of the dumps. `cipi db backup` saves them in `/var/log/cipi/backups`.
+
+### Changed
+
+- From Cipi 6.0.5 a server installs the releases of the panel, not the tip of `main`: what is merged here reaches a panel with the next release.
+
+### Tests
+
+- `tests/Feature/DbDumpTest.php` (9): the dump byte for byte, at the panel's address and never the server's; a token without the permission, an older server, a dump over the limit, an answer that is not a link; another session, five minutes later, another role, signed out. PHPUnit 640. `dev/smoke/databases.py` downloads one in a real browser.
+
 ## [5.2.0] — 2026-12-21
 
 **A server and an account are named by their UUID**, wherever the panel shows them: `/server/1` became `/server/3f2a…`, `?server=2` became `?server=9c1e…`. The numbers told how many servers there are and which came first. Nothing that was there before stops working.

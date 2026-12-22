@@ -348,7 +348,7 @@ function RestoreDialog({ s }: { s: S }) {
                     <ModalBody className="grid gap-4">
                         {warning}
                         <Field label={t('Dump file on the server')} htmlFor="restore-file" error={s.error('restoreFile')} hint={tx('A `.sql.gz` created by Backup or `sudo cipi db backup`.')}>
-                            <Input id="restore-file" className="font-mono" value={st.restoreFile ?? ''} onChange={(e) => s.set('restoreFile', e.target.value)} placeholder={`/home/cipi/backups/${name}_2026-10-07_0300.sql.gz`} />
+                            <Input id="restore-file" className="font-mono" value={st.restoreFile ?? ''} onChange={(e) => s.set('restoreFile', e.target.value)} placeholder={`/var/log/cipi/backups/mariadb_${name}_20261007_030000.sql.gz`} />
                         </Field>
                         {confirm(false)}
                     </ModalBody>
@@ -372,7 +372,7 @@ function RestoreDialog({ s }: { s: S }) {
  */
 function RowActions({ s, db, ask }: { s: S; db: Row; ask: ReturnType<typeof useConfirm>['ask'] }) {
     const actions = [
-        { key: 'backup', icon: Download, label: t('Backup'), title: t('Back up :name: a dump in /home/cipi/backups', { name: db.name }), aria: t('Back up :name', { name: db.name }), run: () => void s.call('backup', db.name, db.engine, db.server_id) },
+        { key: 'backup', icon: Download, label: t('Backup'), title: t('Back up :name: a dump in /var/log/cipi/backups', { name: db.name }), aria: t('Back up :name', { name: db.name }), run: () => void s.call('backup', db.name, db.engine, db.server_id) },
         { key: 'restore', icon: Upload, label: t('Restore'), title: t('Restore :name from a dump', { name: db.name }), aria: t('Restore :name', { name: db.name }), run: () => void s.call('openRestore', db.name, db.engine, db.server_id) },
         {
             key: 'password',

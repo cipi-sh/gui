@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Browser checks of the Databases page on the demo API.   dev/smoke/databases.py"""
 import asyncio
+import re
 from playwright.async_api import expect
 from common import BASE, check, done, signed_in
 
@@ -94,6 +95,24 @@ async def main():
         await page.get_by_role('dialog').get_by_role('button', name='Remove the link').click()
         await expect(row.get_by_text('linked', exact=True)).to_have_count(0, timeout=8000)
         check('databases: and the link is removed', True)
+
+        # A backup: where its dump is, and the dump itself on this computer — where the panel's token may.
+        await page.goto(BASE + '/databases', wait_until='networkidle')
+        await page.get_by_role('button', name='Back up analytics').click()
+        dialog = page.get_by_role('dialog')
+        await expect(dialog.get_by_text('The dump is on the server')).to_be_visible(timeout=20000)
+        async with page.expect_download(timeout=15000) as coming:
+            await dialog.get_by_role('button', name='Download').click()
+        download = await coming.value
+        with gzip.open(await download.path()) as f:
+            text = f.read().decode()
+        check('databases: the dump of a backup is downloaded, whole', re.fullmatch(r'mariadb_analytics_\d{8}_\d{6}\.sql\.gz', download.suggested_filename) and text.startswith('-- Cipi demo: analytics') and text.rstrip().endswith(';'), download.suggested_filename)
+        check('databases: … and the dialog is still there', await dialog.get_by_text('The dump is on the server').count() == 1)
+        await dialog.get_by_role('button', name='Done').click()
+        await page.locator('tbody tr', has_text='staging').first.get_by_role('button', name=re.compile('^Back up ')).click()
+        await expect(dialog.get_by_text('has to name the dbs-download permission')).to_be_visible(timeout=20000)
+        check('databases: a token without the permission: what to run, and no button', await dialog.get_by_role('button', name='Download').count() == 0 and await dialog.get_by_text('--abilities=dbs-download').count() == 1)
+        await dialog.get_by_role('button', name='Done').click()
 
         # A new password is asked twice: the row's button, then the confirmation.
         await page.get_by_role('button', name='New password for analytics').click()

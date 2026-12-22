@@ -255,7 +255,7 @@ return [
             ['engine' => 'pgsql', 'name' => 'shopapi', 'user' => 'shopapi', 'size' => '311.52 MB'],
         ],
         'backups' => [
-            'shop' => '/home/cipi/backups/shop_'.$date($now - $day).'_0300.sql.gz',
+            'shop' => '/var/log/cipi/backups/mariadb_shop_'.gmdate('Ymd', $now - $day).'_030000.sql.gz',
         ],
         'ssh_keys' => [
             ['id' => 1, 'type' => 'ssh-ed25519', 'comment' => 'alice@laptop', 'fingerprint' => 'SHA256:mF1v8Yt3x0uN6sQ2pZr9kL4wH7cJ5eB1aD3gR8tV2yU', 'current_session' => true],

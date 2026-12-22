@@ -12,7 +12,7 @@ Instructions for AI coding agents (Claude Code, Cursor, Copilot…) and for peop
 | --- | --- |
 | Stack | PHP ^8.3, Laravel 12 and 13, Inertia + React + TypeScript, Vite, Tailwind, Radix |
 | Default branch | `main` — branch from it, open pull requests against it, never push to it |
-| Release | **Every merge into `main` reaches the panels the same night**: servers install the tip of `main`, not a tag. A release is a pull request that runs `python3 .github/scripts/changelog.py release`: on merge, the release workflow tags `X.Y.Z`. |
+| Release | **A release reaches the panels the same night; a merge into `main` does not**: from Cipi 6.0.5 servers install the highest tag `X.Y.Z` (an older core takes the tip of `main`). A release is a pull request that runs `python3 .github/scripts/changelog.py release`: on merge, the release workflow tags `X.Y.Z`. |
 | Tests | [Run the tests](#run-the-tests) |
 
 It is one of the ten repositories of the Cipi ecosystem: [cipi](https://github.com/cipi-sh/cipi) (the core), [website](https://github.com/cipi-sh/website), [api](https://github.com/cipi-sh/api), [gui](https://github.com/cipi-sh/gui), [cli](https://github.com/cipi-sh/cli), [sdk](https://github.com/cipi-sh/sdk), [cache-wp](https://github.com/cipi-sh/cache-wp), [cache-php](https://github.com/cipi-sh/cache-php), [agent](https://github.com/cipi-sh/agent), [whmcs](https://github.com/cipi-sh/whmcs). The core is the source of truth: the API calls `sudo cipi …`; the panel, the SDK, cipi-cli and WHMCS call the API; the website documents all of it.

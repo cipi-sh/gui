@@ -208,6 +208,7 @@ trait ManagesAsyncJobs
             'poll_ms' => (int) config('cipi-gui.job_poll_interval_ms', 1500),
             'secrets' => $this->jobSecrets(),
             'backup_file' => $this->jobBackupFile(),
+            'backup_download' => $done ? $this->jobBackupDownload() : null,
             'live_lines' => $this->jobLiveLines(),
             'published' => $this->jobDeployPublished(),
             'repository' => $done ? $this->jobRepositoryAccess() : null,
@@ -233,6 +234,17 @@ trait ManagesAsyncJobs
     public function jobBackupFile(): ?string
     {
         return app(JobOutputParser::class)->backupFile($this->activeJobResult ?? []);
+    }
+
+    /**
+     * Whether that dump can be downloaded from here, for the screen that makes
+     * backups (Databases); null on every other, and on a server that has no download.
+     *
+     * @return array{allowed: bool, minutes: int}|null
+     */
+    protected function jobBackupDownload(): ?array
+    {
+        return null;
     }
 
     /**
