@@ -1,0 +1,4 @@
+{
+  "changelog": "CHANGELOG.md",
+  "stamps": [{"file": "src/Support/Theme.php", "pattern": "public const VERSION = '([^']+)';"}]
+}

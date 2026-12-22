@@ -2,7 +2,9 @@ name: screenshots
 
 # The panel's documentation screenshots (docs/screenshots), taken on the demo
 # by dev/screenshots.py with the runner's Chrome — for when no machine with a
-# Chrome is at hand. The changed files are committed to the branch it ran on.
+# Chrome is at hand. The changed files are committed to the branch it ran on;
+# run on main, which takes pull requests only, they go to a branch of their
+# own (docs/screenshots-<run>), to open a pull request from.
 #
 #   Actions → screenshots → Run workflow        (an empty list: every shot)
 #   a push with [screenshots] in its message    ([screenshots a b]: only a and b)
@@ -30,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -107,6 +109,16 @@ jobs:
             echo "Nothing changed."
             exit 0
           fi
+          branch="${GITHUB_REF_NAME}"
+          if [ "$branch" = main ]; then
+            branch="docs/screenshots-${GITHUB_RUN_ID}"
+            git switch -c "$branch"
+          fi
           git commit -m "Screenshots: ${{ steps.which.outputs.shots || 'all' }}, from the demo"
-          git pull --rebase origin "${GITHUB_REF_NAME}"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          if [ "$branch" = "${GITHUB_REF_NAME}" ]; then
+            git pull --rebase origin "$branch"
+          fi
+          git push origin "HEAD:${branch}"
+          if [ "$branch" != "${GITHUB_REF_NAME}" ]; then
+            echo "::notice::The screenshots are on the branch ${branch}: open a pull request from it into main."
+          fi

@@ -1,5 +1,7 @@
 # Changelog
 
+Versions 2.2.2 and earlier are not listed here: see the Git history.
+
 ## [5.2.0] — 2026-12-21
 
 **A server and an account are named by their UUID**, wherever the panel shows them: `/server/1` became `/server/3f2a…`, `?server=2` became `?server=9c1e…`. The numbers told how many servers there are and which came first. Nothing that was there before stops working.
@@ -1289,7 +1291,3 @@ A redesign of the whole panel around the Cipi "paper" design system, aligned wit
 
 - The unused `JobMonitor` component and the per-page server selectors (replaced by the header switcher).
 - `stubs/cipi-cli/` — `cipi gui` lives in [cipi-sh/cipi](https://github.com/cipi-sh/cipi/blob/master/lib/gui.sh); see `docs/CIPI_CLI.md`.
-
-## [2.2.2] and earlier
-
-See the Git history.
