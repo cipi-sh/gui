@@ -473,6 +473,16 @@ function handle(string $method, string $route, array $body, array $query, string
         return [202, dispatchJob($state, $profile, 'php-ini-unset', ['keys' => demoIniKeys($body['keys'] ?? $query['keys'] ?? null)])];
     }
 
+    // The commands that give access to the server (API 1.65 / Cipi 6.1.0): on for fra1, off for nyc1; staging runs an older Cipi.
+    // CIPI_DEMO_ACCESS=kept|off|on: the same for every server.
+    $access = getenv('CIPI_DEMO_ACCESS') ?: ($s['access_commands'] ?? null);
+    if ($access !== null && $method === 'GET' && $r('/access-commands')) {
+        return [200, ['data' => ['supported' => true, 'enabled' => $access !== 'off', 'chosen' => $access !== 'kept', 'change' => 'sudo cipi api access-commands on|off']]];
+    }
+    if ($access === 'off' && (($method === 'POST' && $r('/(ssh/keys|zt/mesh|sync/trust|sync/push)')) || ($method === 'GET' && $r('/backups/key')) || ($method !== 'GET' && $r('/backups/destinations(/(?!test$)[a-z0-9-]+)?')))) {
+        return [403, ['message' => 'This gives access to the server, and the panel may not do it here.', 'error' => 'This gives access to the server, and the panel may not do it here.', 'code' => 'access_commands_off', 'command' => 'sudo cipi …']];
+    }
+
     // Node runtimes
     if ($method === 'GET' && $r('/node')) {
         return [200, ['data' => $s['node']]];

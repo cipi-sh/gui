@@ -353,6 +353,7 @@ return [
             ['engine' => 'valkey', 'databases' => [['name' => 'db0', 'size_mb' => null, 'keys' => 18422], ['name' => 'db1', 'size_mb' => null, 'keys' => 240]], 'on_disk_mb' => 41.2, 'memory_mb' => 96.4, 'note' => null],
             ['engine' => 'meilisearch', 'databases' => [['name' => 'shop_products', 'size_mb' => 184.6, 'documents' => 12840]], 'on_disk_mb' => 412.0, 'memory_mb' => null, 'note' => null],
         ],
+        'access_commands' => 'on',
         'ip_whitelist' => [
             'allow_all' => false, 'entries' => ['203.0.113.10', '198.51.100.0/28'],
             'file' => '/etc/cipi/api-ip-whitelist', 'client_ip' => '203.0.113.10',
@@ -589,6 +590,7 @@ return [
             ['engine' => 'mariadb', 'databases' => [['name' => 'bakery', 'size_mb' => 58.1], ['name' => 'crm', 'size_mb' => 1146.9], ['name' => 'dentalcare', 'size_mb' => 204.9]], 'on_disk_mb' => 1620.4, 'memory_mb' => null, 'note' => null],
             ['engine' => 'valkey', 'databases' => [['name' => 'db0', 'size_mb' => null, 'keys' => 2210]], 'on_disk_mb' => 6.2, 'memory_mb' => 18.6, 'note' => null],
         ],
+        'access_commands' => 'off',
         'ip_whitelist' => ['allow_all' => true, 'entries' => ['*'], 'file' => '/etc/cipi/api-ip-whitelist', 'client_ip' => '203.0.113.10'],
         'node' => [
             ['major' => '24', 'version' => '24.9.0', 'default' => true, 'apps' => ['portfolio']],

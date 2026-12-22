@@ -1417,6 +1417,17 @@ class CipiApiClient
 
     // ── API client IP whitelist (API 1.31+ / Cipi ≥ 5.0.8) ────────────
 
+    /**
+     * May the panel give access to this server (`cipi api access-commands`):
+     * supported, enabled, chosen. Changed at the server's shell only.
+     *
+     * @return array<string, mixed>
+     */
+    public function accessCommands(): array
+    {
+        return $this->get('/access-commands')['data'] ?? [];
+    }
+
     public function getIpWhitelist(): array
     {
         return $this->get('/ip-whitelist')['data'] ?? [];

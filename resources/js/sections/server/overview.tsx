@@ -2,6 +2,8 @@ import { Link } from '@inertiajs/react';
 import { ArrowRight, CircleCheck } from 'lucide-react';
 
 import { Detail, Details } from '@/components/details';
+import { Notice } from '@/components/notice';
+import { ServerCommand } from '@/components/on-the-server';
 import { Cards, Copyable, Dot, Meter, Section, TableActions } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -44,6 +46,23 @@ export function Overview({ s, ask }: SectionProps) {
 
     return (
         <div className="grid gap-4">
+            {/* On because it was before the update, not because somebody wants it: asked until somebody says. */}
+            {d.canManage && st.accessCommands?.supported && st.accessCommands.enabled && !st.accessCommands.chosen && (
+                <Notice
+                    type="warn"
+                    title={t('This panel may give access to this server')}
+                    actions={
+                        <Button variant="outline" size="sm" onClick={() => go('ip')}>
+                            {t('What it may do')}
+                        </Button>
+                    }
+                >
+                    <p>{t('It can add SSH keys, send apps elsewhere, join a mesh network and change where backups go — so whoever takes over the panel, or its token, can too. Turn that off at the shell of the server, unless you use it from here:')}</p>
+                    <div>
+                        <ServerCommand command="sudo cipi api access-commands off" />
+                    </div>
+                </Notice>
+            )}
             <Cards cols={3}>
                 <Section title={t('System')}>
                     <Details>

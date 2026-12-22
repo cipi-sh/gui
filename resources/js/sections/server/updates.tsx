@@ -3,6 +3,7 @@ import { Check as CheckIcon, ExternalLink, ShieldCheck } from 'lucide-react';
 import { Detail, Details, NativeSelect } from '@/components/details';
 import { Field } from '@/components/field';
 import { Notice } from '@/components/notice';
+import { accessOff } from '@/components/on-the-server';
 import { Cards, Section } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -118,6 +119,11 @@ export function Updates({ s }: SectionProps) {
                             </NativeSelect>
                         </Field>
 
+                        {can && accessOff(st) && (
+                            <p className="text-xs leading-relaxed text-muted-foreground">
+                                {tx('From here the updates can only be made stricter. A shorter delay, or the signature check off, is set at the shell of the server: `sudo cipi self-update policy`.')}
+                            </p>
+                        )}
                         {st.upRefused && (
                             <Notice type="danger" title={t('Refused — nothing changed')}>
                                 <span className="break-words">{tServer(st.upRefused)}</span>

@@ -4,6 +4,7 @@ namespace CipiGui\Screens;
 
 use CipiGui\Screens\Concerns\InteractsWithCipiServer;
 use CipiGui\Screens\Concerns\ManagesAsyncJobs;
+use CipiGui\Screens\Concerns\ReadsAccessCommands;
 use CipiGui\Screens\Concerns\ReadsTogether;
 use CipiGui\Screens\Concerns\ManagesAuditTrail;
 use CipiGui\Screens\Concerns\ManagesBackups;
@@ -43,6 +44,7 @@ class ServerManage extends Screen
     use ManagesSync;
     use ManagesUpdatePolicy;
     use ManagesSixServer;
+    use ReadsAccessCommands;
     use ReadsTogether;
 
     public const TABS = [
@@ -361,6 +363,7 @@ class ServerManage extends Screen
         $this->loaded = [];
         $this->unsupportedReason = [];
         $this->tabError = [];
+        $this->accessCommands = null;
         $this->loadTab($this->activeTab);
         $this->dispatch('notify', type: 'info', message: 'Refreshed.');
     }
@@ -490,6 +493,8 @@ class ServerManage extends Screen
             if ($loader) {
                 $this->guard($tab, $loader);
             }
+            // What this section may do to the server itself, and what is done at its shell.
+            $this->loadAccessCommands($tab);
             // Cipi 6: its cards in tabs that were there before, and the lists of a service that is installed.
             $this->sixServerCards($tab);
             $this->sixServerMore($tab);

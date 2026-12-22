@@ -74,6 +74,10 @@ trait ManagesSync
     #[Locked]
     public ?string $syncNote = null;
 
+    /** The target chosen does not take a key from its panel: the page shows the key, to trust there by hand. */
+    #[Locked]
+    public bool $syncTrustByHand = false;
+
     /**
      * The Transfer tab as its page draws it: what can travel, where to, what
      * the last check found, and whether the transfer can start.
@@ -85,7 +89,7 @@ trait ManagesSync
         $server = $this->currentServer();
         $peers = $this->syncPeers();
         $peer = $peers->firstWhere('id', $this->syncPeerId);
-        [$state, $verdict] = \CipiGui\Support\Sync::verdict($this->syncCheck, $peer !== null);
+        [$state, $verdict] = \CipiGui\Support\Sync::verdict($this->syncCheck, $peer !== null && ! $this->syncTrustByHand);
         $all = $this->syncScope !== 'chosen';
         // cipi sync does not recreate Node apps yet: listed, not sent.
         $movable = \CipiGui\Support\Sync::movable($this->syncSourceApps);
@@ -101,6 +105,7 @@ trait ManagesSync
             // The target chosen, as the menu names it: its UUID (5.2.0), '0' for a server that is not in the panel.
             'peerKey' => $this->syncPeerId !== 0 ? (string) PublicId::server($this->syncPeerId) : '0',
             'peer' => $peer ? (string) $peer->name : null,
+            'byHand' => $peer !== null && $this->syncTrustByHand,
             'apps' => array_values(array_map(fn ($item) => [
                 'app' => (string) ($item['app'] ?? ''),
                 'domain' => (string) ($item['domain'] ?? ''),
@@ -185,6 +190,7 @@ trait ManagesSync
         $this->syncPort = '22';
         $this->syncCheck = null;
         $this->syncNote = null;
+        $this->syncTrustByHand = false;
         $this->resetErrorBag();
     }
 
@@ -211,6 +217,7 @@ trait ManagesSync
 
         $this->syncCheck = null;
         $this->syncNote = null;
+        $this->syncTrustByHand = false;
         $peer = $this->syncPeer();
 
         try {
@@ -225,7 +232,10 @@ trait ManagesSync
                         $this->syncTrustedPeerId = $peer->id;
                     }
                 } catch (CipiApiException $e) {
+                    $this->syncTrustByHand = $e->accessOff();
                     $this->syncNote = match (true) {
+                        // Said by the target, not asked: the key may be trusted there already, and the check tells.
+                        $e->accessOff() => null,
                         $e->getStatusCode() === 403 => "The token of {$peer->name} is missing the sync-manage ability: its key could not be added there. Recreate that token from Connections, or trust the key on the server by hand.",
                         in_array($e->getStatusCode(), [404, 405, 503], true) => "{$peer->name} needs an update before the panel can prepare it (sudo cipi self-update && sudo cipi api update there). Until then, trust the key on it by hand.",
                         default => "The key could not be added on {$peer->name}: ".$this->friendlyApiError($e),
