@@ -2,6 +2,7 @@ import { ShieldCheck } from 'lucide-react';
 
 import { Field, FormActions } from '@/components/field';
 import { Notice } from '@/components/notice';
+import { accessOff, OnTheServer, ServerCommand } from '@/components/on-the-server';
 import { Cards, Section, TableActions } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -83,7 +84,9 @@ export function Ssh({ s, ask }: SectionProps) {
             </Section>
 
             <Section title={t('Add a key')}>
-                {can ? (
+                {can && accessOff(st) ? (
+                    <OnTheServer command="sudo cipi ssh add 'ssh-ed25519 AAAA… you@laptop'" />
+                ) : can ? (
                     <form
                         className="grid gap-3"
                         onSubmit={(e) => {
@@ -110,6 +113,36 @@ export function Ssh({ s, ask }: SectionProps) {
     );
 }
 
+/** What the panel may do to the server itself: the switch as the server has it, and the command that changes it. */
+function PanelAccess({ s }: { s: SectionProps['s'] }) {
+    const said = s.state.accessCommands;
+    if (!said?.supported) {
+        return null;
+    }
+
+    return (
+        <Section
+            title={t('What this panel may do to the server')}
+            description={t('Add an SSH key, send apps to another server, join a mesh network, change where backups go, let an address into the API: each is a way in that stays after the panel is closed.')}
+            actions={<Badge variant={said.enabled ? 'medium' : 'success'}>{said.enabled ? t('Allowed') : t('Off')}</Badge>}
+        >
+            <div className="grid gap-3">
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                    {!said.enabled
+                        ? t('Off: whoever takes over this panel, or its token, cannot make themselves a way into the server. Those commands are run at its shell.')
+                        : said.chosen
+                          ? t('Allowed: whoever takes over this panel, or a token with those abilities, can take the server. Turn it off unless you use them from here.')
+                          : t('Allowed because it was before the last update: nobody has chosen it. Turn it off unless you use them from here — or on, to keep it and end this notice.')}
+                </p>
+                <div className="grid gap-1.5">
+                    <p className="text-xs text-muted-foreground">{t('Changed at the shell of the server only:')}</p>
+                    <ServerCommand command={`sudo cipi api access-commands ${said.enabled ? 'off' : 'on'}`} />
+                </div>
+            </div>
+        </Section>
+    );
+}
+
 /** Server → API access: who may call /api and /mcp on this server. */
 export function ApiAccess({ s, ask }: SectionProps) {
     const st = s.state;
@@ -117,8 +150,11 @@ export function ApiAccess({ s, ask }: SectionProps) {
     const list = st.ipWhitelist ?? {};
     const entries: string[] = Array.isArray(list.entries) ? list.entries : [];
     const mine = list.client_ip ?? null;
+    // From everyone to a list is stricter: the panel's to do. An address let into a list is not.
+    const closed = accessOff(st) && !list.allow_all;
 
     return (
+        <div className="grid gap-4">
         <Cards cols="aside">
             <Section
                 flush
@@ -165,7 +201,9 @@ export function ApiAccess({ s, ask }: SectionProps) {
 
             <Section title={t('Allow an address')}>
                 <div className="grid gap-3">
-                    {can ? (
+                    {can && closed ? (
+                        <OnTheServer command="sudo cipi api ip-whitelist add <address>" />
+                    ) : can ? (
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
@@ -184,7 +222,10 @@ export function ApiAccess({ s, ask }: SectionProps) {
                     ) : (
                         <p className="text-sm text-muted-foreground">{t('Changing the whitelist needs Manage access to this server.')}</p>
                     )}
-                    {can && entries.length > 0 && !list.allow_all && (
+                    {can && accessOff(st) && list.allow_all && (
+                        <p className="text-xs leading-relaxed text-muted-foreground">{tx('The first address closes the API to the others. The next ones are added at the shell of the server: `sudo cipi api ip-whitelist add`.')}</p>
+                    )}
+                    {can && !closed && entries.length > 0 && !list.allow_all && (
                         <FormActions>
                             <Button variant="outline" onClick={() => ask({ title: t('Allow every client IP to call the API?'), confirm: t('Allow all IPs'), run: () => void s.call('allowAllIpWhitelist') })}>
                                 {t('Allow all IPs')}
@@ -195,5 +236,7 @@ export function ApiAccess({ s, ask }: SectionProps) {
                 </div>
             </Section>
         </Cards>
+            <PanelAccess s={s} />
+        </div>
     );
 }

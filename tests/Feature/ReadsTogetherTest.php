@@ -75,7 +75,7 @@ class ReadsTogetherTest extends TestCase
         // Kept: the paths the section read (its keys, and the SSH port card of Cipi 6), not what they answered.
         $key = 'cipi-gui:reads:'.sha1(ServerManage::class.'|'.$this->server->id.'|ssh');
         $kept = Cache::get($key);
-        $this->assertSame(['/ssh/keys', '/ssh/port'], array_column($kept, 0));
+        $this->assertSame(['/ssh/keys', '/access-commands', '/ssh/port'], array_column($kept, 0));
         $this->assertStringNotContainsString('"port"', json_encode($kept));
 
         // The next time, each is asked once still — at once, and taken by its read.

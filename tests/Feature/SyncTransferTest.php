@@ -96,7 +96,7 @@ class SyncTransferTest extends TestCase
             // A target outside the panel: the key to add there.
             ->assertData('tab.sync.peer', null)
             ->assertSet('syncKey.key', self::KEY)->assertSet('syncKey.fingerprint', 'SHA256:0+Op161dtkuC')
-            ->assertPageSays(['{d.peer === null && st.syncKey?.key ? (', 'never passes through this panel'])
+            ->assertPageSays(['{(d.byHand || d.peer === null) && st.syncKey?.key ? (', 'never passes through this panel'])
             // …and the servers of the panel that can send here.
             ->assertListed('tab.sync.from', ['name' => 'clients'])
             ->assertData('tab.sync.state', 'none')

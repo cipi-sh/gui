@@ -5,6 +5,7 @@ import { CheckTiles, Choices } from '@/components/choices';
 import { NativeSelect } from '@/components/details';
 import { Field, Fields, FormActions } from '@/components/field';
 import { Notice } from '@/components/notice';
+import { accessOff, OnTheServer } from '@/components/on-the-server';
 import { Cards, Copyable, Section, Spinner } from '@/components/page';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -88,6 +89,10 @@ export function Sync({ s, ask }: SectionProps) {
             >
                 {!can ? (
                     <p className="text-sm text-muted-foreground">{t('Moving apps needs Manage access to this server.')}</p>
+                ) : accessOff(st) ? (
+                    <OnTheServer command="sudo cipi sync push --host=<target> --import --with-db">
+                        {tx('A transfer sends the apps, databases included, to a server of your choosing, and this server keeps that for its own shell. The target has to trust it first: `sudo cipi sync trust` there, with the key of `sudo cipi sync pubkey` here.')}
+                    </OnTheServer>
                 ) : d.movable === 0 ? (
                     <p className="text-sm text-muted-foreground">
                         {t('This server has no apps to send.')} {d.nodeApps > 0 && t('Its Node apps are not moved by a transfer: create them on the other server — they deploy from Git.')}
@@ -169,9 +174,13 @@ export function Sync({ s, ask }: SectionProps) {
                                     {tx('The address **this server** reaches the target on over SSH — its public IP, or a private or mesh address when the two share a network. The target needs Cipi and room for the apps.')}
                                 </p>
                             </div>
-                            {d.peer === null && st.syncKey?.key ? (
+                            {(d.byHand || d.peer === null) && st.syncKey?.key ? (
                                 <div className="grid gap-2 border bg-muted/40 p-4 text-sm leading-relaxed text-muted-foreground [&_code]:font-mono [&_code]:text-[0.92em] [&_code]:text-foreground/80">
-                                    <p>{tx('A server that is not in this panel has to be told to trust this one. On the target, as root: `sudo cipi sync trust`, and paste this key —')}</p>
+                                    <p>
+                                        {d.byHand
+                                            ? tx(':name takes keys at its own shell only, not from this panel. There: `sudo cipi sync trust`, and paste this key —', { name: <strong>{d.peer}</strong> })
+                                            : tx('A server that is not in this panel has to be told to trust this one. On the target, as root: `sudo cipi sync trust`, and paste this key —')}
+                                    </p>
                                     <Copyable value={st.syncKey.key} label={t('Copy the key')} className="border bg-card px-3 py-2 font-mono text-xs text-foreground" />
                                     <p>{tx('Fingerprint :fingerprint. To take it back later: `sudo cipi sync untrust --key="…"` there.', { fingerprint: <code className="[overflow-wrap:anywhere]">{st.syncKey.fingerprint ?? ''}</code> })}</p>
                                 </div>

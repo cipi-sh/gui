@@ -3,6 +3,7 @@ import { Cloud, Link2, Lock, LockOpen, Share2, Unlink } from 'lucide-react';
 import { Check, Detail, Details, NativeSelect } from '@/components/details';
 import { Field, Fields, FormActions, Optional } from '@/components/field';
 import { Notice } from '@/components/notice';
+import { accessOff, OnTheServer } from '@/components/on-the-server';
 import { Cards, Section, Spinner } from '@/components/page';
 import { Terminal } from '@/components/terminal';
 import { Badge } from '@/components/ui/badge';
@@ -241,6 +242,10 @@ function Mesh({ s, ask }: SectionProps) {
                                 {mesh.route !== null && <Detail label={t('This panel')}>{tServer(mesh.route)}</Detail>}
                             </Details>
                         </>
+                    ) : can && accessOff(s.state) ? (
+                        <OnTheServer command="sudo cipi zt tailscale enable --auth-key=<key>">
+                            {tx('Whoever chooses the network chooses who reaches this server, and this server keeps that for its own shell. Run it there — for NetBird, `sudo cipi zt netbird enable --setup-key=<key>`:')}
+                        </OnTheServer>
                     ) : can ? (
                         <JoinMesh s={s} ask={ask} />
                     ) : (
@@ -304,7 +309,7 @@ function Mesh({ s, ask }: SectionProps) {
                                                 <Button variant="outline" size="sm" disabled={s.isBusy('setMeshSsh')} onClick={() => void s.call('setMeshSsh', false)}>
                                                     {t('Turn off')}
                                                 </Button>
-                                            ) : (
+                                            ) : accessOff(s.state) ? null : (
                                                 <Button
                                                     variant="outline"
                                                     size="sm"
@@ -324,6 +329,7 @@ function Mesh({ s, ask }: SectionProps) {
                                         }
                                     >
                                         {mesh.providerSsh ? t("On: the tailnet's policy says who signs in. With it on, SSH is closed to the world at the server's shell, not from here.") : t("Off: SSH over the network is OpenSSH, with the server's keys.")}
+                                        {!mesh.providerSsh && accessOff(s.state) && <> {tx('Turned on at the shell of the server: `sudo cipi zt tailscale ssh enable`.')}</>}
                                     </MeshSwitch>
                                 )}
                             </ul>

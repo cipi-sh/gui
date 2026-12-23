@@ -4,6 +4,29 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [Unreleased]
 
+## [5.4.0] — 2026-12-23
+
+**A server can keep for its own shell what gives access to it** (#50, proposed by [donniewr](https://github.com/donniewr)). Where it does (`sudo cipi api access-commands off`, the default of a panel installed from now on), the panel shows the command to run there in place of the form. For Cipi 6.1.0 and cipi/api 1.65.
+
+### Added
+
+- **Where the form was, the command to run on the server**, copied with a click: an SSH key (*SSH*), a transfer (*Transfer*), a mesh network and Tailscale SSH (*Zero Trust*), a backup destination and the encryption key (*Backups*), an address let into a restricted API (*API access*). What gives nothing away stays here: a key is removed, a destination tested, a network left, Tailscale SSH turned off, the updates made stricter.
+- ***API access* → What this panel may do to the server**: allowed or off, what that means, and the command that changes it. It is changed at the shell of the server only.
+- **The Overview says when nobody has chosen**: a server that had a panel before its update keeps the commands on until somebody turns them off, or on.
+- **A transfer to a server that takes keys at its shell only**: the panel cannot hand it the key, so the page shows the key and the command to run there, then checks the connection as for a server outside the panel.
+
+A server that does not say (an older Cipi, a token without the ability) has its forms as before; what it refuses is shown with its own words, which name the command.
+
+### Developers
+
+- `CipiApiClient::accessCommands()`, `CipiApiException::accessOff()`, `Screens\Concerns\ReadsAccessCommands` (asked once for the page, again by Refresh); `components/on-the-server.tsx`: `accessOff`, `OnTheServer`, `ServerCommand`.
+- The demo: on for *production*, off for *clients*, an older Cipi on *staging*; `CIPI_DEMO_ACCESS=kept|off|on` for all three.
+
+### Tests
+
+- `AccessCommandsTest` (6): the sections that know it, asked once; a server that does not say; a refusal said with the server's words; a target trusted by hand; someone who only views the server. PHPUnit 646, standalone 480.
+- `dev/smoke/access.py`, in the browser on the demo: each section with the commands on, off and on an older server, and on a phone.
+
 ## [5.3.0] — 2026-12-22
 
 **The dump of a backup, on your computer** (cipi-sh/cipi#642): **Databases → Backup** says where the dump is on the server, and now has a **Download** next to it. For Cipi 6.0.5 and cipi/api 1.64; on an older server the dialog is as it was.

@@ -6,6 +6,7 @@ import { NativeSelect } from '@/components/details';
 import { Field, Fields, FormActions, Optional } from '@/components/field';
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
 import { Notice } from '@/components/notice';
+import { accessOff, OnTheServer } from '@/components/on-the-server';
 import { Empty, Section, Spinner } from '@/components/page';
 import { Secret, SecretList } from '@/components/secret';
 import { Terminal } from '@/components/terminal';
@@ -212,6 +213,8 @@ function Destinations({ s, ask }: SectionProps) {
     const can = s.data.canManage;
     const destinations: Destination[] = d.destinations ?? [];
     const added = d.sftpAdded;
+    // Where archives go is the server's own to say: shown and tested here, changed at its shell.
+    const edits = can && !accessOff(st);
 
     return (
         <Section
@@ -227,12 +230,16 @@ function Destinations({ s, ask }: SectionProps) {
                                 <Signal /> {t('Test all')}
                             </Button>
                         )}
-                        <Button variant="outline" onClick={() => void s.call('openS3Form')}>
-                            <Cloud /> {t('Add an S3 bucket')}
-                        </Button>
-                        <Button variant="outline" onClick={() => void s.call('openSftpForm')}>
-                            <Server /> {t('Add an SFTP server')}
-                        </Button>
+                        {edits && (
+                            <>
+                                <Button variant="outline" onClick={() => void s.call('openS3Form')}>
+                                    <Cloud /> {t('Add an S3 bucket')}
+                                </Button>
+                                <Button variant="outline" onClick={() => void s.call('openSftpForm')}>
+                                    <Server /> {t('Add an SFTP server')}
+                                </Button>
+                            </>
+                        )}
                     </>
                 )
             }
@@ -270,12 +277,12 @@ function Destinations({ s, ask }: SectionProps) {
                                             </Button>
                                         )}
                                         {can && test}
-                                        {can && (
+                                        {edits && (
                                             <Button variant="ghost" size="sm" onClick={() => void s.call(dest.type === 's3' ? 'openS3Form' : 'openSftpForm', dest.name)}>
                                                 <Pencil /> {t('Edit')}
                                             </Button>
                                         )}
-                                        {can && dest.used === 0 && (
+                                        {edits && dest.used === 0 && (
                                             <Button
                                                 variant="ghost"
                                                 size="icon-sm"
@@ -299,8 +306,11 @@ function Destinations({ s, ask }: SectionProps) {
                     })}
                 </div>
 
-                {st.showSftpForm && can && <SftpForm s={s} ask={ask} />}
-                {st.showS3Form && can && <S3Form s={s} ask={ask} />}
+                {can && !edits && (
+                    <OnTheServer command="sudo cipi backup destination add <name>">{tx('Whoever changes a destination can have the archives sent elsewhere, and this server keeps that for its own shell — `add`, `edit` and `remove`:')}</OnTheServer>
+                )}
+                {st.showSftpForm && edits && <SftpForm s={s} ask={ask} />}
+                {st.showS3Form && edits && <S3Form s={s} ask={ask} />}
 
                 {added && (
                     <div className="grid gap-3 border bg-muted/40 p-4">
@@ -687,7 +697,7 @@ function EncryptionKey({ s, ask }: SectionProps) {
             actions={
                 can && (
                     <>
-                        {shown === null ? (
+                        {shown === null && accessOff(s.state) ? null : shown === null ? (
                             <Button variant="outline" onClick={() => ask({ title: t('Show the backup encryption key?'), body: t('The server logs it and notifies its owner.'), confirm: t('Show the key'), run: () => void s.call('showBackupKey') })}>
                                 <KeyRound /> {t('Show the key')}
                             </Button>
@@ -724,6 +734,8 @@ function EncryptionKey({ s, ask }: SectionProps) {
                     </SecretList>
                     <p className="text-xs leading-relaxed text-muted-foreground">{tx('Save it in a password manager, then Hide. To read an archive elsewhere: `openssl enc -d -aes-256-cbc -pbkdf2 -pass file:key.txt -in archive.enc -out archive`.')}</p>
                 </div>
+            ) : can && accessOff(s.state) ? (
+                <OnTheServer command="sudo cipi backup key show">{t('The key reads every encrypted archive, and this server shows it at its own shell only:')}</OnTheServer>
             ) : d.keyOnServer ? (
                 <p className="text-sm text-muted-foreground">{tx('A key is on this server. After a rotation the old keys stay next to it (`.backup_key.<date>`), for the runs made with them.')}</p>
             ) : (

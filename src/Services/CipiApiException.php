@@ -31,6 +31,12 @@ class CipiApiException extends Exception
         return ($this->details['forge_refused'] ?? false) === true;
     }
 
+    /** The server does not let the panel run this one: it is done at its shell (`cipi api access-commands` is off). */
+    public function accessOff(): bool
+    {
+        return ($this->details['access_off'] ?? false) === true;
+    }
+
     public static function fromResponse(int $status, ?array $body = null): self
     {
         $message = $body['error']
@@ -48,6 +54,10 @@ class CipiApiException extends Exception
         // A new deploy key the Git forge did not take (cipi/api 1.62): the way on is `manual`.
         if (is_bool($body['forge_refused'] ?? null)) {
             $details = ($details ?? []) + ['forge_refused' => $body['forge_refused']];
+        }
+        // A command that gives access to the server, off for the panel there (cipi/api 1.65).
+        if ($status === 403 && ($body['code'] ?? null) === 'access_commands_off') {
+            $details = ($details ?? []) + ['access_off' => true];
         }
 
         return new self($message, $status, $details);
