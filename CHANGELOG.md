@@ -4,6 +4,8 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [Unreleased]
 
+## [5.4.0] — 2026-12-23
+
 **A server can keep for its own shell what gives access to it** (#50, proposed by [donniewr](https://github.com/donniewr)). Where it does (`sudo cipi api access-commands off`, the default of a panel installed from now on), the panel shows the command to run there in place of the form. For Cipi 6.1.0 and cipi/api 1.65.
 
 ### Added
