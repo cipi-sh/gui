@@ -20,6 +20,8 @@ Cipi stays CLI-first. The panel is a thin Laravel client of the API, its pages i
 
 > Screenshots in this README come from the bundled demo environment (`./dev/demo.sh`) — a stand-in for the Cipi API with three fictional servers. See [Local development & demo](#local-development--demo).
 
+The **Academy** button in the top bar brings up eight examples alongside the page. A relevant tab opens its own example. The commands are for a test server over SSH. The [videos and exercises](https://cipi.sh/academy#path) open in a separate tab and the panel makes no requests to the Academy while you read.
+
 ## Requirements
 
 - A Cipi server to host the panel — `cipi gui <domain>` provisions everything

@@ -156,7 +156,7 @@ export default function ServerManage({ screen }: { screen: ScreenPayload<Record<
     }
 
     return (
-        <AppLayout title={s.title ?? t('Server')}>
+        <AppLayout title={s.title ?? t('Server')} section={`server.${tab}`}>
             <SectionLayout nav={d.sectionNav} active={tab} onSelect={open}>
                 {header}
 
