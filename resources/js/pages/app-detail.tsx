@@ -221,7 +221,7 @@ export default function AppDetail({ screen }: { screen: ScreenPayload<Record<str
     const noRepository = !head.is_node && !head.is_laravel && app.repository === '';
 
     return (
-        <AppLayout title={s.title ?? app.app}>
+        <AppLayout title={s.title ?? app.app} section={`app.${tab}`}>
             <SectionLayout nav={d.sectionNav} active={tab} onSelect={open}>
                 <PageHeader
                     title={app.app}

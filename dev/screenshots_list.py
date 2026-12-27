@@ -30,6 +30,7 @@ SETUP = [
 
 SHOTS = {
     # ── Fleet ──
+    'academy': dict(path='/apps/shop?server=1&tab=deploy', vw=1180, vh=780, steps=[('css', 'button[aria-label="Cipi Academy"]')], frame=dict(dialog=True), pad=0),
     'dashboard': dict(path='/', vw=1180, frame=dict(main=True), max_h=760),
     'apps': dict(path='/apps', vw=1100, frame=dict(main=True), max_h=1900),
     'apps-lp': dict(path='/apps', vw=1100, frame=dict(main=True), aspect=LP),

@@ -2,6 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { Check, ChevronsUpDown, FileText, LogOut, Menu, Moon, Plus, Settings, Sun, User } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { Academy } from '@/components/academy';
 import { Icon } from '@/components/icon';
 import { Logo } from '@/components/logo';
 import { Button } from '@/components/ui/button';
@@ -89,7 +90,7 @@ type HeaderData = {
     currentServerId: string | null;
 };
 
-function Header({ header, onMenu }: { header: ScreenPayload; onMenu: () => void }) {
+function Header({ header, onMenu, section }: { header: ScreenPayload; onMenu: () => void; section?: string }) {
     const { urls, panel } = usePage<SharedProps>().props;
     const screen = useScreen<Record<string, any>, HeaderData>(header as ScreenPayload<Record<string, any>, HeaderData>);
     const d = screen.data;
@@ -106,7 +107,7 @@ function Header({ header, onMenu }: { header: ScreenPayload; onMenu: () => void 
                 {!d.fleetView && current && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="outline" size="sm" className="max-w-[60vw] gap-2" title={t('Switch server')}>
+                            <Button variant="outline" size="sm" className="max-w-[calc(100vw-13rem)] gap-2 sm:max-w-[40vw]" title={t('Switch server')}>
                                 <span className={cn('size-2 shrink-0', current.error ? 'bg-danger' : 'bg-lime')} />
                                 <span className="hidden text-muted-foreground sm:inline">{t('Server')}</span>
                                 <span className="truncate font-semibold">{current.name}</span>
@@ -141,6 +142,7 @@ function Header({ header, onMenu }: { header: ScreenPayload; onMenu: () => void 
             </div>
 
             <div className="flex items-center gap-1.5">
+                <Academy section={section} />
                 <Button
                     variant="ghost"
                     size="icon-sm"
@@ -190,7 +192,7 @@ function Header({ header, onMenu }: { header: ScreenPayload; onMenu: () => void 
 }
 
 /** The panel behind the sign-in: the navigation on the side, the header, the page. */
-export default function AppLayout({ title, children }: { title?: string | null; children: ReactNode }) {
+export default function AppLayout({ title, children, section }: { title?: string | null; children: ReactNode; section?: string }) {
     const { layout } = usePage<SharedProps>().props;
     const [mobileNav, setMobileNav] = useState(false);
 
@@ -215,7 +217,7 @@ export default function AppLayout({ title, children }: { title?: string | null; 
                 </>
             )}
             <div className="flex min-w-0 flex-1 flex-col">
-                {layout && <Header header={layout.header} onMenu={() => setMobileNav(true)} />}
+                {layout && <Header header={layout.header} section={section} onMenu={() => setMobileNav(true)} />}
                 <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-8 lg:py-8">
                     {children}
                 </main>

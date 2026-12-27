@@ -4,6 +4,10 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [Unreleased]
 
+### Added
+
+- **Cipi Academy** in the top bar (#63). Open a lesson beside an app or server, read a worked example and compare it with a read-only command. Deploy, Previews, Routing, Analytics, Cache, Docker, Storage and Balancers open their own example. Videos and exercises open on cipi.sh only when you follow a link. The panel sends no server names, app names or referring URL.
+
 ## [5.4.0] — 2026-12-23
 
 **A server can keep for its own shell what gives access to it** (#50, proposed by [donniewr](https://github.com/donniewr)). Where it does (`sudo cipi api access-commands off`, the default of a panel installed from now on), the panel shows the command to run there in place of the form. For Cipi 6.1.0 and cipi/api 1.65.
