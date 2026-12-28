@@ -6,7 +6,7 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [5.5.0] — 2026-12-28
 
-**Cipi Academy next to your apps, Hub among the integrations, and the webhook of a custom PHP app with a click.** The webhook, and what the panel says of an app on Hub, are for Cipi 6.2.0 and cipi/api 1.66.
+**Cipi Academy next to your apps, four more integrations you host yourself (Hub, Mario, IndieStats and Newsletter), and the webhook of a custom PHP app with a click.** The webhook, and what the panel says of an app on Hub, are for Cipi 6.2.0 and cipi/api 1.66.
 
 ### Added
 
