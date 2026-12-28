@@ -131,11 +131,11 @@ namespace {
 
     echo "--- every connector\n";
     $all = Connectors::all();
-    $check(array_keys($all) === ['cloudflare', 'digitalocean', 'hetzner', 'aws', 'gcp', 'azure', 'ovh', 'vultr', 'linode', 'scaleway', 'contabo', 'upcloud', 'webdock', 'porkbun', 'gandi', 'namecheap', 'johnny', 'backblaze', 'wasabi', 'postmark', 'mailgun', 'resend', 'boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'aikido', 'hackly', 'hub'], 'thirty connectors, Cloudflare first');
+    $check(array_keys($all) === ['cloudflare', 'digitalocean', 'hetzner', 'aws', 'gcp', 'azure', 'ovh', 'vultr', 'linode', 'scaleway', 'contabo', 'upcloud', 'webdock', 'mario', 'porkbun', 'gandi', 'namecheap', 'johnny', 'backblaze', 'wasabi', 'postmark', 'mailgun', 'resend', 'newsletter', 'boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'indiestats', 'aikido', 'hackly', 'hub'], '33 connectors, Cloudflare first');
     $groups = Connectors::grouped();
     $in = fn (string $cat) => array_map(fn ($e) => $e['connector']->key(), $groups[$cat] ?? []);
     $check(array_keys($groups) === array_keys(Connectors::CATEGORIES), 'Integrations in seven groups: clouds, domains, storage, email, monitoring, security, code');
-    $check($in('storage') === ['johnny', 'backblaze', 'wasabi', 'cloudflare', 'digitalocean', 'aws'] && $in('email') === ['postmark', 'mailgun', 'resend', 'aws'] && $in('monitoring') === ['boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'aws'] && $in('security') === ['aikido', 'hackly'] && $in('code') === ['hub'], 'R2, Spaces and S3 under storage, SES under email, CloudWatch under monitoring, next to the providers of their own');
+    $check($in('storage') === ['johnny', 'backblaze', 'wasabi', 'cloudflare', 'digitalocean', 'aws'] && $in('email') === ['postmark', 'mailgun', 'resend', 'newsletter', 'aws'] && $in('monitoring') === ['boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'indiestats', 'aws'] && $in('security') === ['aikido', 'hackly'] && $in('code') === ['hub'], 'R2, Spaces and S3 under storage, SES under email, CloudWatch under monitoring, next to the providers of their own');
     $check(in_array('cloudflare', $in('dns'), true) && ! in_array('cloudflare', $in('cloud'), true) && str_contains((string) ($groups['storage'][3]['blurb'] ?? ''), 'R2'), 'Cloudflare is a DNS provider, listed with storage for R2 with what it does there');
     foreach ($all as $key => $c) {
         $sections = $c->sections();
@@ -481,6 +481,160 @@ namespace {
     ($tokens->action('delete')->run)($api, ['id' => 9], [], $scope);
     $check($api->sent('DELETE', '/repositories/acme/shop.api/deploy-tokens/9') !== null && $tokens->action('delete')->danger, 'Hub: a deploy token deleted, after a confirmation');
 
+    echo "--- Your own: Mario, IndieStats, Newsletter\n";
+    $mario = Connectors::make('mario');
+    $check(str_contains($threw(fn () => $mario->client(['url' => ' ', 'token' => 'x'])) ?? '', 'address of the Mario panel is missing') && $base($mario->client(['url' => 'db.example.com/', 'token' => 'x'])) === 'https://db.example.com/api', 'Mario: the address as the person types it, its API under /api; without one, no call');
+    $task = fn (string $status, array $more = []) => $more + ['id' => 41, 'kind' => 'backup', 'database' => 'shop', 'status' => $status, 'step' => 'Dumping', 'message' => null, 'percent' => 12, 'created_at' => '2026-12-01T10:00:00Z'];
+    $api = new FakeApi([
+        'GET /databases' => ['data' => [
+            ['name' => 'shop', 'kind' => 'database', 'size' => 1610612736, 'size_limit' => 1073741824, 'over_limit' => true, 'tables' => 48, 'access' => 'list', 'networks' => [['network' => '198.51.100.7', 'note' => 'Office'], '2001:db8::/48']],
+            ['name' => 'blog', 'kind' => 'mirror', 'size' => 512, 'size_limit' => null, 'over_limit' => false, 'tables' => 9, 'access' => 'none', 'networks' => []],
+            ['name' => 'open', 'kind' => 'database', 'size' => 0, 'size_limit' => null, 'over_limit' => false, 'tables' => 0, 'access' => 'any', 'networks' => []]]],
+        'POST /databases/provision' => ['data' => ['database' => ['name' => 'cart'], 'connection' => ['host' => 'db.example.com', 'port' => 3306], 'env' => ['DB_CONNECTION' => 'mariadb', 'DB_HOST' => 'db.example.com', 'DB_PORT' => 3306, 'DB_DATABASE' => 'cart', 'DB_USERNAME' => 'cart', 'DB_PASSWORD' => 'made-by-mario']]],
+        'GET /databases/shop/access' => ['data' => ['access' => 'list', 'networks' => [['network' => '198.51.100.7', 'note' => 'Office'], '2001:db8::/48'], 'users' => ['shop_app' => 'full'], 'panel_users' => []]],
+        'GET /databases/blog/access' => ['data' => ['access' => 'none', 'networks' => [], 'users' => []]],
+        'GET /databases/open/access' => ['data' => ['access' => 'any', 'networks' => [], 'users' => []]],
+        'POST /databases/shop/backups' => ['task' => $task('pending')],
+        'DELETE /databases/shop?backup=1' => ['task' => $task('running')],
+        'GET /databases/shop/backups' => ['data' => [
+            ['id' => 9, 'kind' => 'scheduled', 'size' => 2097152, 'local' => true, 'remote' => ['connection' => 'Backblaze'], 'pinned' => false, 'verified_at' => '2026-12-01T10:00:00Z', 'verify_error' => null, 'expires_at' => '2027-01-15T03:00:00Z', 'created_at' => '2026-12-01T03:00:00Z', 'note' => null],
+            ['id' => 8, 'kind' => 'manual', 'size' => 2097152, 'local' => true, 'remote' => null, 'pinned' => true, 'verified_at' => null, 'verify_error' => 'Table orders is broken', 'expires_at' => null, 'created_at' => '2026-11-01T03:00:00Z', 'note' => 'Before 4.0'],
+            ['id' => 7, 'kind' => 'manual', 'size' => 2097152, 'local' => true, 'remote' => null, 'pinned' => false, 'verified_at' => null, 'verify_error' => null, 'expires_at' => null, 'created_at' => '2026-10-01T03:00:00Z', 'note' => null]]],
+        'POST /databases/shop/restore' => ['task' => $task('pending', ['id' => 42, 'kind' => 'restore'])],
+        'GET /db-users' => ['data' => [
+            ['name' => 'shop_app', 'require_tls' => true, 'locked' => false, 'all_databases' => null, 'databases' => ['shop' => 'full'], 'password_changed_at' => null],
+            ['name' => 'root.ro', 'require_tls' => false, 'locked' => true, 'all_databases' => 'read', 'databases' => [], 'password_changed_at' => null]]],
+        'GET /db-users/shop_app' => ['data' => ['name' => 'shop_app', 'databases' => ['shop' => 'full', 'blog' => 'read']]],
+        'POST /db-users' => ['data' => ['name' => 'reports'], 'connection' => ['host' => 'db.example.com', 'port' => 3306, 'username' => 'reports', 'password' => 'made once', 'tls' => true]],
+        'POST /db-users/shop_app/password' => ['data' => ['name' => 'shop_app'], 'connection' => ['host' => 'db.example.com', 'port' => 3306, 'username' => 'shop_app', 'password' => 'new-one', 'tls' => true, 'database' => 'shop']],
+        'GET /tasks' => ['data' => [$task('running'), $task('failed', ['id' => 40, 'message' => 'No space left'])]],
+        'GET /tasks/41' => ['data' => $task('running', ['log' => ['Dumping 48 tables', 'orders']])],
+        'GET /tasks/40' => ['data' => $task('failed', ['message' => 'No space left'])],
+        'GET /tasks/39' => ['data' => $task('completed', ['message' => 'Copied, 214 MB'])],
+    ]);
+    $check($mario->verify($api) === 'ok · 3 databases' && str_contains($threw(fn () => $mario->verify(new FakeApi(['GET /databases' => ['login' => 'someone']]))) ?? '', 'not a Mario panel'), 'Mario: how many databases the token reaches; another program is not taken for one');
+    $databases = $mario->section('databases');
+    $rows = ($databases->list)($api, []);
+    $cells = $render($databases, $rows);
+    $check($cells[0]['size'] === '1.5 GB / 1.0 GB · full' && array_column($cells, 'access') === ['198.51.100.7, 2001:db8::/48', 'its own server only', 'any address'] && $databases->columns[1]->color($rows[1]) === 'blue', 'Mario: each database with its size, its limit and who may reach it');
+    $out = ($databases->toolbarAction('provision')->run)($api, [], ['name' => 'cart', 'address' => 'Mozart', 'scope' => 'full', 'max_mb' => 512, 'require_tls' => true, 'backups' => true], []);
+    $check(($api->sent('POST', '/databases/provision')['json'] ?? null) === ['name' => 'cart', 'access' => 'list', 'networks' => [['network' => '203.0.113.10', 'note' => 'mozart']], 'user' => ['scope' => 'full', 'require_tls' => true], 'backups' => true, 'size_limit' => 536870912], 'Mario: a database and its user in one call, open to a server of the panel by its name');
+    $check(str_starts_with((string) $out->data, "DB_CONNECTION=mariadb\nDB_HOST=db.example.com\nDB_PORT=3306\nDB_DATABASE=cart\nDB_USERNAME=cart\nDB_PASSWORD=made-by-mario\n") && str_contains((string) $out->data, 'shown once'), 'Mario: the .env of the app, shown once');
+    $alone = new FakeApi(['POST /databases/provision' => ['data' => ['env' => ['DB_HOST' => '127.0.0.1']]]]);
+    ($databases->toolbarAction('provision')->run)($alone, [], ['name' => 'cart', 'address' => null, 'scope' => 'read', 'max_mb' => null, 'require_tls' => false, 'backups' => false], []);
+    $check(($alone->sent('POST', '/databases/provision')['json'] ?? null) === ['name' => 'cart', 'access' => 'none', 'networks' => [], 'user' => ['scope' => 'read', 'require_tls' => false], 'backups' => false], 'Mario: with no server named, the database is open to nobody outside');
+    $out = ($databases->action('allow')->run)($api, $rows[0], ['address' => 'mozart'], []);
+    $check($out === '203.0.113.10 is let in.' && ($api->sent('PUT', '/databases/shop/access')['json'] ?? null) === ['access' => 'list', 'networks' => [['network' => '198.51.100.7', 'note' => 'Office'], '2001:db8::/48', ['network' => '203.0.113.10', 'note' => 'mozart']]], 'Mario: a server let in, the addresses of before kept with their notes');
+    $calls = count(array_filter($api->calls, fn ($c) => $c[0] === 'PUT'));
+    $said = [($databases->action('allow')->run)($api, $rows[0], ['address' => '198.51.100.7'], []), ($databases->action('allow')->run)($api, $rows[2], ['address' => 'mozart'], [])];
+    $check(str_contains($said[0], 'already let in') && str_contains($said[1], 'already accepts any address') && count(array_filter($api->calls, fn ($c) => $c[0] === 'PUT')) === $calls, 'Mario: an address already in, or a database open to any, is left as it is');
+    ($databases->action('allow')->run)($api, $rows[1], ['address' => '203.0.113.9'], []);
+    $check(($api->sent('PUT', '/databases/blog/access')['json'] ?? null) === ['access' => 'list', 'networks' => [['network' => '203.0.113.9']]], 'Mario: the first address opens a database that was closed, to that address only');
+    $fresh = new FakeApi;
+    ($databases->action('addresses')->run)($fresh, $rows[0], ['access' => 'list', 'networks' => "198.51.100.7\nmozart"], []);
+    $check(($fresh->sent('PUT', '/databases/shop/access')['json']['networks'] ?? null) === [['network' => '198.51.100.7', 'note' => 'Office'], ['network' => '203.0.113.10', 'note' => 'mozart']] && str_contains($threw(fn () => ($databases->action('addresses')->run)($fresh, $rows[0], ['access' => 'list', 'networks' => null], [])) ?? '', 'at least one address'), 'Mario: the whole list of addresses, never an empty one by mistake');
+    $out = ($databases->action('who')->run)($api, $rows[0], [], []);
+    $check(str_contains((string) $out->data, "198.51.100.7  Office\n2001:db8::/48\n") && str_contains((string) $out->data, 'shop_app  full'), 'Mario: who gets in, and from where');
+    ($databases->action('limit')->run)($api, $rows[0], ['max_mb' => null], []);
+    $check(($api->sent('PATCH', '/databases/shop')['json'] ?? false) === ['size_limit' => null] && $databases->action('limit')->fields[0]->defaultFor($rows[0]) === 1024, 'Mario: a size limit in MB, and none');
+    $out = ($databases->action('copy')->run)($api, $rows[0], ['note' => null, 'keep_days' => 7, 'verify' => false], []);
+    $check(($api->sent('POST', '/databases/shop/backups')['json'] ?? null) === ['keep_days' => 7] && $out->poll === '41', 'Mario: a copy goes on in the background, to ask about again');
+    $out = ($databases->action('delete')->run)($api, $rows[0], [], []);
+    $check($databases->action('delete')->danger && $out->poll === '41', 'Mario: a database deleted after a confirmation, and only once a last copy is made');
+    $check($mario->poll($api, '41')->poll === '41' && $mario->poll($api, '41')->data === '12% · Dumping' && $mario->poll($api, '39')->message === 'Mario: Copied, 214 MB' && str_contains($threw(fn () => $mario->poll($api, '40')) ?? '', 'No space left') && $threw(fn () => $mario->poll($api, '../me')) === 'That is not a task of Mario.', 'Mario: how the work goes: still running, done, or why not');
+    $copies = $mario->section('copies');
+    $scope = ($databases->action('copies')->scope)($rows[0]);
+    $cells = $render($copies, $list = ($copies->list)($api, $scope));
+    $check($scope === ['database' => 'shop'] && array_column($cells, 'verified') === ['yes', 'no', ''] && array_column($cells, 'expires_at') === ['2027-01-15', 'somebody deletes it', 'somebody deletes it'] && $cells[0]['where'] === 'this server, Backblaze', 'Mario: the copies, where they are, until when, and whether they can be put back');
+    $out = ($copies->action('restore')->run)($api, $list[0], [], $scope);
+    $check(($api->sent('POST', '/databases/shop/restore')['json'] ?? null) === ['backup_id' => 9] && $copies->action('restore')->danger && $out->poll === '42', 'Mario: a copy put back, after a confirmation');
+    $users = $mario->section('users');
+    $rows = ($users->list)($api, []);
+    $check(array_column($render($users, $rows), 'databases') === ['shop (full)', 'all of them (read)'] && ! $users->action('grant')->appliesTo($rows[1]) && $users->action('unlock')->appliesTo($rows[1]) && ! $users->action('lock')->appliesTo($rows[1]), 'Mario: the users of MariaDB and what each one opens');
+    ($users->action('grant')->run)($api, $rows[0], ['database' => 'open', 'scope' => 'append'], []);
+    $sent = $api->sent('PUT', '/db-users/shop_app/grants')['json']['databases'] ?? null;
+    $check((array) $sent === ['shop' => 'full', 'blog' => 'read', 'open' => 'append'], 'Mario: one more database for a user, the ones it has now kept');
+    $closing = new FakeApi(['GET /db-users/shop_app' => ['data' => ['databases' => ['shop' => 'full']]]]);
+    ($users->action('grant')->run)($closing, $rows[0], ['database' => 'shop', 'scope' => 'none'], []);
+    $check(json_encode($closing->sent('PUT', '/db-users/shop_app/grants')['json'] ?? null) === '{"databases":{}}', 'Mario: the last database taken away is an empty object, not a list');
+    $out = ($users->toolbarAction('create')->run)($api, [], ['name' => 'reports', 'database' => 'shop', 'scope' => 'read', 'require_tls' => true], []);
+    $check(json_encode($api->sent('POST', '/db-users')['json'] ?? null) === '{"name":"reports","databases":{"shop":"read"},"require_tls":true}' && str_contains((string) $out->data, "DB_DATABASE=shop\nDB_USERNAME=reports\nDB_PASSWORD=\"made once\""), 'Mario: a user for a database that exists, its password shown once');
+    $out = ($users->action('password')->run)($api, $rows[0], [], []);
+    $check(str_contains((string) $out->data, 'DB_PASSWORD=new-one') && $users->action('password')->confirm !== null, 'Mario: a new password, after saying what it breaks');
+    $tasks = $mario->section('tasks');
+    $rows = ($tasks->list)($api, ['status' => 'running']);
+    $check(($api->sent('GET', '/tasks')['query'] ?? null) === ['status' => 'running', 'per' => 100] && array_column($render($tasks, $rows), 'message') === ['12% · Dumping', 'No space left'] && $tasks->action('cancel')->appliesTo($rows[0]) && ! $tasks->action('cancel')->appliesTo($rows[1]) && ($tasks->action('log')->run)($api, $rows[0], [], [])->data === "Dumping 48 tables\norders", 'Mario: the work in the background, its log, and a stop while it runs');
+
+    $stats = Connectors::make('indiestats');
+    $site = ['key' => '1f9e81d5-d8d4-4fe2-95bc-0d7c546d647b', 'name' => 'Shop', 'allowed_domains' => ['example.com', 'www.example.com'], 'created_at' => '2026-12-01T10:00:00Z',
+        'tracking' => ['script_url' => 'https://stats.example.com/i/1f9e.js', 'snippet' => '<script async src="https://stats.example.com/i/1f9e.js"></script>'], 'links' => ['self' => 'https://stats.example.com/api/v1/sites/1f9e', 'dashboard' => 'https://stats.example.com/sites/1f9e']];
+    $at = '/sites/'.$site['key'];
+    $api = new FakeApi([
+        'GET /me' => ['data' => ['user' => ['name' => 'Ada'], 'token' => ['name' => 'cipi', 'abilities' => ['stats:read']]]],
+        'GET /sites' => fn (array $o) => ($o['query']['page'] ?? 1) === 1 ? ['data' => [$site], 'meta' => ['last_page' => 2, 'total' => 2]] : ['data' => [['key' => 'k2', 'name' => 'Blog'] + $site], 'meta' => ['last_page' => 2, 'total' => 2]],
+        'POST /sites' => ['data' => $site],
+        "GET {$at}/summary" => ['data' => ['totals' => ['visitors' => 4180, 'pageviews' => 15230, 'avg_duration_seconds' => null, 'outbound_clicks' => 3, 'pages_per_visitor' => 3.6], 'previous' => ['totals' => ['visitors' => 3905, 'pageviews' => 14120]]], 'meta' => ['from' => '2026-11-28', 'to' => '2026-12-28', 'timezone' => 'Europe/Rome']],
+        "GET {$at}/realtime" => ['data' => ['active_visitors' => 7, 'pageviews_last_5m' => 12, 'recent' => [['path' => '/checkout', 'country' => 'IT', 'seconds_ago' => 8]]]],
+        "GET {$at}/breakdowns/pages" => ['data' => [['value' => '/', 'pageviews' => 20, 'visitors' => 10]]],
+        "GET {$at}/breakdowns/countries" => ['data' => [['value' => 'IT', 'label' => 'Italy', 'pageviews' => 20, 'visitors' => 10]]],
+        "GET {$at}/goals" => ['data' => [['id' => 4, 'label' => 'Order placed', 'event_name' => 'order', 'conversions' => 9, 'visitors' => 8]]],
+    ]);
+    $check($base($stats->client(['url' => 'stats.example.com', 'token' => 'x'])) === 'https://stats.example.com/api/v1' && $stats->verify($api) === 'ok · Ada · 2 sites' && str_contains($threw(fn () => $stats->verify(new FakeApi(['GET /me' => ['login' => 'x']]))) ?? '', 'not IndieStats'), 'IndieStats: who the token is and how many sites it sees; another program is not taken for it');
+    $sites = $stats->section('sites');
+    $rows = ($sites->list)($api, []);
+    $check(array_column($rows, 'name') === ['Shop', 'Blog'] && $sites->columns[0]->href($rows[0]) === 'https://stats.example.com/sites/1f9e', 'IndieStats: every page of the sites, each one a link to its statistics');
+    $out = ($sites->toolbarAction('create')->run)($api, [], ['name' => 'Shop', 'domains' => "example.com\nwww.example.com"], []);
+    $check(($api->sent('POST', '/sites')['json'] ?? null) === ['name' => 'Shop', 'allowed_domains' => ['example.com', 'www.example.com']] && str_contains((string) $out->data, $site['tracking']['snippet']), 'IndieStats: a new site, with the code for its pages');
+    $out = ($sites->action('visitors')->run)($api, $rows[0], ['range' => '30d'], []);
+    $check(($api->sent('GET', "{$at}/summary")['query'] ?? null) === ['range' => '30d'] && str_contains((string) $out->data, "2026-11-28 – 2026-12-28 (Europe/Rome)\n\nVisitors: 4180  (before: 3905)\n") && str_contains((string) $out->data, "seconds: —\n"), 'IndieStats: the visitors of a period, against the one before');
+    $check(str_contains((string) ($sites->action('now')->run)($api, $rows[0], [], [])->data, "Visitors on the site: 7\nPageviews in the last 5 minutes: 12\n\n8s    /checkout  IT"), 'IndieStats: who is there now');
+    $lists = $stats->section('breakdown');
+    $scope = ($sites->action('breakdown')->scope)($rows[0]);
+    $check($scope[$lists->parentLabel] === 'Shop' && $render($lists, ($lists->list)($api, $scope + ['dimension' => 'countries', 'range' => 'today']))[0]['value'] === 'Italy' && $render($lists, ($lists->list)($api, $scope + ['dimension' => '../../me', 'range' => 'x']))[0]['value'] === '/' && ($api->sent('GET', "{$at}/breakdowns/pages")['query']['range'] ?? '') === '7d', 'IndieStats: pages, sources, countries: only the lists and periods its API has');
+    $goals = $stats->section('goals');
+    ($goals->action('delete')->run)($api, ($goals->list)($api, $scope)[0], [], $scope);
+    ($sites->action('delete')->run)($api, $rows[0], [], []);
+    $check($api->sent('DELETE', "{$at}/goals/4") !== null && $api->sent('DELETE', $at) !== null && $goals->action('delete')->danger && $sites->action('delete')->danger, 'IndieStats: a goal and a site deleted, after a confirmation');
+
+    $news = Connectors::make('newsletter');
+    $message = fn (string $id, string $status, bool $automated = false) => ['id' => $id, 'subject' => 'Sale', 'status' => $status, 'is_automated' => $automated, 'scheduled_at' => '2026-12-30T08:00:00+00:00', 'sent_at' => null];
+    $api = new FakeApi([
+        'GET /user' => ['id' => 1, 'name' => 'Ada', 'email' => 'ada@example.com'],
+        'GET /campaigns' => ['data' => [['id' => 'c1', 'name' => 'Shop news', 'description' => null, 'created_at' => '2026-12-01T10:00:00Z']]],
+        'GET /campaigns/c1/messages' => ['data' => [$message('m1', 'draft'), $message('m2', 'sending'), $message('m3', 'paused'), $message('m4', 'sent'), $message('m5', 'ready', true)]],
+        'GET /campaigns/c1/messages/m4/report' => ['summary' => ['recipients' => 100, 'sent' => 100, 'failed' => 0, 'delivered' => 98, 'unique_opens' => 40, 'open_rate' => 40.8, 'unique_clicks' => 0, 'click_rate' => null], 'links' => [['url' => 'https://example.com', 'unique' => 12, 'total' => 15]]],
+        'GET /campaigns/c1/messages/m1/checklist' => ['blocked' => true, 'items' => [['key' => 'subject', 'level' => 'problem', 'title' => 'No subject.', 'detail' => 'Write one.']]],
+        'POST /campaigns/c1/messages/m2/pause' => ['status' => 'paused', 'pending' => 1320],
+        'GET /subscribers' => ['data' => [['id' => 's1', 'email' => 'bob@example.org', 'name' => null, 'status' => 'confirmed', 'confirmed_at' => null, 'tags' => [['id' => 't1', 'name' => 'Customers'], ['id' => 't2', 'name' => 'Team']]]]],
+        'GET /suppression' => ['suppressed' => true, 'total' => 3],
+        'GET /automations' => ['data' => [['id' => 'a1', 'name' => 'Welcome', 'status' => 'active', 'trigger' => 'event', 'trigger_event' => 'order', 'signing_secret' => 'never-shown', 'people' => ['inside' => 14, 'finished' => 790], 'activated_at' => null]]],
+        'GET /reports/overview' => ['kpis' => ['emails_sent' => ['value' => 4260, 'previous' => 0], 'open_rate' => ['value' => 43.9, 'previous' => null], 'click_rate' => ['value' => null, 'previous' => null]], 'cohorts' => ['active' => 1490]],
+    ]);
+    $refused = fn (int $status) => new FakeApi(['GET /user' => ['name' => 'Ada'], 'GET /campaigns' => fn () => throw new ConnectorException('no', $status)]);
+    $check($base($news->client(['url' => 'https://newsletter.example.com', 'token' => 'x'])) === 'https://newsletter.example.com/api/v1' && $news->verify($api) === 'ok · Ada · 1 campaign' && $news->verify($refused(403)) === 'ok · Ada · 0 campaigns' && $threw(fn () => $news->verify($refused(404))) === 'no' && str_contains($threw(fn () => $news->verify(new FakeApi(['GET /user' => ['name' => 'Ada']]))) ?? '', 'not Newsletter'), 'Newsletter: who the token is; a role without campaigns has the rest, another program is not taken for it');
+    $messages = $news->section('messages');
+    $scope = ($news->section('campaigns')->action('messages')->scope)(['id' => 'c1', 'name' => 'Shop news']);
+    $rows = ($messages->list)($api, $scope);
+    $only = fn (array $row): array => array_values(array_map(fn ($a) => $a->key, array_filter($messages->actions, fn ($a) => $a->appliesTo($row))));
+    $check($scope[$messages->parentLabel] === 'Shop news' && array_map($only, $rows) === [['checklist'], ['report', 'pause'], ['report', 'resume'], ['report'], ['report', 'checklist']] && $render($messages, $rows)[0]['scheduled_at'] === '2026-12-30 08:00', 'Newsletter: the messages of a campaign, each with what its status allows');
+    $report = (string) ($messages->action('report')->run)($api, $rows[3], [], $scope)->data;
+    $check(str_contains($report, "Sent: 100 of 100, 0 failed\nDelivered: 98\nOpened: 40 (40.8%)\nClicked: 0 (—)\n") && str_ends_with($report, '12  https://example.com'), 'Newsletter: the report of a message');
+    $check(str_contains((string) ($messages->action('checklist')->run)($api, $rows[0], [], $scope)->data, "does not send it as it is.\n\n[problem] No subject. Write one."), 'Newsletter: what stops a message from being sent');
+    $check(($messages->action('pause')->run)($api, $rows[1], [], $scope) === 'Paused: 1320 emails still to go.' && $messages->action('resume')->confirm !== null, 'Newsletter: a sending paused, and gone on with after a confirmation');
+    $subscribers = $news->section('subscribers');
+    $check(($subscribers->list)($api, ['q' => ' ', 'status' => '', 'tag_id' => '']) === [] && $api->sent('GET', '/subscribers') === null, 'Newsletter: nobody is asked for until a filter is chosen, its API has no pages');
+    $rows = ($subscribers->list)($api, ['q' => 'bob', 'status' => '', 'tag_id' => 't1']);
+    $check(($api->sent('GET', '/subscribers')['query'] ?? null) === ['q' => 'bob', 'tag_id' => 't1'] && $render($subscribers, $rows)[0]['tags'] === 'Customers, Team' && $subscribers->action('tags')->fields[0]->defaultFor($rows[0]) === ['t1', 't2'], 'Newsletter: subscribers by address and tag');
+    ($subscribers->action('block')->run)($api, $rows[0], [], []);
+    ($subscribers->action('erase')->run)($api, $rows[0], [], []);
+    $check(($api->sent('POST', '/suppression')['json'] ?? null) === ['email' => 'bob@example.org', 'reason' => 'manual'] && ($api->sent('POST', '/subscribers/s1/erase')['json'] ?? null) === ['email' => 'bob@example.org'] && $subscribers->action('block')->danger && $subscribers->action('erase')->danger && $subscribers->action('delete')->danger, 'Newsletter: a person unsubscribed and blocked, or erased, after a confirmation');
+    $check(str_contains((string) ($subscribers->toolbarAction('blocked')->run)($api, [], ['email' => 'bob@example.org'], []), 'is on the suppression list'), 'Newsletter: whether an address is blocked');
+    $automations = $news->section('automations');
+    $cells = $render($automations, $rows = ($automations->list)($api, []));
+    $check($cells[0]['trigger'] === 'the event order arrives' && $cells[0]['people.inside'] === '14' && ! str_contains((string) json_encode($cells), 'never-shown') && $automations->action('pause')->appliesTo($rows[0]) && ! $automations->action('activate')->appliesTo($rows[0]), 'Newsletter: the automations, without their signing secret');
+    $info = ($news->section('overview')->list)($api, []);
+    $check($info['Sent']['Emails'] === 4260 && $info['How people answered']['Opened'] === '43.9%' && $info['How people answered']['Clicked'] === '—' && ($api->sent('GET', '/reports/overview')['query'] ?? null) === ['days' => 30], 'Newsletter: the last 30 days');
+
     echo "--- Storage: Johnny, Backblaze B2\n";
     $johnny = Connectors::make('johnny');
     $api = new FakeApi(['POST /buckets/provision' => ['bucket' => 'b-1', 'region' => 'garage', 'endpoint' => 'https://s3.example.com', 'path_style' => true, 'credentials' => ['access_key_id' => 'GK1', 'secret_access_key' => 'sec'], 'env' => ['AWS_ACCESS_KEY_ID' => 'GK1', 'AWS_SECRET_ACCESS_KEY' => 'sec', 'AWS_DEFAULT_REGION' => 'garage', 'AWS_ENDPOINT_URL' => 'https://s3.example.com']]]);
@@ -651,7 +805,7 @@ namespace {
     $hostApi = new FakeApi($cfAnswers);
     $host = new Cipi\Connectors\Host\Host(fn ($connector, array $credentials) => $credentials['token'] === 'ok' ? $hostApi : throw new Cipi\Connectors\ConnectorException('Invalid token.'));
     $catalog = $host->handle(['id' => 1, 'method' => 'catalog'])['result'] ?? [];
-    $check(count($catalog) === 30 && $catalog[0]['key'] === 'cloudflare' && $catalog[0]['fields'] !== [] && json_encode($catalog) !== false, 'catalog: the 30 connectors as JSON, with the fields of an account');
+    $check(count($catalog) === 33 && $catalog[0]['key'] === 'cloudflare' && $catalog[0]['fields'] !== [] && json_encode($catalog) !== false, 'catalog: the 33 connectors as JSON, with the fields of an account');
     $sections = $host->handle(['id' => 2, 'method' => 'sections', 'params' => ['connector' => 'cloudflare']])['result'] ?? [];
     $byKey = array_column($sections, null, 'key');
     $check(isset($byKey['zones'], $byKey['records']) && $byKey['records']['parent'] === 'zones' && ($byKey['records']['toolbar'][0]['key'] ?? null) === 'create' && json_encode($sections) !== false, 'sections: tabs, child tabs and their forms as data');

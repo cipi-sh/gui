@@ -17,10 +17,13 @@ use Cipi\Connectors\Connectors\GoogleCloud;
 use Cipi\Connectors\Connectors\Hackly;
 use Cipi\Connectors\Connectors\Hetzner;
 use Cipi\Connectors\Connectors\Hub;
+use Cipi\Connectors\Connectors\IndieStats;
 use Cipi\Connectors\Connectors\Johnny;
 use Cipi\Connectors\Connectors\Linode;
 use Cipi\Connectors\Connectors\Mailgun;
+use Cipi\Connectors\Connectors\Mario;
 use Cipi\Connectors\Connectors\Namecheap;
+use Cipi\Connectors\Connectors\Newsletter;
 use Cipi\Connectors\Connectors\OhDear;
 use Cipi\Connectors\Connectors\Ovh;
 use Cipi\Connectors\Connectors\Porkbun;
@@ -56,6 +59,7 @@ final class Connectors
         'contabo' => Contabo::class,
         'upcloud' => UpCloud::class,
         'webdock' => Webdock::class,
+        'mario' => Mario::class,
         'porkbun' => Porkbun::class,
         'gandi' => Gandi::class,
         'namecheap' => Namecheap::class,
@@ -65,11 +69,13 @@ final class Connectors
         'postmark' => Postmark::class,
         'mailgun' => Mailgun::class,
         'resend' => Resend::class,
+        'newsletter' => Newsletter::class,
         'boogle' => Boogle::class,
         'ohdear' => OhDear::class,
         'betterstack' => BetterStack::class,
         'sentry' => Sentry::class,
         'datadog' => Datadog::class,
+        'indiestats' => IndieStats::class,
         'aikido' => Aikido::class,
         'hackly' => Hackly::class,
         'hub' => Hub::class,
