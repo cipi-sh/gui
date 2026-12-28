@@ -2,7 +2,7 @@
 
 /**
  * The providers of the panel's integrations, for the demo: Cloudflare, DigitalOcean, AWS, Webdock, Sentry,
- * Oh Dear, Aikido, Mailgun and Hub answer here with invented data in the shapes of their APIs, so the Infrastructure pages
+ * Oh Dear, Aikido, Mailgun, Hub, Mario, IndieStats and Newsletter answer here with invented data in the shapes of their APIs, so the Infrastructure pages
  * show what they show for real (and the screenshots of cipi.sh can be taken from them).
  *
  * Loaded by the demo host when CIPI_DEMO_PROVIDERS=1 (dev/demo.sh --providers): Http::fake() for those hosts
@@ -292,6 +292,91 @@ return function (): void {
                 '/repositories' => $hubRepositories,
                 default => [],
             }]);
+        },
+
+        // Mario: a MariaDB server of one's own, at the address its account was given
+        'db.example.com/api/*' => function (Request $r) use ($json, $iso) {
+            $path = substr((string) parse_url($r->url(), PHP_URL_PATH), strlen('/api'));
+            $task = ['id' => 41, 'kind' => 'backup', 'database' => 'shop', 'status' => 'completed', 'step' => null, 'message' => 'Copied, 214 MB', 'percent' => 100, 'created_at' => $iso(3600), 'log' => ['Dumping 48 tables', 'Compressing', 'Copied, 214 MB']];
+            $login = ['host' => 'db.example.com', 'port' => 3306, 'username' => 'shop', 'password' => 'demo-password', 'tls' => true, 'database' => 'shop'];
+            if ($r->method() === 'DELETE') {
+                return str_starts_with($path, '/databases/') ? $json(['task' => ['status' => 'running'] + $task], 202) : $json([], 204);
+            }
+            if ($r->method() !== 'GET') {
+                return match (true) {
+                    $path === '/databases/provision' => $json(['data' => ['connection' => $login, 'env' => ['DB_CONNECTION' => 'mariadb', 'DB_HOST' => 'db.example.com', 'DB_PORT' => 3306, 'DB_DATABASE' => $r['name'], 'DB_USERNAME' => $r['name'], 'DB_PASSWORD' => 'demo-password']]], 201),
+                    (bool) preg_match('#/(backups|restore|verify)$#', $path) => $json(['task' => ['status' => 'running', 'message' => null, 'step' => 'Dumping', 'percent' => 12] + $task], 202),
+                    default => $json(['data' => [], 'connection' => $login]),
+                };
+            }
+
+            return $json(['data' => match (true) {
+                $path === '/databases' => [
+                    ['name' => 'shop', 'kind' => 'database', 'size' => 1288490188, 'size_limit' => 5368709120, 'over_limit' => false, 'tables' => 48, 'access' => 'list', 'networks' => [['network' => '203.0.113.24', 'note' => 'production']], 'created_at' => $iso(86400 * 200)],
+                    ['name' => 'intranet', 'kind' => 'database', 'size' => 96468992, 'size_limit' => null, 'over_limit' => false, 'tables' => 31, 'access' => 'none', 'networks' => [], 'created_at' => $iso(86400 * 90)],
+                    ['name' => 'shop-reports', 'kind' => 'mirror', 'size' => 1277493248, 'size_limit' => null, 'over_limit' => false, 'tables' => 48, 'access' => 'list', 'networks' => [['network' => '198.51.100.42', 'note' => 'clients']], 'created_at' => $iso(86400 * 30)],
+                ],
+                $path === '/db-users' => [
+                    ['name' => 'shop', 'require_tls' => true, 'locked' => false, 'all_databases' => null, 'databases' => ['shop' => 'full'], 'password_changed_at' => $iso(86400 * 40)],
+                    ['name' => 'reports', 'require_tls' => true, 'locked' => false, 'all_databases' => null, 'databases' => ['shop-reports' => 'read'], 'password_changed_at' => $iso(86400 * 30)],
+                ],
+                str_ends_with($path, '/access') => ['access' => 'list', 'networks' => [['network' => '203.0.113.24', 'note' => 'production']], 'users' => ['shop' => 'full'], 'panel_users' => []],
+                str_ends_with($path, '/backups') => [
+                    ['id' => 9, 'kind' => 'scheduled', 'size' => 224395264, 'local' => true, 'remote' => ['connection' => 'Backblaze'], 'note' => null, 'pinned' => false, 'verified_at' => $iso(3000), 'verify_error' => null, 'expires_at' => $iso(-86400 * 14), 'created_at' => $iso(3600)],
+                    ['id' => 8, 'kind' => 'manual', 'size' => 223346688, 'local' => true, 'remote' => null, 'note' => 'Before 4.0', 'pinned' => true, 'verified_at' => null, 'verify_error' => null, 'expires_at' => null, 'created_at' => $iso(86400 * 6)],
+                ],
+                $path === '/tasks' => [$task, ['id' => 40, 'kind' => 'mirror', 'database' => 'shop-reports', 'message' => 'Filled again'] + $task],
+                str_starts_with($path, '/tasks/') => $task,
+                default => ['name' => 'shop', 'databases' => ['shop' => 'full']],
+            }]);
+        },
+
+        // IndieStats: web analytics of one's own
+        'stats.example.com/api/v1/*' => function (Request $r) use ($json, $iso) {
+            $path = substr((string) parse_url($r->url(), PHP_URL_PATH), strlen('/api/v1'));
+            $site = fn (string $key, string $name, array $domains, int $days) => ['key' => $key, 'name' => $name, 'allowed_domains' => $domains, 'created_at' => $iso($days * 86400),
+                'tracking' => ['script_url' => "https://stats.example.com/i/{$key}.js", 'snippet' => "<script async src=\"https://stats.example.com/i/{$key}.js\"></script>"], 'links' => ['self' => "https://stats.example.com/api/v1/sites/{$key}", 'dashboard' => "https://stats.example.com/sites/{$key}"]];
+            $sites = [$site('1f9e81d5-d8d4-4fe2-95bc-0d7c546d647b', 'Shop', ['example.com', 'www.example.com'], 200), $site('8c0c3c6e-52a1-4a9e-9d6b-2f1f3f1f7a10', 'Blog', ['blog.example.com'], 90)];
+            if ($r->method() !== 'GET') {
+                return $r->method() === 'DELETE' ? $json([], 204) : $json(['data' => $sites[0]], 201);
+            }
+            $count = fn (string $value, int $visitors, int $views, ?string $label = null) => ['value' => $value, 'pageviews' => $views, 'visitors' => $visitors] + ($label !== null ? ['label' => $label] : []);
+
+            return $json(match (true) {
+                $path === '/me' => ['data' => ['user' => ['name' => 'Alice Admin', 'email' => 'admin@cipi.local'], 'token' => ['name' => 'cipi', 'abilities' => ['stats:read', 'sites:write']]]],
+                $path === '/sites' => ['data' => $sites, 'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 2]],
+                str_ends_with($path, '/summary') => ['data' => ['totals' => ['visitors' => 4180, 'pageviews' => 15230, 'avg_duration_seconds' => 74, 'outbound_clicks' => 212, 'pages_per_visitor' => 3.6], 'previous' => ['totals' => ['visitors' => 3905, 'pageviews' => 14120, 'avg_duration_seconds' => 71, 'outbound_clicks' => 198, 'pages_per_visitor' => 3.6]]],
+                    'meta' => ['range' => '7d', 'from' => substr($iso(86400 * 7), 0, 10), 'to' => substr($iso(0), 0, 10), 'timezone' => 'Europe/Rome']],
+                str_ends_with($path, '/realtime') => ['data' => ['active_visitors' => 7, 'pageviews_last_5m' => 12, 'recent' => [['path' => '/checkout', 'country' => 'IT', 'seconds_ago' => 8], ['path' => '/', 'country' => 'DE', 'seconds_ago' => 21]]]],
+                str_ends_with($path, '/goals') => ['data' => [['id' => 1, 'label' => 'Order placed', 'event_name' => 'order', 'conversions' => 96, 'visitors' => 91]]],
+                str_ends_with($path, '/sources') => ['data' => [$count('google', 1710, 5120), $count('newsletter', 640, 2210), $count('direct', 580, 1990)]],
+                str_ends_with($path, '/countries') => ['data' => [$count('IT', 2110, 8020, 'Italy'), $count('DE', 610, 2140, 'Germany')]],
+                default => ['data' => [$count('/', 2380, 4410), $count('/products', 1620, 3890), $count('/checkout', 410, 620)]],
+            });
+        },
+
+        // Newsletter: email campaigns of one's own
+        'newsletter.example.com/api/v1/*' => function (Request $r) use ($json, $iso) {
+            $path = substr((string) parse_url($r->url(), PHP_URL_PATH), strlen('/api/v1'));
+            if ($r->method() !== 'GET') {
+                return $r->method() === 'DELETE' ? $json([], 204) : $json(['data' => [], 'status' => 'paused', 'pending' => 1320]);
+            }
+            $message = fn (string $id, string $subject, string $status, ?int $sent) => ['id' => $id, 'subject' => $subject, 'status' => $status, 'is_automated' => false, 'scheduled_at' => null, 'sent_at' => $sent === null ? null : $iso($sent), 'created_at' => $iso(86400 * 20)];
+            $tags = [['id' => 't1', 'name' => 'Customers', 'is_public' => true, 'is_testing' => false, 'subscribers_count' => 2140, 'messages_count' => 12], ['id' => 't2', 'name' => 'Team', 'is_public' => false, 'is_testing' => true, 'subscribers_count' => 4, 'messages_count' => 9]];
+
+            return $json(match (true) {
+                $path === '/user' => ['id' => 1, 'name' => 'Alice Admin', 'email' => 'admin@cipi.local'],
+                $path === '/campaigns' => ['data' => [['id' => 'c1', 'name' => 'Shop news', 'description' => 'Once a month', 'created_at' => $iso(86400 * 200)], ['id' => 'c2', 'name' => 'Welcome', 'description' => null, 'created_at' => $iso(86400 * 150)]]],
+                str_ends_with($path, '/messages') => ['data' => [$message('m3', 'New in January', 'draft', null), $message('m2', 'The winter sale', 'sending', null), $message('m1', 'New in December', 'sent', 86400 * 20)]],
+                str_ends_with($path, '/report') => ['summary' => ['recipients' => 2136, 'sent' => 2136, 'failed' => 0, 'delivered' => 2118, 'unique_opens' => 940, 'open_rate' => 44.4, 'unique_clicks' => 212, 'click_rate' => 10, 'bounces' => 18, 'bounce_rate' => 0.8, 'unsubscribes' => 6, 'unsubscribe_rate' => 0.3, 'complaints' => 0], 'links' => [['url' => 'https://example.com/products', 'unique' => 180, 'total' => 241]]],
+                str_ends_with($path, '/checklist') => ['blocked' => false, 'items' => [['key' => 'unsubscribe', 'level' => 'ok', 'title' => 'Unsubscribe link', 'detail' => 'The content has a link to leave.']]],
+                $path === '/subscribers' => ['data' => [['id' => 's1', 'email' => 'ada@example.org', 'name' => 'Ada', 'status' => 'confirmed', 'confirmed_at' => $iso(86400 * 60), 'tags' => [$tags[0]]], ['id' => 's2', 'email' => 'bob@example.org', 'name' => null, 'status' => 'pending', 'confirmed_at' => null, 'tags' => []]]],
+                $path === '/tags' => ['data' => $tags],
+                $path === '/segments' => ['data' => [['id' => 'g1', 'name' => 'Not reading', 'description' => 'No open in 90 days', 'subscribers_count' => 310, 'updated_at' => $iso(86400 * 12)]]],
+                $path === '/automations' => ['data' => [['id' => 'a1', 'name' => 'Welcome', 'status' => 'active', 'trigger' => 'subscribed', 'people' => ['entered' => 820, 'inside' => 14, 'finished' => 790, 'left' => 16], 'activated_at' => $iso(86400 * 150)]]],
+                $path === '/reports/overview' => ['kpis' => array_map(fn ($v) => ['value' => $v, 'previous' => null], ['messages_sent' => 2, 'emails_sent' => 4260, 'open_rate' => 43.9, 'click_rate' => 9.8, 'bounce_rate' => 0.9, 'unsubscribe_rate' => 0.3, 'new_subscribers' => 74, 'unsubscribes' => 12]), 'cohorts' => ['active' => 1490, 'inactive' => 310]],
+                default => ['suppressed' => false, 'total' => 21],
+            });
         },
     ]);
 };
