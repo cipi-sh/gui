@@ -71,11 +71,40 @@ function Webhook({ s, ask }: SectionProps) {
                     <Hint>{tServer(st.webhookUnavailable)}</Hint>
                 </div>
             ) : !hook.available ? (
-                <p className="text-sm text-muted-foreground">
-                    {hook.public
-                        ? t('This app deploys a public repository that is not yours. Only its owner can add a webhook to it, so pushes cannot deploy the app: use Deploy now when you want the latest commit.')
-                        : tServer(hook.reason ?? 'This app has no webhook.')}
-                </p>
+                hook.can_enable ? (
+                    // A custom PHP app from before the server had a domain: updating Cipi gives it no webhook by itself.
+                    <div className="grid gap-3">
+                        <p className="text-sm text-muted-foreground">
+                            {t("No push deploys this app yet. Cipi can answer its webhook on the server's domain: nothing to install in the app.")}
+                        </p>
+                        <div>
+                            <Button variant="outline" size="sm" disabled={s.isBusy('setWebhookAuto')} onClick={() => void s.call('setWebhookAuto', true)}>
+                                {t('Deploy automatically on push')}
+                            </Button>
+                        </div>
+                    </div>
+                ) : s.data.tab.webhook_domain_url ? (
+                    <p className="text-sm text-muted-foreground">
+                        {t("No push deploys this app: nothing in a custom PHP app answers a webhook. With a domain of the server's own, a wildcard such as *.example.com that no app uses, Cipi answers it.")}{' '}
+                        {s.data.canManageServer ? (
+                            <>
+                                {t('Set it from')}{' '}
+                                <Link href={s.data.tab.webhook_domain_url} className="text-signal underline-offset-2 hover:underline">
+                                    {t('Server → Domain')}
+                                </Link>
+                                .
+                            </>
+                        ) : (
+                            t('Whoever manages this server sets it from its Domain section.')
+                        )}
+                    </p>
+                ) : (
+                    <p className="text-sm text-muted-foreground">
+                        {hook.public
+                            ? t('This app deploys a public repository that is not yours. Only its owner can add a webhook to it, so pushes cannot deploy the app: use Deploy now when you want the latest commit.')
+                            : tServer(hook.reason ?? 'This app has no webhook.')}
+                    </p>
+                )
             ) : (
                 <div className="grid gap-3">
                     {mode && (
@@ -171,6 +200,9 @@ function DeployKey({ s, ask }: SectionProps) {
                         {!needed ? (
                             dk.public_repository ? (
                                 t('The repository is public: the app reads it without a key.')
+                            ) : dk.reads_with === 'token' ? (
+                                // Hub has no SSH: this key opens nothing there.
+                                t("The repository is on :forge, read over https with a deploy token of the app's own. This key is not used there.", { forge })
                             ) : (
                                 t('The app has no repository to read with it.')
                             )

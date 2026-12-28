@@ -256,7 +256,7 @@ function Connectors({ s }: { s: C }) {
                         {t(d.title)}
                     </span>
                 }
-                description={t('Clouds and VPS, domains and DNS — records pointed at a server of the panel by its name — object storage, email, monitoring and security scanners. Each account is checked with the provider before it is saved, and kept encrypted. An integration with an account gets an entry of its own in the sidebar, under Infrastructure.')}
+                description={t('Clouds and VPS, domains and DNS — records pointed at a server of the panel by its name — object storage, email, monitoring, security scanners and your own Git host. Each account is checked with the provider before it is saved, and kept encrypted. An integration with an account gets an entry of its own in the sidebar, under Infrastructure.')}
             >
                 <div className="grid gap-6">
                     {d.groups.map((group) => (

@@ -5,7 +5,7 @@
 #   ./dev/demo.sh            # demo API on :8787, panel on :8000
 #   ./dev/demo.sh --reset    # also forget every change made in the demo
 #   ./dev/demo.sh --providers   # also the integrations: Cloudflare, DigitalOcean, AWS, Webdock, Sentry,
-#                               # Oh Dear, Aikido, Mailgun answered by dev/demo/providers.php
+#                               # Oh Dear, Aikido, Mailgun, Hub answered by dev/demo/providers.php
 #   ./dev/demo.sh --shots       # also what the screenshots show: the admin's passkeys and
 #                               # two-factor sign-in, a team and a pending invite (dev/screenshots.py)
 #   CIPI_DEMO_SLOW='/disk=6,/mailer/check=4' ./dev/demo.sh

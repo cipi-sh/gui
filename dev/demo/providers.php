@@ -2,7 +2,7 @@
 
 /**
  * The providers of the panel's integrations, for the demo: Cloudflare, DigitalOcean, AWS, Webdock, Sentry,
- * Oh Dear, Aikido and Mailgun answer here with invented data in the shapes of their APIs, so the Infrastructure pages
+ * Oh Dear, Aikido, Mailgun and Hub answer here with invented data in the shapes of their APIs, so the Infrastructure pages
  * show what they show for real (and the screenshots of cipi.sh can be taken from them).
  *
  * Loaded by the demo host when CIPI_DEMO_PROVIDERS=1 (dev/demo.sh --providers): Http::fake() for those hosts
@@ -40,6 +40,19 @@ return function (): void {
         ['id' => 'r10', 'type' => 'TXT', 'name' => '_dmarc.example.com', 'content' => '"v=DMARC1; p=quarantine; rua=mailto:dmarc@example.com"', 'proxied' => false, 'ttl' => 1, 'comment' => null],
     ];
     $cf = fn (array $result) => ['success' => true, 'errors' => [], 'result' => $result, 'result_info' => ['page' => 1, 'total_pages' => 1, 'count' => count($result)]];
+
+    // ── Hub ──
+    $hubRepository = fn (string $project, string $name, string $description, string $role, int $pushed) => [
+        'full_name' => "{$project}/{$name}", 'project' => $project, 'name' => $name, 'description' => $description, 'default_branch' => 'main', 'pushed_at' => $iso($pushed),
+        'clone_url' => "https://hub.example.com/git/{$project}/{$name}.git", 'html_url' => "https://hub.example.com/projects/{$project}/{$name}", 'role' => $role,
+        'can' => ['write' => $role !== 'reporter', 'manage' => in_array($role, ['owner', 'maintainer'], true)],
+    ];
+    $hubRepositories = [
+        $hubRepository('example', 'shop', 'The shop', 'owner', 7200),
+        $hubRepository('example', 'intranet', 'Hours, holidays, invoices', 'owner', 86400 * 3),
+        $hubRepository('example', 'landing', 'Campaign pages', 'owner', 86400 * 40),
+        $hubRepository('partners', 'price-list', 'Shared by a partner', 'reporter', 86400 * 12),
+    ];
 
     // ── DigitalOcean ──
     $droplet = fn (int $id, string $name, string $status, string $ip, string $size, string $region, string $image, int $days) => [
@@ -245,5 +258,40 @@ return function (): void {
         // Mailgun
         'api.eu.mailgun.net/v4/domains/*' => fn (Request $r) => $json($mgRecords(rawurldecode(explode('/', (string) parse_url($r->url(), PHP_URL_PATH))[3] ?? ''))),
         'api.eu.mailgun.net/v4/domains*' => $json(['total_count' => count($mgDomains), 'items' => $mgDomains]),
+
+        // Hub: a Git host of one's own, at the address its account was given
+        'hub.example.com/api/v1/*' => function (Request $r) use ($json, $iso, $hubRepositories) {
+            $path = substr((string) parse_url($r->url(), PHP_URL_PATH), strlen('/api/v1'));
+            if (preg_match('#^/repositories/([^/]+)/([^/]+)/([a-z-]+)(?:/(\d+))?#', $path, $m)) {
+                [, $project, $name, $list] = $m;
+                $data = match ($list) {
+                    'branches' => [['name' => 'main', 'commit' => sha1($name), 'default' => true], ['name' => 'develop', 'commit' => sha1($name.'d'), 'default' => false]],
+                    'pipelines' => array_map(fn (array $run) => ['number' => $run[0], 'status' => $run[1], 'trigger' => $run[2], 'ref' => $run[3], 'ref_type' => 'branch', 'commit' => sha1($name.$run[0]), 'subject' => $run[4],
+                        'created_at' => $iso($run[5]), 'finished_at' => $run[1] === 'running' ? null : $iso($run[5] - 160), 'html_url' => "https://hub.example.com/projects/{$project}/{$name}/pipelines/{$run[0]}"], [
+                            [128, 'running', 'push', 'main', 'Checkout: one query less per line', 40], [127, 'passed', 'push', 'main', 'Invoices keep their number', 7200],
+                            [126, 'failed', 'push', 'develop', 'Upgrade the payment client', 11000], [125, 'passed', 'manual', 'main', 'Orders: the export has the VAT', 90000],
+                        ]),
+                    'webhooks' => [
+                        ['id' => 1, 'url' => "https://webhooks.example.com/{$name}", 'created_by' => 'Alice Admin', 'created_at' => $iso(864000), 'delivered' => true, 'delivered_at' => $iso(7200), 'status' => 200, 'error' => null],
+                        ['id' => 2, 'url' => 'https://ci.example.net/hooks/build', 'created_by' => 'Alice Admin', 'created_at' => $iso(2592000), 'delivered' => false, 'delivered_at' => $iso(7200), 'status' => 502, 'error' => 'HTTP 502'],
+                    ],
+                    'deploy-tokens' => [['id' => 1, 'name' => "cipi:{$name}", 'created_by' => 'Alice Admin', 'created_at' => $iso(864000), 'last_used_at' => $iso(7200)]],
+                    default => [],
+                };
+                if ($r->method() !== 'GET') {
+                    return isset($m[4]) && $r->method() === 'DELETE' ? $json([], 204) : $json(['data' => ($data[0] ?? []) + ['token' => 'hub_dep_demo']], 201);
+                }
+
+                return $json(['data' => $data]);
+            }
+
+            return $json(['data' => match ($path) {
+                '/user' => ['name' => 'Alice Admin', 'email' => 'admin@cipi.local'],
+                '/projects' => [['slug' => 'example', 'name' => 'Example Agency', 'description' => 'Sites and shops', 'role' => 'owner', 'repositories_count' => 3, 'html_url' => 'https://hub.example.com/projects/example'],
+                    ['slug' => 'partners', 'name' => 'Partners', 'description' => null, 'role' => 'reporter', 'repositories_count' => 1, 'html_url' => 'https://hub.example.com/projects/partners']],
+                '/repositories' => $hubRepositories,
+                default => [],
+            }]);
+        },
     ]);
 };

@@ -2470,7 +2470,7 @@ function runJob(array &$s, string $type, array $p): array
             $sshPass = randomSecret(16);
             $dbPass = randomSecret(24);
             $key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI'.substr(base64_encode(random_bytes(32)), 0, 43)." cipi-{$app}";
-            $token = bin2hex(random_bytes(20));
+            ['url' => $hook, 'token' => $token] = webhookView($s, $app);
             $kind = ! empty($info['node']) ? 'node' : (! empty($info['custom']) ? 'custom' : 'laravel');
             $runtime = match (true) {
                 $kind === 'node' => 'Node '.$info['node_version'].' — '.$info['node_mode'].($info['framework'] ? ' ('.$info['framework'].')' : ''),
@@ -2518,8 +2518,10 @@ function runJob(array &$s, string $type, array $p): array
                 $out[] = '  Deploy Key  add it to the repository before the first deploy — the deploy fails without it';
                 $out[] = "  {$key}";
                 $out[] = '';
-                $out[] = "  Webhook     https://{$info['domain']}/cipi/webhook  (push events)";
-                $out[] = "  Token       {$token}";
+                if ($hook !== null) {
+                    $out[] = "  Webhook     {$hook}  (push events)";
+                    $out[] = "  Token       {$token}";
+                }
                 $out[] = '';
                 $out[] = "  Next: cipi deploy {$app}";
                 $out[] = "        cipi ssl install {$app}";
@@ -2530,8 +2532,8 @@ function runJob(array &$s, string $type, array $p): array
                 'ssh' => ['user' => $app, 'password' => $sshPass],
                 'database' => $kind === 'laravel' ? ['user' => $app, 'password' => $dbPass] : null,
                 'deploy_key' => ! empty($info['repository']) ? $key : null,
-                'webhook' => ! empty($info['repository']) ? "https://{$info['domain']}/cipi/webhook" : null,
-                'webhook_token' => ! empty($info['repository']) ? $token : null,
+                'webhook' => $hook,
+                'webhook_token' => $token,
                 'build' => $build,
                 'repository_access' => $access,
             ], fn ($v) => $v !== null)];
@@ -3237,13 +3239,19 @@ function webhookView(array &$s, string $name): array
             'branch' => $info['branch'] ?? null, 'auto' => true, 'agent' => false, 'ready' => false, 'needs' => null, 'server_domain' => $base ?: null, 'provider' => null, 'registered' => false,
             'hook_id' => null, 'registered_url' => null, 'in_sync' => true, 'public' => $public];
     }
+    // A custom PHP app has nothing of its own that answers a push: the server's domain, or no webhook.
+    if (! empty($info['custom']) && empty($info['node']) && empty($info['framework']) && $base === '') {
+        return ['app' => $name, 'available' => false, 'reason' => "a custom PHP app has its webhook on the server's domain, and this server has none (cipi server domain set *.example.com)", 'mode' => 'none',
+            'url' => null, 'token' => null, 'branch' => $info['branch'] ?? null, 'auto' => true, 'agent' => false, 'ready' => false, 'needs' => null, 'server_domain' => null, 'provider' => null,
+            'registered' => false, 'hook_id' => null, 'registered_url' => null, 'in_sync' => true, 'public' => false, 'can_enable' => false];
+    }
     $info['webhook_token'] ??= bin2hex(random_bytes(20));
     $mode = $base !== '' ? 'server' : ($laravel ? 'agent' : 'app');
     $url = $mode === 'server' ? "https://webhooks.{$base}/{$name}" : 'https://'.($info['domain'] ?? '').'/cipi/webhook';
 
     return ['app' => $name, 'available' => true, 'reason' => null, 'mode' => $mode, 'url' => $url, 'token' => $info['webhook_token'], 'branch' => $info['branch'] ?? 'main',
         'auto' => (bool) ($info['webhook_auto'] ?? true), 'agent' => $mode === 'agent', 'ready' => true, 'needs' => null, 'server_domain' => $base ?: null, 'provider' => 'github',
-        'registered' => true, 'hook_id' => '412345678', 'registered_url' => $url, 'in_sync' => true, 'public' => false];
+        'registered' => true, 'hook_id' => '412345678', 'registered_url' => $url, 'in_sync' => true, 'public' => false, 'can_enable' => false];
 }
 
 /** `cipi db engines --json`: with `local` — false when the machine has no database server (Cipi 5.34.0+). */

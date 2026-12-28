@@ -1,6 +1,6 @@
 {
     "name": "cipi/connectors",
-    "description": "The infrastructure connectors of Cipi (Cloudflare, Hetzner, AWS, Johnny, Hackly, Boogle…) for cipi/gui and Cipi Desktop",
+    "description": "The infrastructure connectors of Cipi (Cloudflare, Hetzner, AWS, Johnny, Hackly, Boogle, Hub…) for cipi/gui and Cipi Desktop",
     "keywords": ["cipi", "cloudflare", "dns", "infrastructure", "connectors"],
     "homepage": "https://cipi.sh/docs/gui-connectors",
     "license": "MIT",
