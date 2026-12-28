@@ -9,6 +9,7 @@ use CipiGui\Screens\ConnectorAccounts;
 use CipiGui\Screens\Infrastructure;
 use CipiGui\Screens\Nav;
 use CipiGui\Models\CipiConnectorAccount;
+use CipiGui\Models\CipiServer;
 use CipiGui\Tests\TestCase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -206,7 +207,7 @@ class InfrastructureTest extends TestCase
         $this->screenOf($this->get(route('cipi-gui.integrations')), 'integrations');
         TestableScreen::open(ConnectorAccounts::class, ['category' => 'all'])
             ->assertSeeInOrder(['Clouds and servers', 'Domains and DNS', 'Object storage', 'Email', 'Monitoring and errors', 'Security', 'Code'])
-            ->assertSee('Johnny')->assertSee('Backblaze B2')->assertSee('Postmark')->assertSee('Oh Dear')->assertSee('Aikido')->assertSee('Hackly')->assertSee('Porkbun')->assertSee('hub.web.ap.it')
+            ->assertSee('Johnny')->assertSee('Backblaze B2')->assertSee('Postmark')->assertSee('Oh Dear')->assertSee('Aikido')->assertSee('Hackly')->assertSee('Porkbun')->assertSee('hub.web.ap.it')->assertSee('mario.web.ap.it')->assertSee('indiestats.web.ap.it')->assertSee('newsletter.web.ap.it')
             ->assertSee('R2: buckets');
     }
 
@@ -255,6 +256,117 @@ class InfrastructureTest extends TestCase
             ->call('submit')
             ->assertHasNoErrors()
             ->assertSee('hub_dep_once');
+    }
+
+    #[Test]
+    public function mario_makes_a_database_for_an_app_and_lets_its_server_in(): void
+    {
+        $this->actingAs($this->admin());
+        CipiServer::create(['name' => 'mozart', 'ip' => '203.0.113.10', 'url' => 'https://mozart.example.com', 'token' => 'x']);
+        $task = ['id' => 41, 'kind' => 'backup', 'database' => 'shop', 'status' => 'pending', 'step' => 'Dumping', 'message' => null, 'percent' => 0];
+        Http::fake([
+            'db.example.com/api/databases' => Http::response(['data' => [['name' => 'shop', 'kind' => 'database', 'size' => 2097152, 'size_limit' => null, 'over_limit' => false, 'tables' => 48, 'access' => 'none', 'networks' => []]]]),
+            'db.example.com/api/databases/provision' => fn (Request $r) => Http::response(['data' => ['env' => ['DB_HOST' => 'db.example.com', 'DB_DATABASE' => $r['name'], 'DB_PASSWORD' => 'shown-this-once']]], 201),
+            'db.example.com/api/databases/shop/access' => Http::response(['data' => ['access' => 'none', 'networks' => [], 'users' => []]]),
+            'db.example.com/api/databases/shop/backups' => Http::response(['task' => $task], 202),
+            'db.example.com/api/databases/shop?backup=1' => Http::response(['message' => 'This token only reads.'], 403),
+            'db.example.com/api/tasks/41' => Http::response(['data' => ['status' => 'completed', 'message' => 'Copied, 2 MB'] + $task]),
+        ]);
+
+        TestableScreen::open(ConnectorAccounts::class)
+            ->call('open', 'mario')
+            ->assertSee('mario token you@example.com')
+            ->set('accountName', 'Ours')
+            ->set('credentials.url', 'db.example.com')
+            ->set('credentials.token', 'mario_test')
+            ->call('save')
+            ->assertHasNoErrors();
+        $this->assertSame('ok · 1 database', CipiConnectorAccount::query()->where('connector', 'mario')->firstOrFail()->status);
+        Http::assertSent(fn (Request $r) => $r->hasHeader('Authorization', 'Bearer mario_test'));
+
+        TestableScreen::open(Infrastructure::class, ['connector' => 'mario'])
+            ->assertSee('shop')->assertSee('its own server only')
+            ->call('start', 'provision')
+            ->assertSee('mozart')
+            ->set('form.name', 'Not a name')
+            ->call('submit')
+            ->assertHasErrors('form.name')
+            ->set('form.name', 'cart')
+            ->set('form.address', 'mozart')
+            ->call('submit')
+            ->assertHasNoErrors()
+            ->assertSee('DB_PASSWORD=shown-this-once');
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/provision') && $r['access'] === 'list' && $r['networks'] === [['network' => '203.0.113.10', 'note' => 'mozart']] && $r['user']['scope'] === 'full');
+
+        TestableScreen::open(Infrastructure::class, ['connector' => 'mario'])
+            ->call('start', 'allow', 'shop')
+            ->set('form.address', 'mozart')
+            ->call('submit')
+            ->assertHasNoErrors();
+        Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r['networks'] === [['network' => '203.0.113.10', 'note' => 'mozart']]);
+
+        TestableScreen::open(Infrastructure::class, ['connector' => 'mario'])
+            ->call('start', 'copy', 'shop')
+            ->call('submit')
+            ->assertSet('resultPoll', '41')
+            ->call('poll')
+            ->assertSet('resultPoll', null)
+            ->assertDispatched('notify', type: 'success', message: 'Mario: Copied, 2 MB');
+    }
+
+    #[Test]
+    public function indiestats_adds_a_site_with_its_code_and_newsletter_reads_a_report(): void
+    {
+        $this->actingAs($this->admin());
+        $site = ['key' => 'k1', 'name' => 'Shop', 'allowed_domains' => ['example.com'], 'tracking' => ['snippet' => '<script async src="https://stats.example.com/i/k1.js"></script>'], 'links' => ['dashboard' => 'https://stats.example.com/sites/k1'], 'created_at' => null];
+        Http::fake([
+            'stats.example.com/api/v1/me' => Http::response(['data' => ['user' => ['name' => 'Ada'], 'token' => ['name' => 'cipi']]]),
+            'stats.example.com/api/v1/sites/k1/breakdowns/*' => Http::response(['data' => [['value' => '/pricing', 'pageviews' => 20, 'visitors' => 10]]]),
+            'stats.example.com/api/v1/sites*' => fn (Request $r) => Http::response(['data' => $r->method() === 'GET' ? [$site] : $site, 'meta' => ['last_page' => 1, 'total' => 1]], $r->method() === 'GET' ? 200 : 201),
+            'newsletter.example.com/api/v1/user' => Http::response(['id' => 1, 'name' => 'Ada', 'email' => 'ada@example.com']),
+            'newsletter.example.com/api/v1/campaigns' => Http::response(['data' => [['id' => 'c1', 'name' => 'Shop news', 'description' => null, 'created_at' => null]]]),
+            'newsletter.example.com/api/v1/campaigns/c1/messages' => Http::response(['data' => [['id' => 'm1', 'subject' => 'The winter sale', 'status' => 'sent', 'is_automated' => false, 'scheduled_at' => null, 'sent_at' => null]]]),
+            'newsletter.example.com/api/v1/campaigns/c1/messages/m1/report' => Http::response(['summary' => ['sent' => 100, 'recipients' => 100, 'unique_opens' => 40, 'open_rate' => 40.8], 'links' => []]),
+            'newsletter.example.com/api/v1/tags' => Http::response(['data' => [['id' => 't1', 'name' => 'Customers']]]),
+            'newsletter.example.com/api/v1/subscribers*' => Http::response(['data' => [['id' => 's1', 'email' => 'bob@example.org', 'name' => 'Bob', 'status' => 'confirmed', 'tags' => [], 'confirmed_at' => null]]]),
+        ]);
+
+        foreach (['indiestats' => ['stats.example.com', 'ok · Ada · 1 site'], 'newsletter' => ['newsletter.example.com', 'ok · Ada · 1 campaign']] as $connector => [$address, $status]) {
+            TestableScreen::open(ConnectorAccounts::class)
+                ->call('open', $connector)
+                ->assertSee('API tokens')
+                ->set('accountName', 'Ours')
+                ->set('credentials.url', $address)
+                ->set('credentials.token', 'token_test')
+                ->call('save')
+                ->assertHasNoErrors();
+            $this->assertSame($status, CipiConnectorAccount::query()->where('connector', $connector)->firstOrFail()->status);
+        }
+
+        TestableScreen::open(Infrastructure::class, ['connector' => 'indiestats'])
+            ->assertSee('Shop')
+            ->call('start', 'create')
+            ->set('form.name', 'Shop')
+            ->set('form.domains', 'example.com')
+            ->call('submit')
+            ->assertHasNoErrors()
+            ->assertSet('resultText', fn (?string $text) => str_contains((string) $text, $site['tracking']['snippet']));
+        TestableScreen::open(Infrastructure::class, ['connector' => 'indiestats'])
+            ->call('start', 'breakdown', 'k1')
+            ->assertSet('tab', 'breakdown')
+            ->assertSee('/pricing');
+
+        TestableScreen::open(Infrastructure::class, ['connector' => 'newsletter'])
+            ->assertSee('Shop news')
+            ->call('start', 'messages', 'c1')
+            ->assertSee('The winter sale')
+            ->call('start', 'report', 'm1')
+            ->assertSet('resultText', fn (?string $text) => str_contains((string) $text, 'Opened: 40 (40.8%)'));
+
+        // Newsletter answers with every subscriber at once: nobody is asked for until there is a filter.
+        $page = TestableScreen::open(Infrastructure::class, ['connector' => 'newsletter'])->call('setTab', 'subscribers')->assertDontSee('bob@example.org');
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/subscribers'));
+        $page->set('filters.q', 'bob')->assertSee('bob@example.org');
     }
 
     #[Test]

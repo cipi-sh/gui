@@ -210,6 +210,11 @@ class Release4150Test extends TestCase
         TestableScreen::open(ConnectorAccounts::class, ['category' => 'code'])
             ->assertSee('hub.web.ap.it')->assertDontSee('Aikido');
 
+        // What a person hosts of their own is in the group of what it does.
+        foreach (['cloud' => 'mario.web.ap.it', 'email' => 'newsletter.web.ap.it', 'monitoring' => 'indiestats.web.ap.it'] as $category => $own) {
+            TestableScreen::open(ConnectorAccounts::class, ['category' => $category])->assertSee($own)->assertDontSee('hub.web.ap.it');
+        }
+
         // A group that does not exist is the whole list, not an empty page.
         TestableScreen::query(['category' => 'crm'])->test(Integrations::class)
             ->assertSet('category', 'all');
