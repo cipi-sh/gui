@@ -4,6 +4,10 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [Unreleased]
 
+## [5.5.0] — 2026-12-28
+
+**Cipi Academy next to your apps, Hub among the integrations, and the webhook of a custom PHP app with a click.** The webhook, and what the panel says of an app on Hub, are for Cipi 6.2.0 and cipi/api 1.66.
+
 ### Added
 
 - **Cipi Academy** in the top bar (#63). Open a lesson beside an app or server, read a worked example and compare it with a read-only command. Deploy, Previews, Routing, Analytics, Cache, Docker, Storage and Balancers open their own example. Videos and exercises open on cipi.sh only when you follow a link. The panel sends no server names, app names or referring URL.
