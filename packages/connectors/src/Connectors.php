@@ -16,6 +16,7 @@ use Cipi\Connectors\Connectors\Gandi;
 use Cipi\Connectors\Connectors\GoogleCloud;
 use Cipi\Connectors\Connectors\Hackly;
 use Cipi\Connectors\Connectors\Hetzner;
+use Cipi\Connectors\Connectors\Hub;
 use Cipi\Connectors\Connectors\Johnny;
 use Cipi\Connectors\Connectors\Linode;
 use Cipi\Connectors\Connectors\Mailgun;
@@ -71,6 +72,7 @@ final class Connectors
         'datadog' => Datadog::class,
         'aikido' => Aikido::class,
         'hackly' => Hackly::class,
+        'hub' => Hub::class,
     ];
 
     /** The groups of the Integrations page, in order. */
@@ -81,6 +83,7 @@ final class Connectors
         'email' => 'Email',
         'monitoring' => 'Monitoring and errors',
         'security' => 'Security',
+        'code' => 'Code',
     ];
 
     /** @return array<string, Connector> */

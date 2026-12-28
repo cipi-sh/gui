@@ -3973,6 +3973,7 @@ class AppDetail extends Screen
                 'count' => (int) $times['count'],
             ],
             'webhook_mode' => $this->webhookLoaded && ! $this->webhookUnavailable ? $this->webhookMode() : null,
+            'webhook_domain_url' => $this->webhookNeedsServerDomain() ? $this->serverPageUrl('domain') : null,
             'key_forge' => $this->deployKeyForge(),
             'key_confirm' => $this->deployKeyConfirm(),
             'key_goes_on_forge' => $this->deployKeyGoesOnForge(),

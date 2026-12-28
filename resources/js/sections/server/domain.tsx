@@ -146,6 +146,8 @@ export function Domain({ s, ask }: SectionProps) {
                                     url: <code>{`https://webhooks.${example}/<app>`}</code>,
                                 })}
                             </p>
+                            <p>{t('A custom PHP app has its webhook here or nowhere: nothing in it can answer one.')}</p>
+                            {!on && <p>{t("Better a domain no app uses: when an app's domain moves, expires or goes behind a proxy, the webhooks stay where they are.")}</p>}
                             {on && (
                                 <p className="flex flex-wrap items-center gap-2">
                                     {cert ? (

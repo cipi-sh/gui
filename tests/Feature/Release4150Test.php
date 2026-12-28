@@ -188,7 +188,7 @@ class Release4150Test extends TestCase
 
         $screen = $this->screenOf($this->get(route('cipi-gui.integrations')), 'integrations');
         $this->assertSame('all', $screen['data']['category']);
-        $this->assertSame(['Clouds and servers', 'Domains and DNS', 'Object storage', 'Email', 'Monitoring and errors', 'Security'], array_values(array_slice($screen['data']['sectionNav']['sections']['Integrations'], 1)));
+        $this->assertSame(['Clouds and servers', 'Domains and DNS', 'Object storage', 'Email', 'Monitoring and errors', 'Security', 'Code'], array_values(array_slice($screen['data']['sectionNav']['sections']['Integrations'], 1)));
         $this->assertArrayHasKey('connector-accounts', $screen['children'], 'the page mounts the list of integrations');
         TestableScreen::open(ConnectorAccounts::class, ['category' => 'all'])->assertSee('Hetzner')->assertSee('Postmark')->assertSee('Aikido');
 
@@ -207,6 +207,9 @@ class Release4150Test extends TestCase
         TestableScreen::open(ConnectorAccounts::class, ['category' => 'security'])
             ->assertSee('Aikido')->assertSee('Hackly')->assertDontSee('Postmark');
 
+        TestableScreen::open(ConnectorAccounts::class, ['category' => 'code'])
+            ->assertSee('hub.web.ap.it')->assertDontSee('Aikido');
+
         // A group that does not exist is the whole list, not an empty page.
         TestableScreen::query(['category' => 'crm'])->test(Integrations::class)
             ->assertSet('category', 'all');
@@ -220,7 +223,7 @@ class Release4150Test extends TestCase
 
         $nav = ConnectionsNav::for(ConnectionsNav::SERVERS);
         $this->assertSame(['Connections', 'Integrations'], array_keys($nav['sections']));
-        $this->assertSame(['all', 'cloud', 'dns', 'storage', 'email', 'monitoring', 'security'], array_keys($nav['sections']['Integrations']));
+        $this->assertSame(['all', 'cloud', 'dns', 'storage', 'email', 'monitoring', 'security', 'code'], array_keys($nav['sections']['Integrations']));
         $this->assertSame(2, $nav['counts']['servers']);
         $this->assertSame(1, $nav['counts']['all']);
         $this->assertSame(1, $nav['counts']['dns']);
@@ -248,7 +251,7 @@ class Release4150Test extends TestCase
         $this->assertStringContainsString('data-section-link={tab}', $source);
 
         // Every list of Connections and Integrations has a page; the lists of a Cloudflare account are tabs of its page.
-        TestableScreen::open(Servers::class)->assertData('sectionNav.links', fn (array $l) => array_keys($l) === ['servers', 'all', 'cloud', 'dns', 'storage', 'email', 'monitoring', 'security']);
+        TestableScreen::open(Servers::class)->assertData('sectionNav.links', fn (array $l) => array_keys($l) === ['servers', 'all', 'cloud', 'dns', 'storage', 'email', 'monitoring', 'security', 'code']);
         TestableScreen::open(Infrastructure::class, ['connector' => 'cloudflare'])->assertData('sectionNav', fn (array $n) => ! isset($n['links']));
     }
 

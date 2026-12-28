@@ -162,6 +162,19 @@ class Release4270Test extends TestCase
     }
 
     #[Test]
+    public function a_repository_on_hub_is_read_with_a_token_and_the_key_goes_nowhere(): void
+    {
+        $this->key = ['repository' => 'https://hub.example.com/git/acme/shop.git', 'provider' => 'hub', 'provider_label' => 'Hub', 'needed' => false, 'reads_with' => 'token',
+            'registered' => false, 'key_id' => null, 'where' => []] + $this->key;
+
+        $this->deployTab()
+            ->assertSet('deployKey.reads_with', 'token')
+            ->assertData('tab.key_forge', 'Hub')
+            ->assertPageSays(["dk.reads_with === 'token' ? (", "read over https with a deploy token of the app's own. This key is not used there."])
+            ->assertData('tab.key_confirm', fn (string $c) => str_contains($c, 'reads its repository without a key, so deploys go on as they are'));
+    }
+
+    #[Test]
     public function a_key_cipi_did_not_put_there_says_where_to_add_it_and_what_a_new_one_costs(): void
     {
         $this->key = ['registered' => false, 'token' => false, 'key_id' => null] + $this->key;

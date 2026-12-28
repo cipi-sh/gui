@@ -7,6 +7,23 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 ### Added
 
 - **Cipi Academy** in the top bar (#63). Open a lesson beside an app or server, read a worked example and compare it with a read-only command. Deploy, Previews, Routing, Analytics, Cache, Docker, Storage and Balancers open their own example. Videos and exercises open on cipi.sh only when you follow a link. The panel sends no server names, app names or referring URL.
+- **Hub, your own Git host, among the integrations** ([hub.web.ap.it](https://hub.web.ap.it)), in a group of its own, *Code*. Give the panel Hub's address and an access token that may use its API, and see the repositories it reaches, their branches and their last 50 pipelines. For the projects you own or maintain: the webhooks a push calls, with whether the last call was answered, why not, and a test call; and the deploy tokens, made, shown once and deleted. *Deploy with Cipi* gives the address to paste in *New app* and the commands for the server. It needs a Hub with its API.
+- **A custom PHP app from before gets its webhook with a click** (App → Deploy → Git webhook), on a server with a domain of its own. For the Cipi and cipi/api that say an app can have one.
+
+### Changed
+
+- **A custom PHP app without a webhook says what is missing, and where to set it.** Nothing in such an app answers a push: Cipi does, on the server's domain. Without one the card sends you to *Server → Domain*, which now also says to use a domain no app uses: when an app's domain moves, expires or goes behind a proxy, the webhooks stay where they are.
+- **The deploy key of an app on Hub** says that its repository is read over https with a deploy token, and that the key is not used there. It said that the app had no repository.
+- *New app* says that a repository on Hub is given by its https address.
+
+### Tests
+
+- `tests/standalone-infrastructure.php` (158): 19 for Hub, from the address as it is typed to a webhook that does not answer.
+- PHPUnit: Hub's pages, with an account checked and saved; a custom PHP app with its webhook to turn on, and on a server without a domain; the deploy key of an app on Hub.
+
+### Developers
+
+- The demo has a Hub (`dev/demo.sh --providers`), and a custom app made on a server without a domain no longer gets the webhook of `cipi/agent`.
 
 ## [5.4.0] — 2026-12-23
 

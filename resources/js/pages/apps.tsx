@@ -437,7 +437,7 @@ function CreateDialog({ s }: { s: S }) {
                                 <>
                                     {t('Repository')}{' '}
                                     <span className="font-normal text-muted-foreground">
-                                        {st.publicRepo ? t('(its https address)') : kind === 'custom' ? t('(optional — empty for SFTP only)') : t('(Git SSH URL)')}
+                                        {st.publicRepo ? t('(its https address)') : kind === 'custom' ? t('(optional — empty for SFTP only)') : t('(Git SSH URL; on Hub, its https address)')}
                                     </span>
                                 </>
                             }

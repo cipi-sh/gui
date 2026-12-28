@@ -131,11 +131,11 @@ namespace {
 
     echo "--- every connector\n";
     $all = Connectors::all();
-    $check(array_keys($all) === ['cloudflare', 'digitalocean', 'hetzner', 'aws', 'gcp', 'azure', 'ovh', 'vultr', 'linode', 'scaleway', 'contabo', 'upcloud', 'webdock', 'porkbun', 'gandi', 'namecheap', 'johnny', 'backblaze', 'wasabi', 'postmark', 'mailgun', 'resend', 'boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'aikido', 'hackly'], 'twenty-nine connectors, Cloudflare first');
+    $check(array_keys($all) === ['cloudflare', 'digitalocean', 'hetzner', 'aws', 'gcp', 'azure', 'ovh', 'vultr', 'linode', 'scaleway', 'contabo', 'upcloud', 'webdock', 'porkbun', 'gandi', 'namecheap', 'johnny', 'backblaze', 'wasabi', 'postmark', 'mailgun', 'resend', 'boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'aikido', 'hackly', 'hub'], 'thirty connectors, Cloudflare first');
     $groups = Connectors::grouped();
     $in = fn (string $cat) => array_map(fn ($e) => $e['connector']->key(), $groups[$cat] ?? []);
-    $check(array_keys($groups) === array_keys(Connectors::CATEGORIES), 'Integrations in six groups: clouds, domains, storage, email, monitoring, security');
-    $check($in('storage') === ['johnny', 'backblaze', 'wasabi', 'cloudflare', 'digitalocean', 'aws'] && $in('email') === ['postmark', 'mailgun', 'resend', 'aws'] && $in('monitoring') === ['boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'aws'] && $in('security') === ['aikido', 'hackly'], 'R2, Spaces and S3 under storage, SES under email, CloudWatch under monitoring, next to the providers of their own');
+    $check(array_keys($groups) === array_keys(Connectors::CATEGORIES), 'Integrations in seven groups: clouds, domains, storage, email, monitoring, security, code');
+    $check($in('storage') === ['johnny', 'backblaze', 'wasabi', 'cloudflare', 'digitalocean', 'aws'] && $in('email') === ['postmark', 'mailgun', 'resend', 'aws'] && $in('monitoring') === ['boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'aws'] && $in('security') === ['aikido', 'hackly'] && $in('code') === ['hub'], 'R2, Spaces and S3 under storage, SES under email, CloudWatch under monitoring, next to the providers of their own');
     $check(in_array('cloudflare', $in('dns'), true) && ! in_array('cloudflare', $in('cloud'), true) && str_contains((string) ($groups['storage'][3]['blurb'] ?? ''), 'R2'), 'Cloudflare is a DNS provider, listed with storage for R2 with what it does there');
     foreach ($all as $key => $c) {
         $sections = $c->sections();
@@ -424,6 +424,63 @@ namespace {
     $aws = Connectors::make('aws');
     $check($aws->section('ses')->action('publish-dns')->appliesTo(['IdentityType' => 'DOMAIN']) && ! $aws->section('ses')->action('publish-dns')->appliesTo(['IdentityType' => 'EMAIL_ADDRESS']), 'SES: a domain publishes its DNS, an address does not');
 
+    echo "--- Code: Hub\n";
+    $hub = Connectors::make('hub');
+    $check(str_contains($threw(fn () => $hub->client(['url' => ' ', 'token' => 'hub_pat_x'])) ?? '', 'address of Hub is missing'), 'Hub: no address, no call');
+    $base = fn (object $client): string => (string) (new ReflectionProperty(Cipi\Connectors\ApiClient::class, 'baseUrl'))->getValue($client);
+    $check($base($hub->client(['url' => 'hub.example.com/', 'token' => 'hub_pat_x'])) === 'https://hub.example.com/api/v1', 'Hub: the address as the person types it, its API under /api/v1');
+    $repos = [
+        ['full_name' => 'acme/shop.api', 'project' => 'acme', 'name' => 'shop.api', 'description' => null, 'default_branch' => 'main', 'pushed_at' => '2026-12-01T10:00:00Z', 'clone_url' => 'https://hub.example.com/git/acme/shop.api.git', 'html_url' => 'https://hub.example.com/acme/shop.api', 'role' => 'owner', 'can' => ['write' => true, 'manage' => true]],
+        ['full_name' => 'acme/docs', 'project' => 'acme', 'name' => 'docs', 'description' => 'The docs', 'default_branch' => 'main', 'pushed_at' => null, 'clone_url' => 'https://hub.example.com/git/acme/docs.git', 'html_url' => 'https://hub.example.com/acme/docs', 'role' => 'reporter', 'can' => ['write' => false, 'manage' => false]],
+    ];
+    $api = new FakeApi([
+        'GET /user' => ['data' => ['name' => 'Ada', 'email' => 'ada@example.com']],
+        'GET /repositories' => ['data' => $repos],
+        'GET /projects' => ['data' => [['slug' => 'acme', 'name' => 'Acme', 'description' => null, 'role' => 'owner', 'repositories_count' => 2, 'html_url' => 'https://hub.example.com/acme']]],
+        'GET /repositories/acme/shop.api/branches' => ['data' => [['name' => 'main', 'commit' => str_repeat('a', 40), 'default' => true], ['name' => 'next', 'commit' => str_repeat('b', 40), 'default' => false]]],
+        'GET /repositories/acme/shop.api/pipelines' => ['data' => [['number' => 7, 'status' => 'failed', 'trigger' => 'push', 'ref' => 'main', 'ref_type' => 'branch', 'commit' => str_repeat('a', 40), 'subject' => 'Fix the cart', 'created_at' => '2026-12-01T10:00:00Z', 'finished_at' => null, 'html_url' => 'https://hub.example.com/acme/shop.api/pipelines/7']]],
+        'GET /repositories/acme/shop.api/webhooks' => ['data' => [
+            ['id' => 3, 'url' => 'https://webhooks.example.com/shop', 'created_by' => 'Ada', 'created_at' => '2026-12-01T10:00:00Z', 'delivered' => true, 'delivered_at' => '2026-12-01T10:00:00Z', 'status' => 200, 'error' => null],
+            ['id' => 4, 'url' => 'https://old.example.com/cipi/webhook', 'created_by' => null, 'created_at' => '2026-12-01T10:00:00Z', 'delivered' => false, 'delivered_at' => '2026-12-01T10:00:00Z', 'status' => 404, 'error' => 'HTTP 404'],
+            ['id' => 5, 'url' => 'https://new.example.com/x', 'created_by' => 'Ada', 'created_at' => '2026-12-01T10:00:00Z', 'delivered' => null, 'delivered_at' => null, 'status' => null, 'error' => null]]],
+        'POST /repositories/acme/shop.api/webhooks' => ['data' => ['id' => 6]],
+        'POST /repositories/acme/shop.api/webhooks/3/ping' => ['data' => ['id' => 3, 'delivered' => true, 'status' => 200, 'error' => null]],
+        'POST /repositories/acme/shop.api/webhooks/4/ping' => ['data' => ['id' => 4, 'delivered' => false, 'status' => 404, 'error' => 'HTTP 404']],
+        'GET /repositories/acme/shop.api/deploy-tokens' => ['data' => [['id' => 9, 'name' => 'cipi:shop', 'created_by' => 'Ada', 'created_at' => '2026-12-01T10:00:00Z', 'last_used_at' => null]]],
+        'POST /repositories/acme/shop.api/deploy-tokens' => ['data' => ['id' => 10, 'name' => 'by hand', 'token' => 'hub_dep_test']],
+    ]);
+    $check($hub->verify($api) === 'ok · Ada · 2 repositories', 'Hub: the account says who it is and how many repositories it reaches');
+    $check(str_contains($threw(fn () => $hub->verify(new FakeApi(['GET /user' => ['login' => 'someone']]))) ?? '', 'not a Hub with its API'), 'Hub: another program that answers at the address is not taken for one');
+    $rows = ($hub->section('repositories')->list)($api, []);
+    $cells = $render($hub->section('repositories'), $rows);
+    $check(count($rows) === 2 && $cells[0]['full_name'] === 'acme/shop.api' && $cells[1]['pushed_at'] === '' && $hub->section('repositories')->columns[0]->href($rows[0]) === 'https://hub.example.com/acme/shop.api', 'Hub: its repositories, each one a link to its page');
+    $only = fn (array $row): array => array_values(array_map(fn ($a) => $a->key, array_filter($hub->section('repositories')->actions, fn ($a) => $a->appliesTo($row))));
+    $check($only($rows[0]) === ['deploy', 'pipelines', 'webhooks', 'deploy-tokens', 'branches'] && $only($rows[1]) === ['deploy', 'pipelines', 'branches'], 'Hub: webhooks and deploy tokens for who manages the project only, as Hub itself does');
+    $out = ($hub->section('repositories')->action('deploy')->run)($api, $rows[0], [], []);
+    $check(str_starts_with((string) $out->data, "https://hub.example.com/git/acme/shop.api.git\n") && str_contains((string) $out->data, "sudo cipi app create --repository='https://hub.example.com/git/acme/shop.api.git' --branch='main'") && str_contains((string) $out->data, "sudo cipi git hub-url 'https://hub.example.com'\n"), 'Hub: what to paste in the panel or run on the server to deploy it');
+    $out = ($hub->section('repositories')->action('branches')->run)($api, $rows[0], [], []);
+    $check((string) $out->data === "aaaaaaaaaa  main  (default)\nbbbbbbbbbb  next", 'Hub: the branches, with their last commit');
+    $check($render($hub->section('projects'), ($hub->section('projects')->list)($api, []))[0]['repositories_count'] === '2', 'Hub: the projects');
+    $scope = ($hub->section('repositories')->action('webhooks')->scope)($rows[0]);
+    $check($scope === ['repository' => 'acme/shop.api'], 'Hub: the lists of a repository open with its name');
+    $cells = $render($hub->section('pipelines'), ($hub->section('pipelines')->list)($api, $scope));
+    $check($cells[0]['number'] === '#7' && $cells[0]['subject'] === 'aaaaaaaa Fix the cart' && $hub->section('pipelines')->columns[1]->color(['status' => 'failed']) === 'red', 'Hub: the runs of a repository, a failed one in red');
+    $webhooks = $hub->section('webhooks');
+    $hooks = ($webhooks->list)($api, $scope);
+    $check(array_column($render($webhooks, $hooks), 'delivered') === ['yes', 'no', ''] && $webhooks->columns[1]->color($hooks[0]) === 'green' && $webhooks->columns[1]->color($hooks[1]) === 'red' && $webhooks->columns[1]->color($hooks[2]) === 'zinc', 'Hub: how the last call of each webhook went');
+    ($webhooks->toolbarAction('create')->run)($api, [], ['url' => 'https://webhooks.example.com/blog', 'secret' => '0123456789abcdef'], $scope);
+    $check(($api->sent('POST', '/repositories/acme/shop.api/webhooks')['json'] ?? null) === ['url' => 'https://webhooks.example.com/blog', 'secret' => '0123456789abcdef'], 'Hub: a webhook added with its secret');
+    $ping = fn (array $row) => ($webhooks->action('ping')->run)($api, $row, [], $scope);
+    $check($ping($hooks[0]) === 'It answered.' && str_contains($threw(fn () => $ping($hooks[1])) ?? '', 'HTTP 404'), 'Hub: a test call says whether the address answered, and what it said when not');
+    ($webhooks->action('delete')->run)($api, $hooks[1], [], $scope);
+    $check($api->sent('DELETE', '/repositories/acme/shop.api/webhooks/4') !== null && $webhooks->action('delete')->danger, 'Hub: a webhook deleted, after a confirmation');
+    $tokens = $hub->section('deploy-tokens');
+    $check($render($tokens, ($tokens->list)($api, $scope))[0] === ['name' => 'cipi:shop', 'created_by' => 'Ada', 'created_at' => 'ago', 'last_used_at' => ''], 'Hub: the deploy tokens, one nobody used yet');
+    $out = ($tokens->toolbarAction('create')->run)($api, [], ['name' => 'by hand'], $scope);
+    $check(str_starts_with((string) $out->data, "hub_dep_test\n") && str_contains((string) $out->data, 'sudo cipi git hub-deploy-token <app> hub_dep_test'), 'Hub: a new deploy token is shown, once, with the command that gives it to an app');
+    ($tokens->action('delete')->run)($api, ['id' => 9], [], $scope);
+    $check($api->sent('DELETE', '/repositories/acme/shop.api/deploy-tokens/9') !== null && $tokens->action('delete')->danger, 'Hub: a deploy token deleted, after a confirmation');
+
     echo "--- Storage: Johnny, Backblaze B2\n";
     $johnny = Connectors::make('johnny');
     $api = new FakeApi(['POST /buckets/provision' => ['bucket' => 'b-1', 'region' => 'garage', 'endpoint' => 'https://s3.example.com', 'path_style' => true, 'credentials' => ['access_key_id' => 'GK1', 'secret_access_key' => 'sec'], 'env' => ['AWS_ACCESS_KEY_ID' => 'GK1', 'AWS_SECRET_ACCESS_KEY' => 'sec', 'AWS_DEFAULT_REGION' => 'garage', 'AWS_ENDPOINT_URL' => 'https://s3.example.com']]]);
@@ -594,7 +651,7 @@ namespace {
     $hostApi = new FakeApi($cfAnswers);
     $host = new Cipi\Connectors\Host\Host(fn ($connector, array $credentials) => $credentials['token'] === 'ok' ? $hostApi : throw new Cipi\Connectors\ConnectorException('Invalid token.'));
     $catalog = $host->handle(['id' => 1, 'method' => 'catalog'])['result'] ?? [];
-    $check(count($catalog) === 29 && $catalog[0]['key'] === 'cloudflare' && $catalog[0]['fields'] !== [] && json_encode($catalog) !== false, 'catalog: the 29 connectors as JSON, with the fields of an account');
+    $check(count($catalog) === 30 && $catalog[0]['key'] === 'cloudflare' && $catalog[0]['fields'] !== [] && json_encode($catalog) !== false, 'catalog: the 30 connectors as JSON, with the fields of an account');
     $sections = $host->handle(['id' => 2, 'method' => 'sections', 'params' => ['connector' => 'cloudflare']])['result'] ?? [];
     $byKey = array_column($sections, null, 'key');
     $check(isset($byKey['zones'], $byKey['records']) && $byKey['records']['parent'] === 'zones' && ($byKey['records']['toolbar'][0]['key'] ?? null) === 'create' && json_encode($sections) !== false, 'sections: tabs, child tabs and their forms as data');

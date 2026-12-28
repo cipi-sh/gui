@@ -36,6 +36,8 @@ class Release4160Test extends TestCase
             'repository' => 'git@github.com:acme/api.git', 'branch' => 'main'],
         'docs' => ['app' => 'docs', 'domain' => 'docs.example.com', 'php' => '8.5', 'engine' => 'mariadb', 'node' => false, 'aliases' => [],
             'repository' => 'https://github.com/laravel/docs.git', 'branch' => 'main', 'public_repository' => true],
+        'site' => ['app' => 'site', 'domain' => 'site.example.com', 'php' => '8.5', 'engine' => 'mariadb', 'node' => false, 'custom' => true, 'framework' => null, 'aliases' => [],
+            'repository' => 'git@github.com:acme/site.git', 'branch' => 'main'],
         'shopfx7asfy' => ['app' => 'shopfx7asfy', 'domain' => 'shop-feature-x-7asfy.example.com', 'php' => '8.5', 'engine' => 'mariadb', 'node' => false, 'aliases' => [],
             'repository' => 'git@github.com:acme/shop.git', 'branch' => 'feature/x', 'env' => 'preview', 'preview_of' => 'shop'],
     ];
@@ -45,6 +47,13 @@ class Release4160Test extends TestCase
         'app' => 'shop', 'available' => true, 'reason' => null, 'mode' => 'server', 'url' => 'https://webhooks.example.com/shop', 'token' => 's3cr3t-token',
         'branch' => 'main', 'auto' => true, 'agent' => false, 'ready' => true, 'needs' => null, 'server_domain' => 'example.com', 'provider' => 'github',
         'registered' => true, 'hook_id' => '41', 'registered_url' => 'https://webhooks.example.com/shop', 'in_sync' => true, 'public' => false,
+    ];
+
+    /** @var array<string, mixed> the webhook of site, a custom PHP app: none until it is turned on */
+    private array $siteHook = [
+        'app' => 'site', 'available' => false, 'reason' => 'it is not turned on for this app (cipi app webhook auto site on)', 'mode' => 'none', 'url' => null, 'token' => null,
+        'branch' => 'main', 'auto' => true, 'agent' => false, 'ready' => true, 'needs' => null, 'server_domain' => 'example.com', 'provider' => 'github',
+        'registered' => false, 'hook_id' => null, 'registered_url' => null, 'in_sync' => true, 'public' => false, 'can_enable' => true,
     ];
 
     /** @var list<array<string, mixed>> the previews of shop */
@@ -73,6 +82,9 @@ class Release4160Test extends TestCase
                 $path === '/api/apps/shop/webhook' && $method === 'GET' => Http::response(['data' => $this->hook]),
                 $path === '/api/apps/shop/webhook/auto' && $method === 'PUT' => Http::response(['data' => $this->hook = ['auto' => (bool) $request->data()['auto']] + $this->hook, 'message' => 'ok']),
                 $path === '/api/apps/shop/webhook/rotate' && $method === 'POST' => Http::response(['data' => $this->hook = ['token' => 'new-s3cr3t', 'registered' => false] + $this->hook, 'registered' => false, 'message' => 'New secret saved.']),
+                $path === '/api/apps/site/webhook' && $method === 'GET' => Http::response(['data' => $this->siteHook]),
+                $path === '/api/apps/site/webhook/auto' && $method === 'PUT' => Http::response(['data' => $this->siteHook = ['available' => true, 'reason' => null, 'mode' => 'server',
+                    'url' => 'https://webhooks.example.com/site', 'token' => 'site-s3cr3t', 'registered' => true, 'can_enable' => false] + $this->siteHook, 'message' => 'ok']),
                 $path === '/api/apps/docs/webhook' && $method === 'GET' => Http::response(['data' => ['app' => 'docs', 'available' => false, 'reason' => 'A public repository that is not yours has no webhook', 'mode' => 'none', 'public' => true]]),
                 // Previews of a branch.
                 $path === '/api/apps/shop/previews' && $method === 'GET' => Http::response(['data' => ['server_domain' => $this->domain !== '' ? $this->domain : null, 'previews' => $this->previews]]),
@@ -223,6 +235,37 @@ class Release4160Test extends TestCase
             ->assertSet('webhook.public', true)
             ->assertSee('A public repository that is not yours has no webhook')
             ->assertPageSays(['!hook.available ? (', 'Deploy now']);
+    }
+
+    #[Test]
+    public function a_custom_php_app_from_before_is_offered_its_webhook_on_the_servers_domain(): void
+    {
+        $this->app('site', 'deploy')
+            ->assertSet('webhook.can_enable', true)
+            ->assertData('tab.webhook_domain_url', null)
+            ->assertPageSays(['hook.can_enable ? (', "s.call('setWebhookAuto', true)"])
+            ->assertDontSee('/cipi/webhook')
+            ->call('setWebhookAuto', true)
+            ->assertSet('webhook.available', true)
+            ->assertSee('https://webhooks.example.com/site')
+            ->assertDontSee('site-s3cr3t');
+
+        $this->assertSame(['auto' => true], $this->sent('PUT', '/api/apps/site/webhook/auto'));
+    }
+
+    #[Test]
+    public function without_a_server_domain_a_custom_php_app_leads_to_where_it_is_set(): void
+    {
+        $this->siteHook = ['server_domain' => null, 'can_enable' => false, 'reason' => "a custom PHP app has its webhook on the server's domain, and this server has none (cipi server domain set *.example.com)"] + $this->siteHook;
+
+        $this->app('site', 'deploy')
+            ->assertSet('webhook.available', false)
+            ->assertData('tab.webhook_domain_url', fn ($url) => is_string($url) && str_contains($url, 'domain'))
+            ->assertPageSays(['that no app uses, Cipi answers it.', "t('Server → Domain')"]);
+
+        // An app that says why by itself, or has a webhook, is not sent there.
+        $this->app('docs', 'deploy')->assertData('tab.webhook_domain_url', null);
+        $this->app('shop', 'deploy')->assertData('tab.webhook_domain_url', null);
     }
 
     #[Test]

@@ -152,6 +152,19 @@ trait ManagesWebhook
     }
 
     /**
+     * A custom PHP app has nothing of its own that answers a push: Cipi does,
+     * on the server's domain, and this server has none.
+     */
+    public function webhookNeedsServerDomain(): bool
+    {
+        $hook = $this->webhook ?? [];
+
+        return $this->webhookLoaded && ! $this->webhookUnavailable && ! ($hook['available'] ?? false) && ! ($hook['public'] ?? false)
+            && ($hook['server_domain'] ?? null) === null
+            && ! empty($this->app['custom']) && empty($this->app['node']) && empty($this->app['framework']) && ! empty($this->app['repository']);
+    }
+
+    /**
      * Who answers a push, in a sentence.
      *
      * @return array{title: string, text: string}|null

@@ -205,9 +205,56 @@ class InfrastructureTest extends TestCase
 
         $this->screenOf($this->get(route('cipi-gui.integrations')), 'integrations');
         TestableScreen::open(ConnectorAccounts::class, ['category' => 'all'])
-            ->assertSeeInOrder(['Clouds and servers', 'Domains and DNS', 'Object storage', 'Email', 'Monitoring and errors', 'Security'])
-            ->assertSee('Johnny')->assertSee('Backblaze B2')->assertSee('Postmark')->assertSee('Oh Dear')->assertSee('Aikido')->assertSee('Hackly')->assertSee('Porkbun')
+            ->assertSeeInOrder(['Clouds and servers', 'Domains and DNS', 'Object storage', 'Email', 'Monitoring and errors', 'Security', 'Code'])
+            ->assertSee('Johnny')->assertSee('Backblaze B2')->assertSee('Postmark')->assertSee('Oh Dear')->assertSee('Aikido')->assertSee('Hackly')->assertSee('Porkbun')->assertSee('hub.web.ap.it')
             ->assertSee('R2: buckets');
+    }
+
+    #[Test]
+    public function hub_shows_its_repositories_and_a_repository_its_webhooks_and_deploy_tokens(): void
+    {
+        $this->actingAs($this->admin());
+        $repository = fn (string $name, bool $manage) => ['full_name' => "acme/{$name}", 'project' => 'acme', 'name' => $name, 'description' => null, 'default_branch' => 'main', 'pushed_at' => null,
+            'clone_url' => "https://hub.example.com/git/acme/{$name}.git", 'html_url' => "https://hub.example.com/acme/{$name}", 'role' => $manage ? 'owner' : 'reporter', 'can' => ['write' => $manage, 'manage' => $manage]];
+        Http::fake([
+            'hub.example.com/api/v1/user' => Http::response(['data' => ['name' => 'Ada', 'email' => 'ada@example.com']]),
+            'hub.example.com/api/v1/repositories' => Http::response(['data' => [$repository('shop', true), $repository('docs', false)]]),
+            'hub.example.com/api/v1/repositories/acme/shop/webhooks/3/ping' => Http::response(['data' => ['id' => 3, 'delivered' => false, 'status' => 404, 'error' => 'HTTP 404']]),
+            'hub.example.com/api/v1/repositories/acme/shop/webhooks/3' => Http::response('', 204),
+            'hub.example.com/api/v1/repositories/acme/shop/webhooks' => Http::response(['data' => [['id' => 3, 'url' => 'https://webhooks.example.com/shop', 'created_by' => 'Ada',
+                'created_at' => now()->toIso8601ZuluString(), 'delivered' => true, 'delivered_at' => now()->toIso8601ZuluString(), 'status' => 200, 'error' => null]]]),
+            'hub.example.com/api/v1/repositories/acme/shop/deploy-tokens' => fn (Request $r) => Http::response(['data' => $r->method() === 'GET' ? [] : ['id' => 9, 'name' => $r['name'], 'token' => 'hub_dep_once']], $r->method() === 'GET' ? 200 : 201),
+        ]);
+
+        TestableScreen::open(ConnectorAccounts::class)
+            ->call('open', 'hub')
+            ->assertSee('Access tokens')
+            ->set('accountName', 'Ours')
+            ->set('credentials.url', 'hub.example.com')
+            ->set('credentials.token', 'hub_pat_test')
+            ->call('save')
+            ->assertHasNoErrors();
+        $this->assertSame('ok · Ada · 2 repositories', CipiConnectorAccount::query()->where('connector', 'hub')->firstOrFail()->status);
+        Http::assertSent(fn (Request $r) => $r->hasHeader('Authorization', 'Bearer hub_pat_test'));
+
+        $page = TestableScreen::open(Infrastructure::class, ['connector' => 'hub'])
+            ->assertSee('acme/shop')->assertSee('acme/docs')
+            ->call('start', 'webhooks', 'acme/shop')
+            ->assertSet('tab', 'webhooks')
+            ->assertSee('https://webhooks.example.com/shop')
+            ->call('start', 'ping', '3')
+            ->assertDispatched('notify', type: 'error');
+
+        // Who does not manage the project is not taken to a list Hub would refuse.
+        TestableScreen::open(Infrastructure::class, ['connector' => 'hub'])->call('start', 'webhooks', 'acme/docs')->assertSet('tab', 'repositories');
+
+        TestableScreen::open(Infrastructure::class, ['connector' => 'hub'])
+            ->call('start', 'deploy-tokens', 'acme/shop')
+            ->call('start', 'create')
+            ->set('form.name', 'cipi:shop')
+            ->call('submit')
+            ->assertHasNoErrors()
+            ->assertSee('hub_dep_once');
     }
 
     #[Test]
