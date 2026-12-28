@@ -4,6 +4,15 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The `.env` of a Mario user that must connect over TLS had no `MYSQL_ATTR_SSL_CA`.** A new user with *Refuse connections that are not encrypted*, or a new password for one: Laravel connected in the clear with that `.env`, and Mario refused it. The line is there now, with the authorities of the system, and a note on the file to use where Mario signs its own certificate. *Database and user for an app* had it already.
+- **The command that makes a token on Mario's server** is `sudo mario token you@example.com`. Without `sudo` it stopped and asked for it.
+
+### Tests
+
+- `tests/standalone-infrastructure.php` (204): the `.env` of a Mario user that must come over TLS, and of one that need not.
+
 ## [5.5.0] — 2026-12-28
 
 **Cipi Academy next to your apps, four more integrations you host yourself (Hub, Mario, IndieStats and Newsletter), and the webhook of a custom PHP app with a click.** The webhook, and what the panel says of an app on Hub, are for Cipi 6.2.0 and cipi/api 1.66.

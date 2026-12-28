@@ -275,7 +275,7 @@ class InfrastructureTest extends TestCase
 
         TestableScreen::open(ConnectorAccounts::class)
             ->call('open', 'mario')
-            ->assertSee('mario token you@example.com')
+            ->assertSee('sudo mario token you@example.com')
             ->set('accountName', 'Ours')
             ->set('credentials.url', 'db.example.com')
             ->set('credentials.token', 'mario_test')

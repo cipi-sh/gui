@@ -506,7 +506,7 @@ namespace {
             ['name' => 'root.ro', 'require_tls' => false, 'locked' => true, 'all_databases' => 'read', 'databases' => [], 'password_changed_at' => null]]],
         'GET /db-users/shop_app' => ['data' => ['name' => 'shop_app', 'databases' => ['shop' => 'full', 'blog' => 'read']]],
         'POST /db-users' => ['data' => ['name' => 'reports'], 'connection' => ['host' => 'db.example.com', 'port' => 3306, 'username' => 'reports', 'password' => 'made once', 'tls' => true]],
-        'POST /db-users/shop_app/password' => ['data' => ['name' => 'shop_app'], 'connection' => ['host' => 'db.example.com', 'port' => 3306, 'username' => 'shop_app', 'password' => 'new-one', 'tls' => true, 'database' => 'shop']],
+        'POST /db-users/shop_app/password' => ['data' => ['name' => 'shop_app'], 'connection' => ['host' => 'db.example.com', 'port' => 3306, 'username' => 'shop_app', 'password' => 'new-one', 'tls' => true]],
         'GET /tasks' => ['data' => [$task('running'), $task('failed', ['id' => 40, 'message' => 'No space left'])]],
         'GET /tasks/41' => ['data' => $task('running', ['log' => ['Dumping 48 tables', 'orders']])],
         'GET /tasks/40' => ['data' => $task('failed', ['message' => 'No space left'])],
@@ -561,6 +561,10 @@ namespace {
     $check(json_encode($api->sent('POST', '/db-users')['json'] ?? null) === '{"name":"reports","databases":{"shop":"read"},"require_tls":true}' && str_contains((string) $out->data, "DB_DATABASE=shop\nDB_USERNAME=reports\nDB_PASSWORD=\"made once\""), 'Mario: a user for a database that exists, its password shown once');
     $out = ($users->action('password')->run)($api, $rows[0], [], []);
     $check(str_contains((string) $out->data, 'DB_PASSWORD=new-one') && $users->action('password')->confirm !== null, 'Mario: a new password, after saying what it breaks');
+    $check(str_contains((string) $out->data, "DB_PASSWORD=new-one\nMYSQL_ATTR_SSL_CA=/etc/ssl/certs/ca-certificates.crt\n") && str_contains((string) $out->data, 'mario-ca.pem'), 'Mario: a user that must come over TLS gets the authority to check with');
+    $plain = new FakeApi(['POST /db-users' => ['data' => ['name' => 'plain'], 'connection' => ['host' => 'db.example.com', 'port' => 3306, 'username' => 'plain', 'password' => 'p', 'tls' => false]]]);
+    $out = ($users->toolbarAction('create')->run)($plain, [], ['name' => 'plain', 'database' => 'shop', 'scope' => 'full'], []);
+    $check(str_contains((string) $out->data, "DB_USERNAME=plain\nDB_PASSWORD=p\n") && ! str_contains((string) $out->data, 'SSL_CA') && ! str_contains((string) $out->data, 'mario-ca.pem'), 'Mario: any other user has no line about it');
     $tasks = $mario->section('tasks');
     $rows = ($tasks->list)($api, ['status' => 'running']);
     $check(($api->sent('GET', '/tasks')['query'] ?? null) === ['status' => 'running', 'per' => 100] && array_column($render($tasks, $rows), 'message') === ['12% · Dumping', 'No space left'] && $tasks->action('cancel')->appliesTo($rows[0]) && ! $tasks->action('cancel')->appliesTo($rows[1]) && ($tasks->action('log')->run)($api, $rows[0], [], [])->data === "Dumping 48 tables\norders", 'Mario: the work in the background, its log, and a stop while it runs');

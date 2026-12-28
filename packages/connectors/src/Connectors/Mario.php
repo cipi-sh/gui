@@ -28,6 +28,9 @@ final class Mario extends Connector
 
     private const MB = 1024 ** 2;
 
+    /** The authorities Debian and Ubuntu trust: they check the certificate Mario normally has. */
+    private const AUTHORITIES = '/etc/ssl/certs/ca-certificates.crt';
+
     public function key(): string
     {
         return 'mario';
@@ -69,7 +72,7 @@ final class Mario extends Connector
     public function instructions(): array
     {
         return [
-            __('Mario panel → Settings → API tokens → a new token, or on its server: mario token you@example.com.'),
+            __('Mario panel → Settings → API tokens → a new token, or on its server: sudo mario token you@example.com.'),
             __('The token does what its owner may do. Creating and deleting databases, and their size limit, need an administrator of the panel.'),
             __('A token can be limited: read only, some databases, some addresses, until a date. If you limit the addresses, include the one these requests come from.'),
         ];
@@ -206,16 +209,24 @@ final class Mario extends Connector
      *
      * @param  array<mixed>  $env
      */
-    private static function env(string $title, array $env, string $message): Outcome
+    private static function env(string $title, array $env, string $message, string $note = ''): Outcome
     {
         $lines = array_map(fn ($v) => is_bool($v) ? ($v ? 'true' : 'false') : (string) $v, array_filter($env, fn ($v) => is_scalar($v) && $v !== ''));
 
-        return Outcome::show($title, S3Sections::env($lines)."\n\n# ".__('The password is shown once.'), $message);
+        return Outcome::show($title, S3Sections::env($lines)."\n\n# ".__('The password is shown once.').($note === '' ? '' : "\n# ".$note), $message);
     }
 
-    /** @param  array<mixed>  $login */
+    /**
+     * The login of a user Mario has just made, or given a new password. Here
+     * it says only whether the user must come over TLS: without an authority
+     * to check, Laravel connects in the clear and is refused.
+     *
+     * @param  array<mixed>  $login
+     */
     private static function login(string $title, array $login, string $message): Outcome
     {
+        $tls = (bool) ($login['tls'] ?? false);
+
         return self::env($title, [
             'DB_CONNECTION' => 'mariadb',
             'DB_HOST' => $login['host'] ?? '',
@@ -223,7 +234,8 @@ final class Mario extends Connector
             'DB_DATABASE' => $login['database'] ?? '',
             'DB_USERNAME' => $login['username'] ?? '',
             'DB_PASSWORD' => $login['password'] ?? '',
-        ], $message);
+            'MYSQL_ATTR_SSL_CA' => $tls ? self::AUTHORITIES : '',
+        ], $message, $tls ? __('If Mario signs its own certificate, use the mario-ca.pem of its Connect tab instead.') : '');
     }
 
     private function databases(): Section
