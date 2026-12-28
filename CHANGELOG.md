@@ -4,6 +4,8 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [Unreleased]
 
+## [5.5.1] — 2026-12-28
+
 ### Fixed
 
 - **The `.env` of a Mario user that must connect over TLS had no `MYSQL_ATTR_SSL_CA`.** A new user with *Refuse connections that are not encrypted*, or a new password for one: Laravel connected in the clear with that `.env`, and Mario refused it. The line is there now, with the authorities of the system, and a note on the file to use where Mario signs its own certificate. *Database and user for an app* had it already.
