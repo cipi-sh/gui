@@ -13,6 +13,13 @@ Run on a fresh demo, after the shots: some images change it (a channel edited, a
 
 W = 1440
 
+# Kimai from the marketplace, up to the button that installs it; and the app it makes, taken away before.
+MARKET = [('DELETE', '/fra1/api/apps/time', None, 3), ('DELETE', '/nyc1/api/apps/time', None, 3)]
+KIMAI = [
+    ('click', 'New app', 1500), ('css', '[role=dialog] button:has-text("Marketplace")'), ('wait', 'Snipe-IT'), ('css', '[aria-labelledby=market-label] button:has-text("Kimai")'),
+    ('fill', '#app-user', 'time'), ('fill', '#app-domain', 'time.example.com'), ('fill', '#market-email', 'alice@example.com'),
+]
+
 CLIPS = {
     # Create an app
     'clip-apps': dict(path='/apps', vw=W, resets=[('DELETE', '/nyc1/api/apps/shop2', None, 3)], targets={'new': 'button:has-text("New app")', 'list': 'tbody tr >> nth=3'}),
@@ -24,6 +31,16 @@ CLIPS = {
         ('click', 'New app', 1500), ('fill', '#app-user', 'shop2'), ('fill', '#app-domain', 'shop2.example.com'), ('fill', '#app-repo', 'git@github.com:example-agency/shop2.git'),
         ('css', '[role=dialog] button[type=submit]', 1500), ('wait', 7000),
     ], targets={'check': '[role=dialog] :text("The deploy key reads")', 'copy': '[role=dialog] button[aria-label^="Copy"]:visible >> nth=1'}),
+
+    # Install an application from the marketplace
+    'clip-marketplace': dict(path='/apps', vw=W, vh=1500, window=True, resets=MARKET, steps=[
+        ('click', 'New app', 1500), ('css', '[role=dialog] button:has-text("Marketplace")'), ('wait', 'Snipe-IT'),
+    ], targets={'type': '[role=dialog] button:has-text("Marketplace")', 'app': '[aria-labelledby=market-label] button:has-text("BookStack")'}),
+    'clip-marketplace-form': dict(path='/apps', vw=W, vh=1500, window=True, resets=MARKET, steps=KIMAI, targets={
+        'chosen': '[aria-labelledby=market-label] button:has-text("Kimai")', 'domain': '#app-domain', 'submit': '[role=dialog] button[type=submit]'}),
+    'clip-marketplace-result': dict(path='/apps', vw=W, vh=1500, window=True, resets=MARKET, steps=KIMAI + [('css', '[role=dialog] button[type=submit]', 1500), ('wait', 7000)],
+                                    targets={'address': '[role=dialog] button[aria-label^="Copy"]:visible >> nth=0', 'password': '[role=dialog] button[aria-label^="Copy"]:visible >> nth=2'}),
+    'clip-app-marketplace': dict(path='/apps/hours?server=2', vw=W, targets={'box': 'h2:has-text("From the marketplace")', 'password': 'main button:has-text("New password")', 'update': 'main button:text-is("Update")'}),
 
     # Deploy and audit
     'clip-app-deploy': dict(path='/apps/shop?server=1&tab=deploy', vw=W, targets={
@@ -41,6 +58,23 @@ CLIPS = {
 
     # Databases
     'clip-databases': dict(path='/databases', vw=W, targets={'restore': 'button[aria-label="Restore shop"]', 'new': 'button:has-text("New database")'}),
+
+    # A database elsewhere, and a server without one (CIPI_DEMO_NO_DB=staging)
+    'clip-create-app-database': dict(path='/apps', vw=W, vh=1500, window=True, steps=[
+        ('click', 'New app', 1500), ('css', '[role=dialog] button:has-text("Laravel")'), ('fill', '#app-user', 'api'), ('fill', '#app-domain', 'api.example.com'),
+        ('fill', '#app-repo', 'git@github.com:example-agency/api.git'), ('select', '#app-db-where', 'external'), ('fill', '#app-ext-host', 'db.example.com'),
+        ('fill', '#app-ext-name', 'api'), ('fill', '#app-ext-user', 'api'), ('fill', '#app-ext-password', 'demo-password'), ('js', 'document.activeElement.blur()'),
+        ('js', "document.querySelector('#app-ext-password').closest('.grid.border').scrollIntoView({ block: 'end' })"),
+    ], targets={'where': '#app-db-where', 'host': '#app-ext-host', 'password': '#app-ext-password'}),
+    'clip-databases-none': dict(path='/databases', vw=W, max_h=900, targets={'note': ':text("No database server on staging")'}),
+
+    # Brevo
+    'clip-brevo': dict(path='/infrastructure/brevo?tab=domains', vw=W, targets={'domain': 'main table tr:has-text("example.org")', 'actions': 'main table tr:has-text("example.org") button'}),
+    'clip-brevo-dns': dict(path='/infrastructure/brevo?tab=domains', vw=W, vh=900, window=True, steps=[('css', 'main table tr:has-text("example.org") button', 800), ('css', '[role=menuitem]:has-text("DNS records")', 1500)],
+                           targets={'records': '[role=dialog] pre, [role=dialog] :text("brevo-code")'}),
+    'clip-brevo-env': dict(path='/infrastructure/brevo?tab=domains', vw=W, vh=900, window=True, steps=[('css', 'main table tr:has-text("example.com") button', 800), ('css', '[role=menuitem]:has-text(".env of an app")', 1500)],
+                           targets={'env': '[role=dialog] :text("MAIL_HOST")'}),
+    'clip-brevo-log': dict(path='/infrastructure/brevo?tab=log', vw=W, targets={'bounce': 'main table tr:has-text("old.address")'}),
 
     # Server health
     'clip-dashboard': dict(path='/', vw=W, targets={'open': 'button:has-text("Manage") >> nth=1'}),

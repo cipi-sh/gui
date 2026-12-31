@@ -53,6 +53,24 @@ SHOTS = {
         ('fill', '#app-domain', 'hours.example.com'), ('fill', '#market-email', 'alice@example.com'),
     ], frame=dict(dialog=True), vh=1500, pad=0),
 
+    # The marketplace, from the choice to the box in the app's Overview. The job is the last thing done: the app it makes stays.
+    'marketplace-list': dict(path='/apps', vw=1180, steps=[
+        ('click', 'New app', 1500), ('css', '[role=dialog] button:has-text("Marketplace")'), ('wait', 'Snipe-IT'),
+    ], frame=dict(dialog=True), vh=1500, pad=0),
+    'marketplace-result': dict(path='/apps', vw=1180, vh=1500, resets=[('DELETE', '/fra1/api/apps/time', None, 3), ('DELETE', '/nyc1/api/apps/time', None, 3)], steps=[
+        ('click', 'New app', 1500), ('css', '[role=dialog] button:has-text("Marketplace")'), ('wait', 'Snipe-IT'), ('css', '[aria-labelledby=market-label] button:has-text("Kimai")'),
+        ('fill', '#app-user', 'time'), ('fill', '#app-domain', 'time.example.com'), ('fill', '#market-email', 'alice@example.com'),
+        ('css', '[role=dialog] button[type=submit]', 1500), ('wait', 7000),
+    ], frame=dict(dialog=True), pad=0),
+    'app-overview-marketplace': dict(path='/apps/hours?server=2', frame=dict(head=True, cards=['Details', 'From the marketplace'])),
+    # Where the database is. databases-none needs a server without one: CIPI_DEMO_NO_DB=staging ./dev/demo.sh …
+    'databases-none': dict(path='/databases', vw=1100, frame=dict(main=True), max_h=640),
+    'create-app-database-elsewhere': dict(path='/apps', vw=1180, steps=[
+        ('click', 'New app', 1500), ('css', '[role=dialog] button:has-text("Laravel")'), ('fill', '#app-user', 'api'), ('fill', '#app-domain', 'api.example.com'),
+        ('fill', '#app-repo', 'git@github.com:example-agency/api.git'), ('select', '#app-db-where', 'external'), ('fill', '#app-ext-host', 'db.example.com'),
+        ('fill', '#app-ext-name', 'api'), ('fill', '#app-ext-user', 'api'), ('fill', '#app-ext-password', 'demo-password'), ('js', 'document.activeElement.blur()'),
+    ], frame=dict(sel=['[role=dialog] .grid.gap-4:has(#app-db-where)']), vh=2600, pad=(20, 16)),
+
     # ── An app ──
     'app-overview': dict(path='/apps/shop?server=1', frame=dict(head=True, cards=['Details', 'Configuration', 'HTTP healthcheck'])),
     'app-deploy': dict(path='/apps/shop?server=1&tab=deploy', frame=dict(head=True, cards=['Deploy'])),
@@ -150,6 +168,10 @@ SHOTS = {
     'infra-ohdear-lp': dict(path='/infrastructure/ohdear?tab=monitors', frame=dict(head=True, cards=['Monitors']), aspect=LP),
     'infra-aikido': dict(path='/infrastructure/aikido?tab=issues', frame=dict(head=True, cards=['Issues'])),
     'infra-aikido-lp': dict(path='/infrastructure/aikido?tab=issues', frame=dict(head=True, cards=['Issues']), aspect=LP),
+    'infra-brevo': dict(path='/infrastructure/brevo?tab=domains', frame=dict(sel=['[data-shot=content]'], head=True)),
+    'infra-brevo-dns': dict(path='/infrastructure/brevo?tab=domains', steps=[('css', 'main table tr:has-text("example.org") button', 800), ('css', '[role=menuitem]:has-text("DNS records")', 1500)], frame=dict(dialog=True), vh=1500, pad=0),
+    'infra-brevo-env': dict(path='/infrastructure/brevo?tab=domains', steps=[('css', 'main table tr:has-text("example.com") button', 800), ('css', '[role=menuitem]:has-text(".env of an app")', 1500)], frame=dict(dialog=True), vh=1500, pad=0),
+    'infra-brevo-log': dict(path='/infrastructure/brevo?tab=log', frame=dict(sel=['[data-shot=content]'], head=True)),
     'infra-publish-dns': dict(path='/infrastructure/mailgun?tab=domains', steps=[('css', '[data-shot=row-mg-example-org] button[aria-label=Actions]', 800), ('css', '[role=menuitem]:has-text("Publish DNS on Cloudflare")', 800), ('css', '[role=alertdialog] button:has-text("Publish DNS on Cloudflare")', 3000)], frame=dict(dialog=True), vh=1500, pad=0),
     'infra-publish-dns-lp': dict(path='/infrastructure/mailgun?tab=domains', steps=[('css', '[data-shot=row-mg-example-org] button[aria-label=Actions]', 800), ('css', '[role=menuitem]:has-text("Publish DNS on Cloudflare")', 800), ('css', '[role=alertdialog] button:has-text("Publish DNS on Cloudflare")', 3000)], frame=dict(dialog=True), vh=1500, pad=0),
 
