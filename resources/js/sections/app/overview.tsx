@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { bind } from '@/lib/bind';
 import { t } from '@/lib/i18n';
 
+import { MarketplaceCard } from './marketplace';
 import type { SectionProps } from './types';
 
 export function Overview({ s, ask }: SectionProps) {
@@ -284,6 +285,8 @@ export function Overview({ s, ask }: SectionProps) {
                     </form>
                 </Section>
             )}
+
+            {app.marketplace && <MarketplaceCard s={s} ask={ask} />}
 
             <Section
                 className="lg:col-span-2"

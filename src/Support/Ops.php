@@ -4,7 +4,7 @@ namespace CipiGui\Support;
 
 /**
  * What Cipi 6 added, as the panel asks a server's API for it: one table,
- * made from the API's own (CipiApi\Services\CipiOps — 174 operations).
+ * made from the API's own (CipiApi\Services\CipiOps — 179 operations).
  * GENERATED: do not edit by hand.
  *
  * An entry: [method, path, level, job, inputs, feature, secret?]
@@ -204,6 +204,11 @@ final class Ops
         'cache.params' => ['PUT', '/apps/{name}/cache/params', 'manage', true, ['name', 'params'], 'An app\'s own tracking parameters'],
         'cache.warm' => ['PUT', '/apps/{name}/cache/warm', 'manage', true, ['name', 'enabled', 'max'], 'Warming the page cache'],
         'cache.warm.now' => ['POST', '/apps/{name}/cache/warm', 'manage', true, ['name'], 'Warming the page cache'],
+        'marketplace.list' => ['GET', '/marketplace', 'view', false, [], 'Marketplace'],
+        'marketplace.show' => ['GET', '/marketplace/{id}', 'view', false, ['id'], 'Marketplace'],
+        'marketplace.install' => ['POST', '/marketplace/{id}/install', 'manage', true, ['id', 'domain', 'user', 'admin_email', 'admin_user', 'php', 'engine', 'sqlite', 'db_host', 'db_port', 'db_name', 'db_user', 'db_password', 'imap_host', 'smtp_host', 'ssl'], 'Marketplace', 'db_password'],
+        'marketplace.password' => ['POST', '/apps/{name}/marketplace/password', 'manage', true, ['name'], 'Marketplace'],
+        'marketplace.update' => ['POST', '/apps/{name}/marketplace/update', 'manage', true, ['name'], 'Marketplace'],
     ];
 
     /** @return array{method: string, path: string, level: string, job: bool, in: list<string>, what: string, secret: ?string}|null */

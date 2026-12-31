@@ -130,7 +130,8 @@ function handle(string $method, string $route, array $body, array $query, string
 
     // Cipi 6: Shield and the WAF, and what follows (not on the staging profile)
     require_once __DIR__.'/six.php';
-    if (($answer = demoSixRoute($method, $route, $body, $query, $s, $state, $profile)) !== null) {
+    require_once __DIR__.'/marketplace.php';
+    if (($answer = demoMarketRoute($method, $route, $body, $s, $state, $profile) ?? demoSixRoute($method, $route, $body, $query, $s, $state, $profile)) !== null) {
         if ($answer[0] >= 400) {
             throw new DemoHttpError($answer[0], (string) ($answer[1]['error'] ?? 'Error'));
         }
@@ -2458,6 +2459,11 @@ function runJob(array &$s, string $type, array $p): array
     $domain = $a['info']['domain'] ?? '';
     $ts = gmdate('Y-m-d H:i:s');
 
+    if (str_starts_with($type, 'marketplace-')) {
+        require_once __DIR__.'/marketplace.php';
+
+        return demoMarketJob($type, $p, $s);
+    }
     if (str_starts_with($type, 'six:')) {
         require_once __DIR__.'/six.php';
 
@@ -3361,6 +3367,7 @@ function publicApp(array $info, bool $show): array
     $out['public_repository'] = ! empty($info['public_repository']);
     $out['webhook_auto'] = (bool) ($info['webhook_auto'] ?? true);
     $out['db_at'] = $info['db_at'] ?? null;
+    $out['marketplace'] = $info['marketplace'] ?? null;
     $out['php'] ??= '';
     $out['branch'] ??= '';
     $out['env'] ??= 'production';

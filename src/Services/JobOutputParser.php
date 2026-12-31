@@ -328,6 +328,13 @@ class JobOutputParser
             }
         };
 
+        // An application of the marketplace: how one signs in to it comes first.
+        $market = is_array($result['marketplace'] ?? null) ? $result['marketplace'] : [];
+        $add('Address', $market['address'] ?? null);
+        $add('Administrator', $market['username'] ?? null);
+        $add($market === [] || isset($market['username']) ? 'Administrator\'s password' : 'Password of the application', $market['password'] ?? null, true);
+        $add('API key', $market['api_key'] ?? null, true);
+
         $ssh = is_array($result['ssh'] ?? null) ? $result['ssh'] : [];
         $add('SSH / SFTP user', $ssh['user'] ?? null);
         $add('SSH password', $ssh['password'] ?? null, true);
@@ -339,8 +346,10 @@ class JobOutputParser
         if (! isset($result['ssh'])) {
             $add('Database', is_string($result['database'] ?? null) ? $result['database'] : null);
             $add('Engine', $result['engine'] ?? null);
-            $add('User', $result['user'] ?? null);
+            $add('Address', $result['address'] ?? null);
+            $add('User', $result['user'] ?? $result['username'] ?? null);
             $add('Password', $result['password'] ?? null, true);
+            $add('API key', $result['api_key'] ?? null, true);
             $add('Connection URL', $result['url'] ?? null, true);
         }
 

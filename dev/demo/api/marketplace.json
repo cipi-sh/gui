@@ -1,0 +1,860 @@
+{
+ "apps": [
+  {
+   "id": "boogle",
+   "name": "Boogle",
+   "tagline": "Errors and uptime of your Laravel applications",
+   "about": "Collects the exceptions of your Laravel applications, groups them and tells you, and checks from outside that they answer. A small package in each application sends the errors here instead of to a service.",
+   "kind": "app",
+   "php": {
+    "from": "8.4",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "any",
+   "login": "email",
+   "asks": [
+    "admin_email"
+   ],
+   "default_user": "boogle",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi deploy <app> — the current version of its repository, with its migrations",
+   "source": "https://github.com/andreapollastri/boogle",
+   "site": "https://boogle.web.ap.it",
+   "license": "MIT"
+  },
+  {
+   "id": "bookstack",
+   "name": "BookStack",
+   "tagline": "Documentation and wiki, in books, chapters and pages",
+   "about": "A place to write documentation: shelves, books, chapters and pages, a visual and a Markdown editor, search, roles and permissions.",
+   "kind": "app",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "email",
+   "asks": [
+    "admin_email"
+   ],
+   "default_user": "bookstack",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi deploy <app> — the current version of its repository, with its migrations",
+   "source": "https://github.com/BookStackApp/BookStack",
+   "site": "https://www.bookstackapp.com",
+   "license": "MIT"
+  },
+  {
+   "id": "checkin",
+   "name": "Checkin",
+   "tagline": "Single sign-on for your applications (OpenID Connect)",
+   "about": "One account for all your applications: they send people here to sign in, with passkeys and two-factor authentication, over OpenID Connect. You manage people, groups and the applications each of them may open. It needs HTTPS: its address is part of every token.",
+   "kind": "app",
+   "php": {
+    "from": "8.4",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "any",
+   "login": "email",
+   "asks": [
+    "admin_email"
+   ],
+   "default_user": "checkin",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    },
+    {
+     "id": "node",
+     "name": "Node.js 22",
+     "why": "builds the interface at every deploy",
+     "installed": false
+    }
+   ],
+   "updates": "cipi deploy <app> — the current version of its repository, with its migrations",
+   "source": "https://github.com/andreapollastri/checkin",
+   "site": "https://checkin.web.ap.it",
+   "license": "MIT"
+  },
+  {
+   "id": "flarum",
+   "name": "Flarum",
+   "tagline": "Forum and discussions, light and fast",
+   "about": "A forum of today: discussions that load as you scroll, tags, mentions, likes, private messages, moderation. Extensions are added with Composer in ~/htdocs. Its mail goes to the log until you set a sender in Administration.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user",
+    "admin_email"
+   ],
+   "default_user": "flarum",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/flarum/flarum",
+   "site": "https://flarum.org",
+   "license": "MIT"
+  },
+  {
+   "id": "freescout",
+   "name": "FreeScout",
+   "tagline": "Help desk and shared mailbox",
+   "about": "The mailbox your team answers from: conversations, assignments, notes nobody outside sees, saved replies, and the mail stays in your own mailboxes. Connect the first one in Manage, Mailboxes; mail is fetched every minute.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "email",
+   "asks": [
+    "admin_email"
+   ],
+   "default_user": "freescout",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/freescout-help-desk/freescout",
+   "site": "https://freescout.net",
+   "license": "AGPL-3.0"
+  },
+  {
+   "id": "grocy",
+   "name": "Grocy",
+   "tagline": "Groceries, stock and household chores",
+   "about": "What is in the pantry and until when, shopping lists, recipes, chores and batteries, for a household or a small kitchen. Barcodes are read with the phone's camera. Everything is in a SQLite file of its own.",
+   "kind": "files",
+   "php": {
+    "from": "8.5",
+    "to": "8.5",
+    "version": "8.5"
+   },
+   "database": "none",
+   "login": "user",
+   "asks": [
+    "admin_user"
+   ],
+   "default_user": "grocy",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/grocy/grocy",
+   "site": "https://grocy.info",
+   "license": "MIT"
+  },
+  {
+   "id": "hackly",
+   "name": "Hackly",
+   "tagline": "Security scanner for websites and repositories",
+   "about": "Scans your own websites and repositories for vulnerabilities, leaked secrets and outdated dependencies, with well-known open source scanners, and keeps the findings and the reports. Only for targets you may test.",
+   "kind": "app",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "any",
+   "login": "email",
+   "asks": [
+    "admin_email"
+   ],
+   "default_user": "hackly",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    },
+    {
+     "id": "pkg:sec-recon",
+     "name": "Nmap, dig, whois",
+     "why": "Port scanning, DNS and WHOIS for security scanners (Hackly target scans)",
+     "installed": false
+    },
+    {
+     "id": "pkg:sec-gitleaks",
+     "name": "Gitleaks",
+     "why": "Secrets in source code (Gitleaks) for security scanners (Hackly repository scans)",
+     "installed": false
+    },
+    {
+     "id": "pkg:sec-nuclei",
+     "name": "Nuclei 3.11.1",
+     "why": "Template-based vulnerability scanner (nuclei) for Hackly DAST, path discovery and pentests",
+     "installed": false
+    },
+    {
+     "id": "pkg:sec-zap",
+     "name": "OWASP ZAP (with a Java runtime) 2.17.0",
+     "why": "OWASP ZAP, headless, with a Java runtime, for Hackly baseline and pentest scans",
+     "installed": false
+    },
+    {
+     "id": "pkg:sec-nikto",
+     "name": "Nikto (Perl) 2.6.1",
+     "why": "Nikto web server scanner, 2.6 with JSON reports (Ubuntu ships 2.1.5), for Hackly pentests",
+     "installed": false
+    },
+    {
+     "id": "pkg:sec-wpscan",
+     "name": "WPScan (Ruby) 3.8.28",
+     "why": "WPScan WordPress scanner for Hackly pentests of WordPress targets",
+     "installed": false
+    },
+    {
+     "id": "pkg:sec-trivy",
+     "name": "Trivy 0.76.2",
+     "why": "Trivy dependency and misconfiguration scanner for Hackly repository scans (SCA)",
+     "installed": false
+    },
+    {
+     "id": "pkg:sec-semgrep",
+     "name": "Semgrep (Python) 1.185.0",
+     "why": "Semgrep static analysis for Hackly repository scans (SAST)",
+     "installed": false
+    },
+    {
+     "id": "pkg:sec-checkov",
+     "name": "Checkov (Python) 3.3.26",
+     "why": "Checkov infrastructure-as-code scanner for Hackly repository scans",
+     "installed": false
+    }
+   ],
+   "updates": "cipi deploy <app> — the current version of its repository, with its migrations",
+   "source": "https://github.com/andreapollastri/hackly",
+   "site": "https://hackly.web.ap.it",
+   "license": "MIT"
+  },
+  {
+   "id": "indiestats",
+   "name": "IndieStats",
+   "tagline": "Web analytics without cookies",
+   "about": "Visits, pages, sources, countries and devices of your websites, from one small script, with no cookies and no data sent to anybody else. For who wants the numbers of a site without a consent banner for them.",
+   "kind": "app",
+   "php": {
+    "from": "8.4",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "any",
+   "login": "email",
+   "asks": [
+    "admin_email"
+   ],
+   "default_user": "indiestats",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi deploy <app> — the current version of its repository, with its migrations",
+   "source": "https://github.com/andreapollastri/indiestats",
+   "site": "https://indiestats.web.ap.it",
+   "license": "MIT"
+  },
+  {
+   "id": "jirafeau",
+   "name": "Jirafeau",
+   "tagline": "Send a file, get a link that expires",
+   "about": "Drop a file in the page and send the link: it expires when you say, after one download if you like, with a password if you like. Sending needs the password shown at the end, which also opens /admin.php; whoever has a link needs nothing. No database.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "none",
+   "login": "password",
+   "asks": [],
+   "default_user": "jirafeau",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://gitlab.com/jirafeau/Jirafeau",
+   "site": "https://jirafeau.net",
+   "license": "AGPL-3.0"
+  },
+  {
+   "id": "kanboard",
+   "name": "Kanboard",
+   "tagline": "Projects on a Kanban board",
+   "about": "Boards, columns with a limit on work in progress, tasks with subtasks, files and time, automatic actions and a few charts. Plain and quick, for a team that wants the board and nothing around it.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user",
+    "admin_email"
+   ],
+   "default_user": "kanboard",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/kanboard/kanboard",
+   "site": "https://kanboard.org",
+   "license": "MIT"
+  },
+  {
+   "id": "kimai",
+   "name": "Kimai",
+   "tagline": "Time tracking and invoices",
+   "about": "Hours by customer, project and activity, for one person or a team, with rates, budgets, reports and invoices from the hours. Time is entered in the browser or through its API.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user",
+    "admin_email"
+   ],
+   "default_user": "kimai",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/kimai/kimai",
+   "site": "https://www.kimai.org",
+   "license": "AGPL-3.0"
+  },
+  {
+   "id": "matomo",
+   "name": "Matomo",
+   "tagline": "Full web analytics, on your own server",
+   "about": "Visits, campaigns, goals, e-commerce and segments of your websites, with the data on your server. For who needs the depth of Google Analytics; for a few numbers and no cookies, IndieStats is lighter. The first website is this one: add yours in Administration.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user",
+    "admin_email"
+   ],
+   "default_user": "matomo",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/matomo-org/matomo",
+   "site": "https://matomo.org",
+   "license": "GPL-3.0"
+  },
+  {
+   "id": "mediawiki",
+   "name": "MediaWiki",
+   "tagline": "The wiki of Wikipedia",
+   "about": "The software Wikipedia runs on: pages with their whole history, categories, templates, discussions and the visual editor. Everybody reads, only people with an account write, and accounts are made by the administrator: both are two lines in LocalSettings.php.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user"
+   ],
+   "default_user": "mediawiki",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/wikimedia/mediawiki",
+   "site": "https://www.mediawiki.org",
+   "license": "GPL-2.0-or-later"
+  },
+  {
+   "id": "moodle",
+   "name": "Moodle",
+   "tagline": "Online courses, assignments and quizzes",
+   "about": "A school in the browser: courses, lessons, assignments, quizzes, marks, forums and certificates, for a class or for thousands of people. It is the largest of this list: give it a server with memory to spare. Set its mail server in Site administration.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user",
+    "admin_email"
+   ],
+   "default_user": "moodle",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/moodle/moodle",
+   "site": "https://moodle.org",
+   "license": "GPL-3.0"
+  },
+  {
+   "id": "newsletter",
+   "name": "Newsletter",
+   "tagline": "Newsletters, subscribers and automations",
+   "about": "Lists, subscribers, campaigns and automations, sent through the mail provider you already have (SMTP, Amazon SES and others). Set the sender in Settings before the first campaign.",
+   "kind": "app",
+   "php": {
+    "from": "8.4",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "any",
+   "login": "email",
+   "asks": [
+    "admin_email"
+   ],
+   "default_user": "newsletter",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    },
+    {
+     "id": "node",
+     "name": "Node.js 22",
+     "why": "builds the interface at every deploy",
+     "installed": false
+    }
+   ],
+   "updates": "cipi deploy <app> — the current version of its repository, with its migrations",
+   "source": "https://github.com/andreapollastri/newsletter",
+   "site": "https://newsletter.web.ap.it",
+   "license": "MIT"
+  },
+  {
+   "id": "osticket",
+   "name": "osTicket",
+   "tagline": "Support tickets by email, form and phone",
+   "about": "Requests that arrive by email, by form or by phone become tickets, with departments, deadlines, canned answers and a page where people follow theirs. Connect the mailbox in Admin Panel, Emails. People open a ticket on the home page, agents work under /scp.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": "8.4",
+    "version": "8.4"
+   },
+   "database": "mysql",
+   "login": "email",
+   "asks": [
+    "admin_email"
+   ],
+   "default_user": "osticket",
+   "needs": [
+    {
+     "id": "php:8.4",
+     "name": "PHP 8.4",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": false
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/osTicket/osTicket",
+   "site": "https://osticket.com",
+   "license": "GPL-2.0"
+  },
+  {
+   "id": "phpservermon",
+   "name": "PHP Server Monitor",
+   "tagline": "Is it up? Checks on websites and services",
+   "about": "Checks your websites and services every five minutes, keeps the times and the uptime, and writes when one goes down: by email, Telegram, Discord, Pushover or webhook. Its last release is of 2020 and for PHP 7: this is the version in development, which runs on PHP 8, with its libraries updated.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": "8.6",
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user",
+    "admin_email"
+   ],
+   "default_user": "monitor",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/phpservermon/phpservermon",
+   "site": "https://www.phpservermonitor.org",
+   "license": "GPL-3.0-or-later"
+  },
+  {
+   "id": "phpmyadmin",
+   "name": "phpMyAdmin",
+   "tagline": "MySQL and MariaDB databases in the browser",
+   "about": "Tables, queries, imports and exports of the MySQL and MariaDB databases, in the browser. A password asked by nginx stands in front of it, and root cannot sign in: each database is opened with its own user.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": "8.6",
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user"
+   ],
+   "default_user": "phpmyadmin",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/phpmyadmin/phpmyadmin",
+   "site": "https://www.phpmyadmin.net",
+   "license": "GPL-2.0"
+  },
+  {
+   "id": "phpmyfaq",
+   "name": "phpMyFAQ",
+   "tagline": "Questions and answers, with search",
+   "about": "The questions people keep asking, with their answers: categories, full-text search, comments, attachments, several languages, and a form for new questions. The administrator writes under /admin.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user",
+    "admin_email"
+   ],
+   "default_user": "phpmyfaq",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/thorsten/phpMyFAQ",
+   "site": "https://www.phpmyfaq.de",
+   "license": "MPL-2.0"
+  },
+  {
+   "id": "privatebin",
+   "name": "PrivateBin",
+   "tagline": "Texts and secrets encrypted in the browser, that expire",
+   "about": "Paste a text or a password and send the link: it is encrypted in the browser, so this server cannot read it, and it goes away after a day, a week or one reading. No accounts: anybody who opens the page can write one. It needs HTTPS: browsers encrypt on secure pages only.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "none",
+   "login": "none",
+   "asks": [],
+   "default_user": "privatebin",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/PrivateBin/PrivateBin",
+   "site": "https://privatebin.info",
+   "license": "Zlib"
+  },
+  {
+   "id": "roundcube",
+   "name": "Roundcube",
+   "tagline": "Webmail, the classic one",
+   "about": "The webmail most people have already used: folders, address book, search, drag and drop. It needs the IMAP and SMTP servers of your mail when it is installed, and people sign in with their own mailbox: there is no administrator and no other account.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "none",
+   "asks": [
+    "imap_host",
+    "smtp_host"
+   ],
+   "default_user": "roundcube",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/roundcube/roundcubemail",
+   "site": "https://roundcube.net",
+   "license": "GPL-3.0"
+  },
+  {
+   "id": "shlink",
+   "name": "Shlink",
+   "tagline": "Short links on your own domain, with statistics",
+   "about": "Short links on a domain of yours, with visits, browsers and referrers, tags, expiry and QR codes. It has no pages: it is used with its API, from the command line, or from its web client (https://app.getshlink.org, which runs in your browser), with the address and the API key shown at the end.",
+   "kind": "files",
+   "php": {
+    "from": "8.4",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "key",
+   "asks": [],
+   "default_user": "shlink",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/getshlink/shlink",
+   "site": "https://getshlink.org",
+   "license": "MIT"
+  },
+  {
+   "id": "snappymail",
+   "name": "SnappyMail",
+   "tagline": "Webmail for the mail server you already have",
+   "about": "A light webmail for the mailboxes of any IMAP server. It keeps no mail and needs no database. Your mail server's address goes in its admin panel, under Domains; people then sign in with their own mailbox.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "none",
+   "login": "user",
+   "asks": [
+    "admin_user"
+   ],
+   "default_user": "snappymail",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/the-djmaze/snappymail",
+   "site": "https://snappymail.eu",
+   "license": "AGPL-3.0"
+  },
+  {
+   "id": "snipeit",
+   "name": "Snipe-IT",
+   "tagline": "IT assets, licences and who has them",
+   "about": "Laptops, phones, licences and accessories: who has what, since when, until when it is under warranty, with labels, check-out by email and an API. Its mail is set with MAIL_* in the app's .env.",
+   "kind": "app",
+   "php": {
+    "from": "8.3",
+    "to": "8.5",
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user",
+    "admin_email"
+   ],
+   "default_user": "snipeit",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi deploy <app> — the current version of its repository, with its migrations",
+   "source": "https://github.com/grokability/snipe-it",
+   "site": "https://snipeitapp.com",
+   "license": "AGPL-3.0"
+  },
+  {
+   "id": "tinyfilemanager",
+   "name": "Tiny File Manager",
+   "tagline": "Files in the browser, in a single page",
+   "about": "Upload, download, rename, edit, zip and unzip files from the browser. It sees one folder, ~/shared/files, which the web does not: a file is downloaded through it, by who is signed in, and images have no preview. Its page loads its styles and scripts from public CDNs.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "none",
+   "login": "user",
+   "asks": [
+    "admin_user"
+   ],
+   "default_user": "files",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    }
+   ],
+   "updates": "cipi marketplace update <app>",
+   "source": "https://github.com/prasathmani/tinyfilemanager",
+   "site": "https://tinyfilemanager.github.io",
+   "license": "GPL-3.0"
+  },
+  {
+   "id": "wordpress",
+   "name": "WordPress",
+   "tagline": "The latest WordPress, with Cipi's page and object cache on",
+   "about": "WordPress with its database, administrator, permalinks and a real cron, the page cache of Cipi with its plugin, and the object cache in Valkey. Plugins and themes are installed from wp-admin as usual; cipi wp updates it, with a way back.",
+   "kind": "files",
+   "php": {
+    "from": "8.3",
+    "to": null,
+    "version": "8.5"
+   },
+   "database": "mysql",
+   "login": "user",
+   "asks": [
+    "admin_user",
+    "admin_email"
+   ],
+   "default_user": "wordpress",
+   "needs": [
+    {
+     "id": "php:8.5",
+     "name": "PHP 8.5",
+     "why": "with FPM and the extensions Cipi gives every version",
+     "installed": true
+    },
+    {
+     "id": "pkg:wp-cli",
+     "name": "WP-CLI 3.0.0",
+     "why": "WP-CLI, WordPress on the command line (wp): as an app's user it runs on that app's PHP",
+     "installed": false
+    }
+   ],
+   "updates": "cipi wp <app> update — or wp-admin",
+   "source": "https://github.com/WordPress/WordPress",
+   "site": "https://wordpress.org",
+   "license": "GPL-2.0-or-later"
+  }
+ ]
+}

@@ -7,6 +7,7 @@ import { selectClass } from '@/components/details';
 import { Field, Fields, Optional } from '@/components/field';
 import { FilterMenu, type FilterOption } from '@/components/filter-menu';
 import { JobOverlay, type JobData, type JobState } from '@/components/job-overlay';
+import { MarketplaceAbout, MarketplaceLogin, MarketplacePicker, type MarketEntry } from '@/components/marketplace';
 import { Modal, ModalBody, ModalFooter } from '@/components/modal';
 import { Notice } from '@/components/notice';
 import { Dot, Empty, PageHeader, TableActions } from '@/components/page';
@@ -118,6 +119,15 @@ type State = JobState & {
     nodeHealthPath: string;
     nodeRuntimes: { major: number | string; version?: string; default?: boolean }[];
     nodeUnsupported: boolean;
+    market: MarketEntry[];
+    marketLoaded: boolean;
+    marketUnavailable: string | null;
+    marketId: string;
+    marketEmail: string;
+    marketLogin: string;
+    marketImap: string;
+    marketSmtp: string;
+    marketSsl: boolean;
     legacyPhpVersions: string[];
     defaultPhpVersion: string | null;
 };
@@ -153,6 +163,8 @@ type Data = {
     engines: Engine[];
     /** Where the new app's database can be: server, sqlite, external, none. Empty: not asked. */
     dbPlaces: string[];
+    /** The application of the marketplace runs on MySQL and MariaDB alone. */
+    marketOnMysql: boolean;
     buildPlaceholder: string;
     buildMaxLength: number;
     envSuggestions: string[];
@@ -170,6 +182,7 @@ const APP_KINDS: [string, string, string][] = [
     ['go', 'Laravel Go', 'Beta — go build on deploy, blue/green, database, worker, scheduler'],
     ['node', 'Node', 'Next, Nuxt, SvelteKit, Astro, Remix or Vite — SPA, static or SSR'],
     ['custom', 'Custom PHP', 'Any PHP or static site — Git or SFTP only, your docroot'],
+    ['marketplace', 'Marketplace', 'Ready-made, installed and configured: Matomo, Moodle, Kimai, Hackly, WordPress and more'],
 ];
 
 
@@ -352,7 +365,8 @@ function DatabasePlace({ s, text }: { s: S; text: (name: keyof State, props?: Re
     const st = s.state;
     const d = s.data;
     const kind = st.appKind;
-    const pgsql = kind !== 'wordpress' && st.extEngine === 'pgsql';
+    const mysqlOnly = kind === 'wordpress' || d.marketOnMysql;
+    const pgsql = !mysqlOnly && st.extEngine === 'pgsql';
 
     return (
         <div className="grid gap-4">
@@ -381,7 +395,7 @@ function DatabasePlace({ s, text }: { s: S; text: (name: keyof State, props?: Re
             </Field>
             {st.dbWhere === 'external' && (
                 <div className="grid gap-4 border border-border p-3">
-                    {kind !== 'wordpress' && (
+                    {!mysqlOnly && (
                         <Field label={t('Database engine')} htmlFor="app-ext-engine" error={s.error('extEngine')}>
                             <select id="app-ext-engine" className={selectClass} value={st.extEngine} onChange={(e) => s.set('extEngine', e.target.value, true)}>
                                 <option value="mariadb">MySQL / MariaDB</option>
@@ -408,20 +422,115 @@ function DatabasePlace({ s, text }: { s: S; text: (name: keyof State, props?: Re
                             {text('extPassword', { id: 'app-ext-password', type: 'password', className: 'font-mono', autoComplete: 'new-password', maxLength: 256 })}
                         </Field>
                     </Fields>
-                    <p className="text-xs leading-relaxed text-muted-foreground">{t("The password goes in the app's .env on the server. The panel does not keep it.")}</p>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{t("The password goes in the app's settings on the server. The panel does not keep it.")}</p>
                     <div className="grid gap-2">
                         {kind === 'laravel' && !pgsql && (
                             <label className="flex items-center gap-2 text-sm">
                                 <Checkbox checked={st.extSsl} onCheckedChange={(v) => s.set('extSsl', v === true)} /> {t('Connect over TLS, checked against the public authorities')}
                             </label>
                         )}
-                        <label className="flex items-center gap-2 text-sm">
-                            <Checkbox checked={st.extCheck} onCheckedChange={(v) => s.set('extCheck', v === true)} /> {t('Try the connection from the server before creating the app')}
-                        </label>
+                        {kind !== 'marketplace' && (
+                            <label className="flex items-center gap-2 text-sm">
+                                <Checkbox checked={st.extCheck} onCheckedChange={(v) => s.set('extCheck', v === true)} /> {t('Try the connection from the server before creating the app')}
+                            </label>
+                        )}
                     </div>
                 </div>
             )}
         </div>
+    );
+}
+
+/** New app → Marketplace: the application, then only what it asks for. */
+function MarketplaceForm({ s, text }: { s: S; text: (name: keyof State, props?: React.ComponentProps<typeof Input>) => ReactNode }) {
+    const st = s.state;
+    const d = s.data;
+    const entry = st.market.find((item) => item.id === st.marketId) ?? null;
+    const asks = (input: string) => entry?.asks.includes(input) ?? false;
+
+    if (st.marketUnavailable !== null) {
+        return <Notice type="warn">{tServer(st.marketUnavailable)}</Notice>;
+    }
+
+    return (
+        <>
+            <MarketplacePicker entries={st.market} chosen={st.marketId} error={s.error('marketId')} onChoose={(id) => void s.call('chooseFromMarket', id)} />
+            {entry && (
+                <>
+                    <MarketplaceAbout entry={entry} />
+                    <Fields cols={2}>
+                        <Field label={t('App name (Linux user)')} htmlFor="app-user" error={s.error('user')}>
+                            {text('user', { id: 'app-user', placeholder: entry.default_user })}
+                        </Field>
+                        <Field label={t('Primary domain')} htmlFor="app-domain" error={s.error('domain')}>
+                            {text('domain', { id: 'app-domain', placeholder: 'app.example.com' })}
+                        </Field>
+                        {asks('admin_user') && (
+                            <Field
+                                label={
+                                    <>
+                                        {t("Administrator's user name")} <Optional />
+                                    </>
+                                }
+                                htmlFor="market-login"
+                                error={s.error('marketLogin')}
+                            >
+                                {text('marketLogin', { id: 'market-login', placeholder: 'admin', maxLength: 40, autoCapitalize: 'none' })}
+                            </Field>
+                        )}
+                        {asks('admin_email') && (
+                            <Field
+                                label={
+                                    <>
+                                        {t("Administrator's email")} <Optional />
+                                    </>
+                                }
+                                htmlFor="market-email"
+                                error={s.error('marketEmail')}
+                            >
+                                {text('marketEmail', { id: 'market-email', type: 'email', placeholder: `admin@${st.domain.trim() || 'app.example.com'}`, maxLength: 190 })}
+                            </Field>
+                        )}
+                        {asks('imap_host') && (
+                            <>
+                                <Field label={t('IMAP server')} htmlFor="market-imap" error={s.error('marketImap')} hint={t('Where the mail is read from: a host, or host:port (993).')}>
+                                    {text('marketImap', { id: 'market-imap', className: 'font-mono', placeholder: 'mail.example.com', maxLength: 260 })}
+                                </Field>
+                                <Field
+                                    label={
+                                        <>
+                                            {t('SMTP server')} <Optional />
+                                        </>
+                                    }
+                                    htmlFor="market-smtp"
+                                    error={s.error('marketSmtp')}
+                                    hint={t('Where it is sent through: a host, or host:port (587). Empty: the same host.')}
+                                >
+                                    {text('marketSmtp', { id: 'market-smtp', className: 'font-mono', placeholder: st.marketImap.trim().replace(/:\d+$/, '') || 'mail.example.com', maxLength: 260 })}
+                                </Field>
+                            </>
+                        )}
+                    </Fields>
+                    {d.dbPlaces.length > 0 && <DatabasePlace s={s} text={text} />}
+                    {entry.database === 'any' && st.dbWhere === 'server' && d.engines.length > 1 && (
+                        <Field label={t('Database engine')} htmlFor="market-engine">
+                            <select id="market-engine" className={selectClass} value={st.engine} onChange={(e) => s.set('engine', e.target.value)}>
+                                {d.engines.map((item) => (
+                                    <option key={item.engine} value={item.engine}>
+                                        {item.label}
+                                        {item.default ? ` · ${t('default')}` : ''}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                    )}
+                    <label className="flex items-center gap-2 text-sm">
+                        <Checkbox checked={st.marketSsl} onCheckedChange={(v) => s.set('marketSsl', v === true)} /> {t('Install the certificate too: the domain points to this server already')}
+                    </label>
+                    <MarketplaceLogin entry={entry} />
+                </>
+            )}
+        </>
     );
 }
 
@@ -464,7 +573,10 @@ function CreateDialog({ s }: { s: S }) {
         symfony: t('Create Symfony app'),
         rust: t('Create Laravel Rust app'),
         go: t('Create Laravel Go app'),
+        marketplace: t('Install'),
     };
+    const fromMarket = kind === 'marketplace';
+    const marketName = st.market.find((item) => item.id === st.marketId)?.name;
 
     return (
         <Modal
@@ -526,422 +638,428 @@ function CreateDialog({ s }: { s: S }) {
                         </div>
                     </div>
 
-                    <Fields cols={2}>
-                        <Field label={t('App name (Linux user)')} htmlFor="app-user" error={s.error('user')}>
-                            {text('user', { id: 'app-user', placeholder: 'myapp' })}
-                        </Field>
-                        <Field label={t('Primary domain')} htmlFor="app-domain" error={s.error('domain')}>
-                            {text('domain', { id: 'app-domain', placeholder: t('app.example.com or *.example.com') })}
-                        </Field>
-                    </Fields>
-
-                    <Fields cols="sm:grid-cols-[2fr_1fr]">
-                        <Field
-                            label={
-                                <>
-                                    {t('Repository')}{' '}
-                                    <span className="font-normal text-muted-foreground">
-                                        {st.publicRepo ? t('(its https address)') : kind === 'custom' ? t('(optional — empty for SFTP only)') : t('(Git SSH URL; on Hub, its https address)')}
-                                    </span>
-                                </>
-                            }
-                            htmlFor="app-repo"
-                            error={s.error('repository')}
-                        >
-                            {text('repository', { id: 'app-repo', placeholder: 'git@github.com:org/repo.git' })}
-                            <label className="flex items-center gap-2 text-sm">
-                                <Checkbox checked={st.publicRepo} onCheckedChange={(v) => s.set('publicRepo', v === true, true)} /> {t('A public repository that is not mine')}
-                            </label>
-                            {st.publicRepo && (
-                                <p className="text-xs text-muted-foreground">
-                                    {t('Its https:// address is enough: Cipi reads it without a deploy key. Only its owner can add a webhook to it, so pushes cannot deploy this app — you deploy it from the panel or the server when you want the latest commit.')}
-                                </p>
-                            )}
-                            {['wordpress', 'symfony', 'rust', 'go'].includes(kind) && (
-                                <p className="text-xs text-muted-foreground">{t('Required: every deploy is a release of this repository. A site uploaded over SFTP, with no repository, is a Custom PHP app.')}</p>
-                            )}
-                            {kind === 'custom' && (
-                                <p className="text-xs text-muted-foreground">
-                                    {t('Without a repository the files come over SFTP, and the domain shows a Coming soon page until your index.php or index.html is in the document root.')}
-                                </p>
-                            )}
-                        </Field>
-                        <Field
-                            label={
-                                <>
-                                    {t('Branch')} <Optional />
-                                </>
-                            }
-                            htmlFor="app-branch"
-                            error={s.error('branch')}
-                            hint={t('Empty: main when the repository has it, otherwise its default branch.')}
-                        >
-                            {text('branch', { id: 'app-branch', placeholder: t("the repository's own") })}
-                        </Field>
-                    </Fields>
-
-                    <Field
-                        label={t('Environment')}
-                        htmlFor="app-env"
-                        error={s.error('env')}
-                        hint={t(
-                            'Tells the environments of a project apart — production, staging, development, testing or your own word (lowercase letters, digits, - and _). Shown as a badge in the lists, and deploys read cipi-<environment>.yml before cipi.yml.',
-                        )}
-                    >
-                        {text('env', { id: 'app-env', list: 'app-env-options', placeholder: 'production', maxLength: d.envMaxLength, autoCapitalize: 'none', className: 'sm:max-w-xs font-mono' })}
-                        <datalist id="app-env-options">
-                            {d.envSuggestions.map((suggestion) => (
-                                <option key={suggestion} value={suggestion} />
-                            ))}
-                        </datalist>
-                    </Field>
-
-                    {kind === 'node' ? (
-                        <>
-                            {st.nodeUnsupported && (
-                                <Notice type="warn">
-                                    {t('Node apps need an up-to-date Cipi on the server (sudo cipi self-update && sudo cipi api update) and the node-view ability on the token.')}
-                                </Notice>
-                            )}
-                            <Fields cols={3}>
-                                <Field label={t('Framework')} htmlFor="node-framework">
-                                    <select id="node-framework" className={selectClass} value={st.nodeFramework} onChange={(e) => s.set('nodeFramework', e.target.value, true)}>
-                                        <option value="">{t('None (set commands)')}</option>
-                                        {Object.entries(d.presets).map(([key, label]) => (
-                                            <option key={key} value={key}>
-                                                {label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </Field>
-                                <Field label={t('Mode')} htmlFor="node-mode" error={s.error('nodeMode')}>
-                                    <select id="node-mode" className={selectClass} value={st.nodeMode} onChange={(e) => s.set('nodeMode', e.target.value, true)}>
-                                        <option value="spa">{t('SPA — client-side routing')}</option>
-                                        <option value="static">{t('Static — prebuilt files')}</option>
-                                        <option value="ssr">{t('SSR — Node process')}</option>
-                                    </select>
-                                </Field>
-                                <Field label={t('Node version')} htmlFor="node-version">
-                                    <select id="node-version" className={selectClass} value={st.nodeVersion} onChange={(e) => s.set('nodeVersion', e.target.value)}>
-                                        {nodeVersions}
-                                    </select>
-                                </Field>
-                            </Fields>
-                            <Fields cols={2}>
-                                <Field label={t('Build command')} htmlFor="node-build">
-                                    {text('nodeBuild', { id: 'node-build', className: 'font-mono', placeholder: d.preset.build || 'npm run build' })}
-                                </Field>
-                                {st.nodeMode === 'ssr' ? (
-                                    <>
-                                        <Field label={t('Start command')} htmlFor="node-start">
-                                            {text('nodeStart', { id: 'node-start', className: 'font-mono', placeholder: d.preset.start || 'npm run start' })}
-                                        </Field>
-                                        <Field label={t('Health path')} htmlFor="node-health" error={s.error('nodeHealthPath')}>
-                                            {text('nodeHealthPath', { id: 'node-health', className: 'font-mono', placeholder: '/' })}
-                                        </Field>
-                                    </>
-                                ) : (
-                                    <Field label={t('Output directory')} htmlFor="node-output">
-                                        {text('nodeOutput', { id: 'node-output', className: 'font-mono', placeholder: d.preset.output || 'dist' })}
-                                    </Field>
-                                )}
-                            </Fields>
-                        </>
-                    ) : kind === 'rust' || kind === 'go' ? (
-                        <>
-                            <Notice type="info">
-                                {kind === 'go'
-                                    ? t('Laravel for Go is in beta and this app type is experimental. The first deploy downloads every module and compiles the app: allow a minute or two.')
-                                    : t('Laravel for Rust is in beta and this app type is experimental. The first deploy installs nothing more but compiles every crate: allow several minutes.')}
-                            </Notice>
-                            {rustEngine !== '' && rustEngine !== 'pgsql' && (
-                                <Notice type="info">
-                                    {kind === 'go'
-                                        ? t("The database of this app will be :engine. Laravel's skeleton lists the PostgreSQL driver only, so the deploy adds mysql.Driver to the app's database configuration.", { engine: rustEngineLabel })
-                                        : t("The database of this app will be :engine. Laravel's skeleton builds the PostgreSQL driver only, so the deploy adds database-mysql to the features it builds.", { engine: rustEngineLabel })}
-                                </Notice>
-                            )}
-                            <Fields cols={3}>
-                                <Field
-                                    label={
-                                        <>
-                                            {t('Node version')} <span className="font-normal text-muted-foreground">({t('frontend build')})</span>
-                                        </>
-                                    }
-                                    htmlFor="rust-node-version"
-                                >
-                                    <select id="rust-node-version" className={selectClass} value={st.nodeVersion} onChange={(e) => s.set('nodeVersion', e.target.value)}>
-                                        {nodeVersions}
-                                    </select>
-                                </Field>
-                                <Field label={t('Frontend build')} htmlFor="rust-build">
-                                    {text('nodeBuild', { id: 'rust-build', className: 'font-mono', placeholder: 'npm run build' })}
-                                </Field>
-                                <Field label={t('Health path')} htmlFor="rust-health" error={s.error('nodeHealthPath')}>
-                                    {text('nodeHealthPath', { id: 'rust-health', className: 'font-mono', placeholder: '/up' })}
-                                </Field>
-                            </Fields>
-                            {kind === 'go' && (
-                                <Field
-                                    label={
-                                        <>
-                                            {t('Main package')} <Optional />
-                                        </>
-                                    }
-                                    htmlFor="go-main"
-                                    error={s.error('goMain')}
-                                >
-                                    {text('goMain', { id: 'go-main', className: 'font-mono', placeholder: './cmd/server', maxLength: 130 })}
-                                </Field>
-                            )}
-                            <div className="grid gap-2">
-                                <Toggle checked={st.rustQueue} onChange={(v) => s.set('rustQueue', v)} title={t('Queue worker')}>
-                                    {t("The app's own binary with queue:work, restarted on each new release.")}
-                                </Toggle>
-                                <Toggle checked={st.rustScheduler} onChange={(v) => s.set('rustScheduler', v)} title={t('Scheduler')}>
-                                    {t('schedule:run every minute, from the release being served.')}
-                                </Toggle>
-                                <Toggle checked={st.rustSsr} onChange={(v) => s.set('rustSsr', v)} title={t('Inertia server-side rendering')}>
-                                    {t('A Node process beside the app renders the first page: npm run build:ssr on deploy, INERTIA_SSR=true in the .env.')}{' '}
-                                    {kind === 'go' ? t('Each app has an SSR server of its own, on its own port.') : t('One app per server can have it: the job refuses a second.')}
-                                </Toggle>
-                            </div>
-                        </>
+                    {fromMarket ? (
+                        <MarketplaceForm s={s} text={text} />
                     ) : (
                         <>
                             <Fields cols={2}>
-                                <Field label={t('PHP version')} htmlFor="app-php" error={s.error('php')}>
-                                    <select id="app-php" className={selectClass} value={st.php} onChange={(e) => s.set('php', e.target.value)}>
-                                        {d.phpVersions.map((version) => (
-                                            <option key={version} value={version}>
-                                                PHP {version}
-                                                {version === st.defaultPhpVersion ? ` · ${t('default')}` : ''}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <p className="text-xs text-muted-foreground">
-                                        {t('Versions installed on :server', { server: serverName })} ·{' '}
-                                        <Link href={d.urls.php} className="text-signal underline-offset-2 hover:underline">
-                                            {t('install another')}
-                                        </Link>
-                                    </p>
-                                    {st.legacyPhpVersions.length > 0 && (
+                                <Field label={t('App name (Linux user)')} htmlFor="app-user" error={s.error('user')}>
+                                    {text('user', { id: 'app-user', placeholder: 'myapp' })}
+                                </Field>
+                                <Field label={t('Primary domain')} htmlFor="app-domain" error={s.error('domain')}>
+                                    {text('domain', { id: 'app-domain', placeholder: t('app.example.com or *.example.com') })}
+                                </Field>
+                            </Fields>
+
+                            <Fields cols="sm:grid-cols-[2fr_1fr]">
+                                <Field
+                                    label={
+                                        <>
+                                            {t('Repository')}{' '}
+                                            <span className="font-normal text-muted-foreground">
+                                                {st.publicRepo ? t('(its https address)') : kind === 'custom' ? t('(optional — empty for SFTP only)') : t('(Git SSH URL; on Hub, its https address)')}
+                                            </span>
+                                        </>
+                                    }
+                                    htmlFor="app-repo"
+                                    error={s.error('repository')}
+                                >
+                                    {text('repository', { id: 'app-repo', placeholder: 'git@github.com:org/repo.git' })}
+                                    <label className="flex items-center gap-2 text-sm">
+                                        <Checkbox checked={st.publicRepo} onCheckedChange={(v) => s.set('publicRepo', v === true, true)} /> {t('A public repository that is not mine')}
+                                    </label>
+                                    {st.publicRepo && (
                                         <p className="text-xs text-muted-foreground">
-                                            {tn(st.legacyPhpVersions.length, 'PHP :list is installed too, but legacy: not available to a new app.', 'PHP :list are installed too, but legacy: not available to a new app.', {
-                                                list: st.legacyPhpVersions.join(', '),
-                                            })}
+                                            {t('Its https:// address is enough: Cipi reads it without a deploy key. Only its owner can add a webhook to it, so pushes cannot deploy this app — you deploy it from the panel or the server when you want the latest commit.')}
+                                        </p>
+                                    )}
+                                    {['wordpress', 'symfony', 'rust', 'go'].includes(kind) && (
+                                        <p className="text-xs text-muted-foreground">{t('Required: every deploy is a release of this repository. A site uploaded over SFTP, with no repository, is a Custom PHP app.')}</p>
+                                    )}
+                                    {kind === 'custom' && (
+                                        <p className="text-xs text-muted-foreground">
+                                            {t('Without a repository the files come over SFTP, and the domain shows a Coming soon page until your index.php or index.html is in the document root.')}
                                         </p>
                                     )}
                                 </Field>
-                                {kind === 'laravel' && here && d.engines.length > 0 && (
-                                    <Field label={t('Database engine')} htmlFor="app-engine" error={s.error('engine')}>
-                                        <select id="app-engine" className={selectClass} value={st.engine} onChange={(e) => s.set('engine', e.target.value)}>
-                                            {d.engines.map((item) => (
-                                                <option key={item.engine} value={item.engine}>
-                                                    {item.label}
-                                                    {item.default ? ` · ${t('default')}` : ''}
-                                                    {item.port ? ` · :${item.port}` : ''}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </Field>
-                                )}
-                                {kind === 'custom' && (
-                                    <Field label={t('Document root')} htmlFor="app-docroot" error={s.error('docroot')}>
-                                        {text('docroot', { id: 'app-docroot', className: 'font-mono', placeholder: t('(home root) or public') })}
-                                    </Field>
-                                )}
-                                {kind === 'symfony' && (
-                                    <Field
-                                        label={
-                                            <>
-                                                {t('Document root')} <Optional />
-                                            </>
-                                        }
-                                        htmlFor="app-docroot"
-                                        error={s.error('docroot')}
-                                    >
-                                        {text('docroot', { id: 'app-docroot', className: 'font-mono', placeholder: 'public' })}
-                                    </Field>
-                                )}
-                                {kind === 'wordpress' && (
-                                    <Field
-                                        label={t('Project layout')}
-                                        htmlFor="app-wp-layout"
-                                        error={s.error('wordpressLayout')}
-                                        hint={
-                                            st.wordpressLayout === 'bedrock'
-                                                ? t('Served from web/, WordPress in web/wp, configured by .env.')
-                                                : st.wordpressLayout === 'radicle'
-                                                  ? t('Served from public/, WordPress in public/wp, configured by .env.')
-                                                  : t('WordPress at the root of the repository: Cipi writes its wp-config.php.')
-                                        }
-                                    >
-                                        <select id="app-wp-layout" className={selectClass} value={st.wordpressLayout} onChange={(e) => s.set('wordpressLayout', e.target.value, true)}>
-                                            <option value="classic">{t('Classic WordPress')}</option>
-                                            <option value="bedrock">Bedrock (roots.io)</option>
-                                            <option value="radicle">Radicle (roots.io)</option>
-                                        </select>
-                                    </Field>
-                                )}
-                            </Fields>
-                            {(kind === 'wordpress' || kind === 'symfony') && (
                                 <Field
                                     label={
                                         <>
-                                            {t('Build command')} <Optional />
+                                            {t('Branch')} <Optional />
                                         </>
                                     }
-                                    htmlFor="app-fw-build"
-                                    error={s.error('assetBuild')}
-                                    hint={
-                                        kind === 'symfony'
-                                            ? t('Front-end assets (Encore, Vite): runs on every deploy, before the release goes live.')
-                                            : t('Front-end assets (a theme built with Vite or webpack): runs on every deploy, before the release goes live.')
-                                    }
+                                    htmlFor="app-branch"
+                                    error={s.error('branch')}
+                                    hint={t('Empty: main when the repository has it, otherwise its default branch.')}
                                 >
-                                    {text('assetBuild', { id: 'app-fw-build', className: 'font-mono', placeholder: d.buildPlaceholder, maxLength: d.buildMaxLength })}
+                                    {text('branch', { id: 'app-branch', placeholder: t("the repository's own") })}
                                 </Field>
-                            )}
-                            {kind === 'wordpress' && (
-                                <p className="text-xs text-muted-foreground">
-                                    {t('Plugins, themes and WordPress itself come from the repository (or Composer): wp-admin does not install or update them, because each deploy replaces the release whole. Uploads are kept in shared/.')}
-                                </p>
-                            )}
-                            {kind === 'laravel' && (
+                            </Fields>
+
+                            <Field
+                                label={t('Environment')}
+                                htmlFor="app-env"
+                                error={s.error('env')}
+                                hint={t(
+                                    'Tells the environments of a project apart — production, staging, development, testing or your own word (lowercase letters, digits, - and _). Shown as a badge in the lists, and deploys read cipi-<environment>.yml before cipi.yml.',
+                                )}
+                            >
+                                {text('env', { id: 'app-env', list: 'app-env-options', placeholder: 'production', maxLength: d.envMaxLength, autoCapitalize: 'none', className: 'sm:max-w-xs font-mono' })}
+                                <datalist id="app-env-options">
+                                    {d.envSuggestions.map((suggestion) => (
+                                        <option key={suggestion} value={suggestion} />
+                                    ))}
+                                </datalist>
+                            </Field>
+
+                            {kind === 'node' ? (
                                 <>
-                                    <Toggle checked={st.octane} onChange={(v) => s.set('octane', v)} title={t('Laravel Octane (FrankenPHP)')}>
-                                        {t('Nginx proxies to a long-lived Octane worker instead of PHP-FPM. Needs laravel/octane in the repo and more RAM.')}
-                                    </Toggle>
-                                    <Field
-                                        label={
+                                    {st.nodeUnsupported && (
+                                        <Notice type="warn">
+                                            {t('Node apps need an up-to-date Cipi on the server (sudo cipi self-update && sudo cipi api update) and the node-view ability on the token.')}
+                                        </Notice>
+                                    )}
+                                    <Fields cols={3}>
+                                        <Field label={t('Framework')} htmlFor="node-framework">
+                                            <select id="node-framework" className={selectClass} value={st.nodeFramework} onChange={(e) => s.set('nodeFramework', e.target.value, true)}>
+                                                <option value="">{t('None (set commands)')}</option>
+                                                {Object.entries(d.presets).map(([key, label]) => (
+                                                    <option key={key} value={key}>
+                                                        {label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </Field>
+                                        <Field label={t('Mode')} htmlFor="node-mode" error={s.error('nodeMode')}>
+                                            <select id="node-mode" className={selectClass} value={st.nodeMode} onChange={(e) => s.set('nodeMode', e.target.value, true)}>
+                                                <option value="spa">{t('SPA — client-side routing')}</option>
+                                                <option value="static">{t('Static — prebuilt files')}</option>
+                                                <option value="ssr">{t('SSR — Node process')}</option>
+                                            </select>
+                                        </Field>
+                                        <Field label={t('Node version')} htmlFor="node-version">
+                                            <select id="node-version" className={selectClass} value={st.nodeVersion} onChange={(e) => s.set('nodeVersion', e.target.value)}>
+                                                {nodeVersions}
+                                            </select>
+                                        </Field>
+                                    </Fields>
+                                    <Fields cols={2}>
+                                        <Field label={t('Build command')} htmlFor="node-build">
+                                            {text('nodeBuild', { id: 'node-build', className: 'font-mono', placeholder: d.preset.build || 'npm run build' })}
+                                        </Field>
+                                        {st.nodeMode === 'ssr' ? (
                                             <>
-                                                {t('Build command')} <Optional />
+                                                <Field label={t('Start command')} htmlFor="node-start">
+                                                    {text('nodeStart', { id: 'node-start', className: 'font-mono', placeholder: d.preset.start || 'npm run start' })}
+                                                </Field>
+                                                <Field label={t('Health path')} htmlFor="node-health" error={s.error('nodeHealthPath')}>
+                                                    {text('nodeHealthPath', { id: 'node-health', className: 'font-mono', placeholder: '/' })}
+                                                </Field>
                                             </>
-                                        }
-                                        htmlFor="app-asset-build"
-                                        error={s.error('assetBuild')}
-                                        hint={t('Front-end assets (Vite, Mix): runs on every deploy, before the release goes live.')}
-                                    >
-                                        {text('assetBuild', { id: 'app-asset-build', className: 'font-mono', placeholder: d.buildPlaceholder, maxLength: d.buildMaxLength })}
-                                    </Field>
+                                        ) : (
+                                            <Field label={t('Output directory')} htmlFor="node-output">
+                                                {text('nodeOutput', { id: 'node-output', className: 'font-mono', placeholder: d.preset.output || 'dist' })}
+                                            </Field>
+                                        )}
+                                    </Fields>
+                                </>
+                            ) : kind === 'rust' || kind === 'go' ? (
+                                <>
+                                    <Notice type="info">
+                                        {kind === 'go'
+                                            ? t('Laravel for Go is in beta and this app type is experimental. The first deploy downloads every module and compiles the app: allow a minute or two.')
+                                            : t('Laravel for Rust is in beta and this app type is experimental. The first deploy installs nothing more but compiles every crate: allow several minutes.')}
+                                    </Notice>
+                                    {rustEngine !== '' && rustEngine !== 'pgsql' && (
+                                        <Notice type="info">
+                                            {kind === 'go'
+                                                ? t("The database of this app will be :engine. Laravel's skeleton lists the PostgreSQL driver only, so the deploy adds mysql.Driver to the app's database configuration.", { engine: rustEngineLabel })
+                                                : t("The database of this app will be :engine. Laravel's skeleton builds the PostgreSQL driver only, so the deploy adds database-mysql to the features it builds.", { engine: rustEngineLabel })}
+                                        </Notice>
+                                    )}
+                                    <Fields cols={3}>
+                                        <Field
+                                            label={
+                                                <>
+                                                    {t('Node version')} <span className="font-normal text-muted-foreground">({t('frontend build')})</span>
+                                                </>
+                                            }
+                                            htmlFor="rust-node-version"
+                                        >
+                                            <select id="rust-node-version" className={selectClass} value={st.nodeVersion} onChange={(e) => s.set('nodeVersion', e.target.value)}>
+                                                {nodeVersions}
+                                            </select>
+                                        </Field>
+                                        <Field label={t('Frontend build')} htmlFor="rust-build">
+                                            {text('nodeBuild', { id: 'rust-build', className: 'font-mono', placeholder: 'npm run build' })}
+                                        </Field>
+                                        <Field label={t('Health path')} htmlFor="rust-health" error={s.error('nodeHealthPath')}>
+                                            {text('nodeHealthPath', { id: 'rust-health', className: 'font-mono', placeholder: '/up' })}
+                                        </Field>
+                                    </Fields>
+                                    {kind === 'go' && (
+                                        <Field
+                                            label={
+                                                <>
+                                                    {t('Main package')} <Optional />
+                                                </>
+                                            }
+                                            htmlFor="go-main"
+                                            error={s.error('goMain')}
+                                        >
+                                            {text('goMain', { id: 'go-main', className: 'font-mono', placeholder: './cmd/server', maxLength: 130 })}
+                                        </Field>
+                                    )}
+                                    <div className="grid gap-2">
+                                        <Toggle checked={st.rustQueue} onChange={(v) => s.set('rustQueue', v)} title={t('Queue worker')}>
+                                            {t("The app's own binary with queue:work, restarted on each new release.")}
+                                        </Toggle>
+                                        <Toggle checked={st.rustScheduler} onChange={(v) => s.set('rustScheduler', v)} title={t('Scheduler')}>
+                                            {t('schedule:run every minute, from the release being served.')}
+                                        </Toggle>
+                                        <Toggle checked={st.rustSsr} onChange={(v) => s.set('rustSsr', v)} title={t('Inertia server-side rendering')}>
+                                            {t('A Node process beside the app renders the first page: npm run build:ssr on deploy, INERTIA_SSR=true in the .env.')}{' '}
+                                            {kind === 'go' ? t('Each app has an SSR server of its own, on its own port.') : t('One app per server can have it: the job refuses a second.')}
+                                        </Toggle>
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <Fields cols={2}>
+                                        <Field label={t('PHP version')} htmlFor="app-php" error={s.error('php')}>
+                                            <select id="app-php" className={selectClass} value={st.php} onChange={(e) => s.set('php', e.target.value)}>
+                                                {d.phpVersions.map((version) => (
+                                                    <option key={version} value={version}>
+                                                        PHP {version}
+                                                        {version === st.defaultPhpVersion ? ` · ${t('default')}` : ''}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <p className="text-xs text-muted-foreground">
+                                                {t('Versions installed on :server', { server: serverName })} ·{' '}
+                                                <Link href={d.urls.php} className="text-signal underline-offset-2 hover:underline">
+                                                    {t('install another')}
+                                                </Link>
+                                            </p>
+                                            {st.legacyPhpVersions.length > 0 && (
+                                                <p className="text-xs text-muted-foreground">
+                                                    {tn(st.legacyPhpVersions.length, 'PHP :list is installed too, but legacy: not available to a new app.', 'PHP :list are installed too, but legacy: not available to a new app.', {
+                                                        list: st.legacyPhpVersions.join(', '),
+                                                    })}
+                                                </p>
+                                            )}
+                                        </Field>
+                                        {kind === 'laravel' && here && d.engines.length > 0 && (
+                                            <Field label={t('Database engine')} htmlFor="app-engine" error={s.error('engine')}>
+                                                <select id="app-engine" className={selectClass} value={st.engine} onChange={(e) => s.set('engine', e.target.value)}>
+                                                    {d.engines.map((item) => (
+                                                        <option key={item.engine} value={item.engine}>
+                                                            {item.label}
+                                                            {item.default ? ` · ${t('default')}` : ''}
+                                                            {item.port ? ` · :${item.port}` : ''}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </Field>
+                                        )}
+                                        {kind === 'custom' && (
+                                            <Field label={t('Document root')} htmlFor="app-docroot" error={s.error('docroot')}>
+                                                {text('docroot', { id: 'app-docroot', className: 'font-mono', placeholder: t('(home root) or public') })}
+                                            </Field>
+                                        )}
+                                        {kind === 'symfony' && (
+                                            <Field
+                                                label={
+                                                    <>
+                                                        {t('Document root')} <Optional />
+                                                    </>
+                                                }
+                                                htmlFor="app-docroot"
+                                                error={s.error('docroot')}
+                                            >
+                                                {text('docroot', { id: 'app-docroot', className: 'font-mono', placeholder: 'public' })}
+                                            </Field>
+                                        )}
+                                        {kind === 'wordpress' && (
+                                            <Field
+                                                label={t('Project layout')}
+                                                htmlFor="app-wp-layout"
+                                                error={s.error('wordpressLayout')}
+                                                hint={
+                                                    st.wordpressLayout === 'bedrock'
+                                                        ? t('Served from web/, WordPress in web/wp, configured by .env.')
+                                                        : st.wordpressLayout === 'radicle'
+                                                          ? t('Served from public/, WordPress in public/wp, configured by .env.')
+                                                          : t('WordPress at the root of the repository: Cipi writes its wp-config.php.')
+                                                }
+                                            >
+                                                <select id="app-wp-layout" className={selectClass} value={st.wordpressLayout} onChange={(e) => s.set('wordpressLayout', e.target.value, true)}>
+                                                    <option value="classic">{t('Classic WordPress')}</option>
+                                                    <option value="bedrock">Bedrock (roots.io)</option>
+                                                    <option value="radicle">Radicle (roots.io)</option>
+                                                </select>
+                                            </Field>
+                                        )}
+                                    </Fields>
+                                    {(kind === 'wordpress' || kind === 'symfony') && (
+                                        <Field
+                                            label={
+                                                <>
+                                                    {t('Build command')} <Optional />
+                                                </>
+                                            }
+                                            htmlFor="app-fw-build"
+                                            error={s.error('assetBuild')}
+                                            hint={
+                                                kind === 'symfony'
+                                                    ? t('Front-end assets (Encore, Vite): runs on every deploy, before the release goes live.')
+                                                    : t('Front-end assets (a theme built with Vite or webpack): runs on every deploy, before the release goes live.')
+                                            }
+                                        >
+                                            {text('assetBuild', { id: 'app-fw-build', className: 'font-mono', placeholder: d.buildPlaceholder, maxLength: d.buildMaxLength })}
+                                        </Field>
+                                    )}
+                                    {kind === 'wordpress' && (
+                                        <p className="text-xs text-muted-foreground">
+                                            {t('Plugins, themes and WordPress itself come from the repository (or Composer): wp-admin does not install or update them, because each deploy replaces the release whole. Uploads are kept in shared/.')}
+                                        </p>
+                                    )}
+                                    {kind === 'laravel' && (
+                                        <>
+                                            <Toggle checked={st.octane} onChange={(v) => s.set('octane', v)} title={t('Laravel Octane (FrankenPHP)')}>
+                                                {t('Nginx proxies to a long-lived Octane worker instead of PHP-FPM. Needs laravel/octane in the repo and more RAM.')}
+                                            </Toggle>
+                                            <Field
+                                                label={
+                                                    <>
+                                                        {t('Build command')} <Optional />
+                                                    </>
+                                                }
+                                                htmlFor="app-asset-build"
+                                                error={s.error('assetBuild')}
+                                                hint={t('Front-end assets (Vite, Mix): runs on every deploy, before the release goes live.')}
+                                            >
+                                                {text('assetBuild', { id: 'app-asset-build', className: 'font-mono', placeholder: d.buildPlaceholder, maxLength: d.buildMaxLength })}
+                                            </Field>
+                                        </>
+                                    )}
                                 </>
                             )}
+
+                            {kind === 'symfony' && (
+                                <div className="grid gap-2">
+                                    <Toggle checked={st.symfonyWorker} onChange={(v) => s.set('symfonyWorker', v)} title={t('Messenger worker')}>
+                                        {t('messenger:consume async under Supervisor, started again on each new release. For an app that has symfony/messenger.')}
+                                    </Toggle>
+                                    <Toggle checked={st.symfonyScheduler} onChange={(v) => s.set('symfonyScheduler', v)} title={t('Scheduler')}>
+                                        {t('A worker on scheduler_default, the transport of symfony/scheduler.')}
+                                    </Toggle>
+                                </div>
+                            )}
+
+                            {d.dbPlaces.length > 0 && <DatabasePlace s={s} text={text} />}
+
+                            {st.noLocalServer && d.dbPlaces.length === 0 && (
+                                <Notice type="warn" title={t('No database server on this machine')}>
+                                    {kind === 'node' || kind === 'custom'
+                                        ? t('A database cannot be created with the app: write the address of one elsewhere in its configuration, or install one from Server → Databases.')
+                                        : t('This version of Cipi writes a database of this server in the .env, and the app does not start on it. Update Cipi on the server first (6.3.0): the app can then be created on SQLite or on a database elsewhere.')}
+                                </Notice>
+                            )}
+
+                            {kind !== 'laravel' && here && !st.noLocalServer && (
+                                <Fields cols={2}>
+                                    {['wordpress', 'symfony', 'rust', 'go'].includes(kind) ? (
+                                        <Field label={t('Database')} htmlFor="app-db" error={s.error('dbName')}>
+                                            {text('dbName', { id: 'app-db', className: 'font-mono', placeholder: t('named like the app'), maxLength: 64, disabled: st.noDb })}
+                                            <label className="flex items-center gap-2 text-sm">
+                                                <Checkbox checked={st.noDb} onCheckedChange={(v) => s.set('noDb', v === true, true)} /> {t('No database')}
+                                            </label>
+                                        </Field>
+                                    ) : (
+                                        <Field
+                                            label={
+                                                <>
+                                                    {t('New database')} <Optional />
+                                                </>
+                                            }
+                                            htmlFor="app-db"
+                                            error={s.error('dbName')}
+                                        >
+                                            {text('dbName', { id: 'app-db', className: 'font-mono', placeholder: `${kind === 'custom' ? 'wpblog' : 'appdata'} — ${t('empty for none')}`, maxLength: 64 })}
+                                        </Field>
+                                    )}
+                                    {d.engines.length > 1 && kind !== 'wordpress' && !(['rust', 'go', 'symfony'].includes(kind) && st.noDb) && (
+                                        <Field label={t('Database engine')} htmlFor="app-db-engine" error={s.error('engine')}>
+                                            <select id="app-db-engine" className={selectClass} value={st.engine} onChange={(e) => s.set('engine', e.target.value, true)}>
+                                                {d.engines.map((item) => (
+                                                    <option key={item.engine} value={item.engine}>
+                                                        {item.label}
+                                                        {item.default ? ` · ${t('default')}` : ''}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </Field>
+                                    )}
+                                    <p className="pb-4 text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                                        {t('Created with the app and shown as its own: a user of the same name and a generated password, which the result of the job shows once.')}{' '}
+                                        {kind === 'wordpress' && t("On MySQL/MariaDB, and already written to the app's .env with its salts.")}
+                                        {(kind === 'rust' || kind === 'go') && t("Already written to the app's .env as DATABASE_URL.")}
+                                        {kind === 'symfony' && t("Already written to the app's .env.local as DATABASE_URL, with Messenger on it and a Valkey instance of the app's own as REDIS_URL.")}
+                                        {kind === 'custom' && t('WordPress and the like ask for exactly these: database name, user, password, host 127.0.0.1.')}
+                                    </p>
+                                </Fields>
+                            )}
+
+                            {kind !== 'custom' && (
+                                <details className="border border-border" open={st.createSharedDirs !== '' || st.createSwitch !== 'bluegreen' || undefined}>
+                                    <summary className="cursor-pointer px-3 py-2 text-sm font-medium">{d.ownServer ? t('Shared directories and deploy switch') : t('Shared directories')}</summary>
+                                    <div className="grid gap-4 border-t border-border p-3">
+                                        <Field
+                                            label={
+                                                <>
+                                                    {t('Shared directories')} <Optional />
+                                                </>
+                                            }
+                                            htmlFor="app-shared-dirs"
+                                            error={s.error('createSharedDirs')}
+                                            hint={`${t('Folders the app writes to while it runs — uploads, the folder of an SQLite file — kept in shared/ and linked into every release, so a deploy does not lose them. One per line, inside the repository.')} ${sharedAlready[kind] ?? t('Nothing is shared already.')}`}
+                                        >
+                                            <Textarea
+                                                id="app-shared-dirs"
+                                                rows={2}
+                                                className="font-mono"
+                                                placeholder="public/uploads"
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                value={st.createSharedDirs}
+                                                onChange={(e) => s.set('createSharedDirs', e.target.value)}
+                                            />
+                                        </Field>
+                                        {d.ownServer && (
+                                            <Field
+                                                label={t('Deploy switch')}
+                                                htmlFor="app-switch"
+                                                hint={t('Stop, then start is for an app that cannot run twice at once (an SQLite file, a lock, a fixed port): the site answers 502 for the seconds in between.')}
+                                            >
+                                                <select id="app-switch" className={selectClass} value={st.createSwitch} onChange={(e) => s.set('createSwitch', e.target.value)}>
+                                                    <option value="bluegreen">{t('Blue/green — the new release starts beside the one serving')}</option>
+                                                    <option value="recreate">{t('Stop, then start — the serving release stops first')}</option>
+                                                </select>
+                                            </Field>
+                                        )}
+                                    </div>
+                                </details>
+                            )}
                         </>
-                    )}
-
-                    {kind === 'symfony' && (
-                        <div className="grid gap-2">
-                            <Toggle checked={st.symfonyWorker} onChange={(v) => s.set('symfonyWorker', v)} title={t('Messenger worker')}>
-                                {t('messenger:consume async under Supervisor, started again on each new release. For an app that has symfony/messenger.')}
-                            </Toggle>
-                            <Toggle checked={st.symfonyScheduler} onChange={(v) => s.set('symfonyScheduler', v)} title={t('Scheduler')}>
-                                {t('A worker on scheduler_default, the transport of symfony/scheduler.')}
-                            </Toggle>
-                        </div>
-                    )}
-
-                    {d.dbPlaces.length > 0 && <DatabasePlace s={s} text={text} />}
-
-                    {st.noLocalServer && d.dbPlaces.length === 0 && (
-                        <Notice type="warn" title={t('No database server on this machine')}>
-                            {kind === 'node' || kind === 'custom'
-                                ? t('A database cannot be created with the app: write the address of one elsewhere in its configuration, or install one from Server → Databases.')
-                                : t('This version of Cipi writes a database of this server in the .env, and the app does not start on it. Update Cipi on the server first (6.3.0): the app can then be created on SQLite or on a database elsewhere.')}
-                        </Notice>
-                    )}
-
-                    {kind !== 'laravel' && here && !st.noLocalServer && (
-                        <Fields cols={2}>
-                            {['wordpress', 'symfony', 'rust', 'go'].includes(kind) ? (
-                                <Field label={t('Database')} htmlFor="app-db" error={s.error('dbName')}>
-                                    {text('dbName', { id: 'app-db', className: 'font-mono', placeholder: t('named like the app'), maxLength: 64, disabled: st.noDb })}
-                                    <label className="flex items-center gap-2 text-sm">
-                                        <Checkbox checked={st.noDb} onCheckedChange={(v) => s.set('noDb', v === true, true)} /> {t('No database')}
-                                    </label>
-                                </Field>
-                            ) : (
-                                <Field
-                                    label={
-                                        <>
-                                            {t('New database')} <Optional />
-                                        </>
-                                    }
-                                    htmlFor="app-db"
-                                    error={s.error('dbName')}
-                                >
-                                    {text('dbName', { id: 'app-db', className: 'font-mono', placeholder: `${kind === 'custom' ? 'wpblog' : 'appdata'} — ${t('empty for none')}`, maxLength: 64 })}
-                                </Field>
-                            )}
-                            {d.engines.length > 1 && kind !== 'wordpress' && !(['rust', 'go', 'symfony'].includes(kind) && st.noDb) && (
-                                <Field label={t('Database engine')} htmlFor="app-db-engine" error={s.error('engine')}>
-                                    <select id="app-db-engine" className={selectClass} value={st.engine} onChange={(e) => s.set('engine', e.target.value, true)}>
-                                        {d.engines.map((item) => (
-                                            <option key={item.engine} value={item.engine}>
-                                                {item.label}
-                                                {item.default ? ` · ${t('default')}` : ''}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </Field>
-                            )}
-                            <p className="pb-4 text-xs leading-relaxed text-muted-foreground sm:col-span-2">
-                                {t('Created with the app and shown as its own: a user of the same name and a generated password, which the result of the job shows once.')}{' '}
-                                {kind === 'wordpress' && t("On MySQL/MariaDB, and already written to the app's .env with its salts.")}
-                                {(kind === 'rust' || kind === 'go') && t("Already written to the app's .env as DATABASE_URL.")}
-                                {kind === 'symfony' && t("Already written to the app's .env.local as DATABASE_URL, with Messenger on it and a Valkey instance of the app's own as REDIS_URL.")}
-                                {kind === 'custom' && t('WordPress and the like ask for exactly these: database name, user, password, host 127.0.0.1.')}
-                            </p>
-                        </Fields>
-                    )}
-
-                    {kind !== 'custom' && (
-                        <details className="border border-border" open={st.createSharedDirs !== '' || st.createSwitch !== 'bluegreen' || undefined}>
-                            <summary className="cursor-pointer px-3 py-2 text-sm font-medium">{d.ownServer ? t('Shared directories and deploy switch') : t('Shared directories')}</summary>
-                            <div className="grid gap-4 border-t border-border p-3">
-                                <Field
-                                    label={
-                                        <>
-                                            {t('Shared directories')} <Optional />
-                                        </>
-                                    }
-                                    htmlFor="app-shared-dirs"
-                                    error={s.error('createSharedDirs')}
-                                    hint={`${t('Folders the app writes to while it runs — uploads, the folder of an SQLite file — kept in shared/ and linked into every release, so a deploy does not lose them. One per line, inside the repository.')} ${sharedAlready[kind] ?? t('Nothing is shared already.')}`}
-                                >
-                                    <Textarea
-                                        id="app-shared-dirs"
-                                        rows={2}
-                                        className="font-mono"
-                                        placeholder="public/uploads"
-                                        autoComplete="off"
-                                        spellCheck={false}
-                                        value={st.createSharedDirs}
-                                        onChange={(e) => s.set('createSharedDirs', e.target.value)}
-                                    />
-                                </Field>
-                                {d.ownServer && (
-                                    <Field
-                                        label={t('Deploy switch')}
-                                        htmlFor="app-switch"
-                                        hint={t('Stop, then start is for an app that cannot run twice at once (an SQLite file, a lock, a fixed port): the site answers 502 for the seconds in between.')}
-                                    >
-                                        <select id="app-switch" className={selectClass} value={st.createSwitch} onChange={(e) => s.set('createSwitch', e.target.value)}>
-                                            <option value="bluegreen">{t('Blue/green — the new release starts beside the one serving')}</option>
-                                            <option value="recreate">{t('Stop, then start — the serving release stops first')}</option>
-                                        </select>
-                                    </Field>
-                                )}
-                            </div>
-                        </details>
                     )}
                 </ModalBody>
                 <ModalFooter>
                     <Button type="button" variant="outline" onClick={() => void s.call('closeCreate')}>
                         {t('Cancel')}
                     </Button>
-                    <Button type="submit" disabled={s.isBusy('createApp')}>
-                        <Plus /> {createLabel[kind] ?? t('Create app')}
+                    <Button type="submit" disabled={s.isBusy('createApp') || (fromMarket && !marketName)}>
+                        <Plus /> {fromMarket && marketName ? t('Install :name', { name: marketName }) : (createLabel[kind] ?? t('Create app'))}
                     </Button>
                 </ModalFooter>
             </form>

@@ -778,8 +778,8 @@ namespace {
     echo "--- 4.14.0: WordPress, Symfony and Laravel Rust in the create form\n";
     $appsC = (string) file_get_contents($root.'/src/Screens/Apps.php');
     $traitC = (string) file_get_contents($root.'/src/Screens/Concerns/InteractsWithCipiServer.php');
-    $check(str_contains($appsC, "public const FRAMEWORK_KINDS = ['wordpress' => 'wordpress', 'symfony' => 'symfony', 'rust' => 'laravel-rust', 'go' => 'laravel-go'];") && str_contains($appsC, "in_array(\$kind, ['laravel', 'wordpress', 'symfony', 'rust', 'go', 'node', 'custom'], true)")
-        && str_contains($appsC, 'if (isset(self::FRAMEWORK_KINDS[$this->appKind])) {'), 'the create form knows six kinds; three are a framework of their own and take their own path');
+    $check(str_contains($appsC, "public const FRAMEWORK_KINDS = ['wordpress' => 'wordpress', 'symfony' => 'symfony', 'rust' => 'laravel-rust', 'go' => 'laravel-go'];") && str_contains($appsC, "in_array(\$kind, ['laravel', 'wordpress', 'symfony', 'rust', 'go', 'node', 'custom', 'marketplace'], true)")
+        && str_contains($appsC, 'if (isset(self::FRAMEWORK_KINDS[$this->appKind])) {'), 'the create form knows eight kinds; four are a framework of their own and take their own path');
     $check(str_contains($appsC, "'framework' => \$framework, 'repository' => \$this->repository") && str_contains($appsC, "'repository' => ['required', 'string', 'max:512'],")
         && str_contains($appsC, "'repository.required' => 'A Git repository is required: each deploy is a release of it. A site uploaded over SFTP is a Custom PHP app.'"), 'the three are sent with framework and a repository, which is required and says where SFTP-only goes');
     $check(str_contains($appsC, "public const WORDPRESS_LAYOUTS = ['classic' => '', 'bedrock' => 'web', 'radicle' => 'public'];") && str_contains($appsC, "\$payload['docroot'] = \$layoutDocroot;") && str_contains($appsC, "\$payload['no_db'] = true;") && str_contains($appsC, "\$payload['queue'] = false;") && str_contains($appsC, "\$payload['scheduler'] = false;")

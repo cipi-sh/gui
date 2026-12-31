@@ -219,6 +219,12 @@ trait InteractsWithCipiServer
         // Where its database is when it is not this server's (API 1.67+ / Cipi 6.3.0+).
         $app['db_at'] = in_array($app['db_at'] ?? null, ['sqlite', 'external'], true) ? $app['db_at'] : null;
 
+        // The application of the marketplace it was installed from, and its administrator's user name (API 1.67+ / Cipi 6.3.0+).
+        $market = is_array($app['marketplace'] ?? null) ? $app['marketplace'] : [];
+        $app['marketplace'] = is_string($market['id'] ?? null) && preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/D', $market['id']) === 1
+            ? ['id' => $market['id'], 'login' => is_string($market['login'] ?? null) && $market['login'] !== '' ? $market['login'] : null]
+            : null;
+
         $app['node'] = $this->appFlagIsTrue($app['node'] ?? false);
 
         if (array_key_exists('custom', $app)) {

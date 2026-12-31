@@ -12,6 +12,7 @@ use CipiGui\Screens\Concerns\ManagesClone;
 use CipiGui\Screens\Concerns\ManagesPreviews;
 use CipiGui\Screens\Concerns\ManagesCustomCertificate;
 use CipiGui\Screens\Concerns\ManagesDeployKey;
+use CipiGui\Screens\Concerns\ManagesMarketplaceApp;
 use CipiGui\Screens\Concerns\ManagesOps;
 use CipiGui\Screens\Concerns\ReadsTogether;
 use CipiGui\Screens\Concerns\ManagesPhpIni;
@@ -53,6 +54,7 @@ class AppDetail extends Screen
     use ManagesCustomCertificate;
     use ManagesDeployKey;
     use ManagesPhpIni;
+    use ManagesMarketplaceApp;
     use ManagesWebhook;
     use ManagesOps;
     use ReadsTogether;

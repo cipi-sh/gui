@@ -2,6 +2,7 @@
 
 namespace CipiGui\Screens;
 
+use CipiGui\Screens\Concerns\InstallsFromMarketplace;
 use CipiGui\Screens\Concerns\InteractsWithCipiServer;
 use CipiGui\Screens\Concerns\ManagesAsyncJobs;
 use CipiGui\Models\CipiServer;
@@ -21,6 +22,7 @@ use CipiGui\Support\PublicId;
 #[Title('Apps')]
 class Apps extends Screen
 {
+    use InstallsFromMarketplace;
     use InteractsWithCipiServer;
     use ManagesAsyncJobs;
 
@@ -460,6 +462,7 @@ class Apps extends Screen
             'wordpressLayout', 'noDb', 'rustQueue', 'rustScheduler', 'rustSsr', 'goMain', 'symfonyWorker', 'symfonyScheduler', 'publicRepo',
             'createSharedDirs', 'createSwitch',
             'dbWhere', 'extEngine', 'extHost', 'extPort', 'extName', 'extUser', 'extPassword', 'extSsl', 'extCheck',
+            ...self::MARKET_FIELDS,
         ]);
         $this->appKind = 'laravel';
         $this->createDraft = false;
@@ -503,6 +506,10 @@ class Apps extends Screen
         $this->loadAvailableEngines();
         $this->loadInstalledPhpVersions();
         $this->loadNodeRuntimes();
+        $this->marketLoaded = false;
+        if ($this->appKind === 'marketplace') {
+            $this->loadMarket();
+        }
 
         if ($keepChoices && $engine !== '' && in_array($engine, array_column($this->availableEngines, 'engine'), true)) {
             $this->engine = $engine;
@@ -522,6 +529,9 @@ class Apps extends Screen
      */
     protected function dbPlaces(): array
     {
+        if ($this->appKind === 'marketplace') {
+            return $this->marketDbPlaces();
+        }
         if (! $this->elsewhereSupported || ! in_array($this->appKind, self::DB_ELSEWHERE_KINDS, true)) {
             return [];
         }
@@ -607,7 +617,7 @@ class Apps extends Screen
         if ($this->dbWhere !== 'external') {
             return $this->dbWhere === 'sqlite' ? ['sqlite' => true] : ['no_db' => true];
         }
-        $engine = $this->appKind === 'wordpress' ? 'mariadb' : $this->extEngine;
+        $engine = $this->appKind === 'wordpress' || $this->marketOnMysql() ? 'mariadb' : $this->extEngine;
         $payload = ['engine' => $engine, 'db_host' => $this->extHost, 'db_password' => $this->extPassword];
         foreach (['db_name' => $this->extName, 'db_user' => $this->extUser] as $key => $value) {
             if ($value !== '') {
@@ -630,7 +640,7 @@ class Apps extends Screen
     public function setAppKind(string $kind): void
     {
         $previous = $this->appKind;
-        $this->appKind = in_array($kind, ['laravel', 'wordpress', 'symfony', 'rust', 'go', 'node', 'custom'], true) ? $kind : 'laravel';
+        $this->appKind = in_array($kind, ['laravel', 'wordpress', 'symfony', 'rust', 'go', 'node', 'custom', 'marketplace'], true) ? $kind : 'laravel';
         $this->resetErrorBag();
 
         // The engine a type starts from is its own: PostgreSQL for a Laravel Rust app where the server
@@ -662,6 +672,11 @@ class Apps extends Screen
         }
         if ($this->appKind !== 'go') {
             $this->goMain = '';
+        }
+        if ($this->appKind !== 'marketplace') {
+            $this->marketId = '';
+        } elseif (! $this->marketLoaded || $this->marketUnavailable !== null) {
+            $this->loadMarket();
         }
         $this->settleDbWhere();
 
@@ -1023,6 +1038,11 @@ class Apps extends Screen
 
     public function createApp(): void
     {
+        if ($this->appKind === 'marketplace') {
+            $this->installFromMarket();
+
+            return;
+        }
         if (isset(self::FRAMEWORK_KINDS[$this->appKind])) {
             $this->createFrameworkApp();
 
@@ -1241,7 +1261,7 @@ class Apps extends Screen
 
     protected function onJobCompleted(array $data): void
     {
-        if (str_starts_with($this->jobLabel, 'Create app')) {
+        if (str_starts_with($this->jobLabel, 'Create app') || (str_starts_with($this->jobLabel, 'Install ') && $this->appKind === 'marketplace')) {
             $this->resetCreateFields();
         }
 
@@ -1404,6 +1424,8 @@ class Apps extends Screen
             ], $this->availableEngines),
             // Where the new app's database can be; empty where the server cannot be asked for another place.
             'dbPlaces' => $this->dbPlaces(),
+            // The application of the marketplace runs on MySQL and MariaDB alone.
+            'marketOnMysql' => $this->marketOnMysql(),
             'buildPlaceholder' => BuildCommand::PLACEHOLDER,
             'buildMaxLength' => BuildCommand::MAX_LENGTH,
             'envSuggestions' => AppEnv::SUGGESTIONS,
