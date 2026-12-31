@@ -444,7 +444,9 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
 
     const subtitle = d.scopeServer ? (
         <>
-            {tx(':engines and PostgreSQL databases on :server.', { engines: d.mysqlLabel, server: <strong className="text-foreground">{d.scopeServer.name}</strong> })}{' '}
+            {d.nothingLocal
+                ? tx('On :server.', { server: <strong className="text-foreground">{d.scopeServer.name}</strong> })
+                : tx(':engines and PostgreSQL databases on :server.', { engines: d.mysqlLabel, server: <strong className="text-foreground">{d.scopeServer.name}</strong> })}{' '}
             {d.multiServer && (
                 <button type="button" className="text-signal underline-offset-2 hover:underline" onClick={() => void s.call('setScope', 0)}>
                     {t('Show every server')}
@@ -466,7 +468,7 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
                             <Button variant="outline" onClick={() => void s.call('loadDatabases')} disabled={s.isBusy('loadDatabases')}>
                                 <RefreshCw className={cn(s.isBusy('loadDatabases') && 'animate-spin')} /> {t('Refresh')}
                             </Button>
-                            {d.canCreate && (
+                            {d.canCreate && !d.nothingLocal && (
                                 <Button onClick={() => void s.call('openCreate')}>
                                     <Plus /> {t('New database')}
                                 </Button>
@@ -550,8 +552,10 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
                             type="info"
                             title={d.inViewCount === 1 ? t('No database server on this machine') : t('No database server on :servers', { servers: d.noLocal.map((server) => server.name).join(', ') })}
                         >
-                            {d.noLocal.length === 1 ? t('Its apps read their database elsewhere — Amazon RDS, another host — so there is nothing to list, back up or create here.') : t('Their apps read their database elsewhere — Amazon RDS, another host — so there is nothing to list, back up or create here.')}{' '}
-                            {t('MariaDB, MySQL or PostgreSQL is installed again from')}{' '}
+                            {d.noLocal.length === 1
+                                ? t('It was set up without one, or it was removed: its apps are on SQLite or read a database elsewhere — a managed one, another server — so there is nothing to list, back up or create here.')
+                                : t('They were set up without one, or it was removed: their apps are on SQLite or read a database elsewhere — a managed one, another server — so there is nothing to list, back up or create here.')}{' '}
+                            {t('Install MariaDB, MySQL or PostgreSQL from')}{' '}
                             {d.noLocal.map((server, i) => (
                                 <span key={server.id}>
                                     <Link href={server.url} className="underline underline-offset-2">
@@ -611,7 +615,7 @@ export default function Databases({ screen }: { screen: ScreenPayload<State, Dat
                             }
                         >
                             {d.nothingLocal
-                                ? t('The apps read their database elsewhere.')
+                                ? t('An app says where its own is: Apps → the app → Overview.')
                                 : `${t('Laravel apps get their own database automatically.')}${d.canCreate ? ` ${t('Create extra ones here — credentials are shown once.')}` : ''}`}
                         </Empty>
                     ) : d.rows.length === 0 ? (

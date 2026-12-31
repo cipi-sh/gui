@@ -216,6 +216,9 @@ trait InteractsWithCipiServer
         $engine = $app['engine'] ?? null;
         $app['engine'] = is_string($engine) && $engine !== '' ? $engine : null;
 
+        // Where its database is when it is not this server's (API 1.67+ / Cipi 6.3.0+).
+        $app['db_at'] = in_array($app['db_at'] ?? null, ['sqlite', 'external'], true) ? $app['db_at'] : null;
+
         $app['node'] = $this->appFlagIsTrue($app['node'] ?? false);
 
         if (array_key_exists('custom', $app)) {
@@ -545,7 +548,24 @@ trait InteractsWithCipiServer
             'mariadb' => $this->mysqlServerOf($serverId) === 'mysql' ? 'MySQL' : 'MariaDB',
             'valkey' => 'Valkey',
             'meilisearch' => 'Meilisearch',
+            'sqlite' => 'SQLite',
             default => $engine ?: '—',
+        };
+    }
+
+    /**
+     * What an app's database is, in the words of a cell: its engine on this server,
+     * or where it is when it is not here.
+     *
+     * @param  array<string, mixed>  $app
+     */
+    protected function databaseLabel(array $app): string
+    {
+        return match ($app['db_at'] ?? null) {
+            'sqlite' => 'SQLite',
+            // The engine this server would call MySQL or MariaDB is another machine's: MySQL is what both speak.
+            'external' => __(':engine elsewhere', ['engine' => ($app['engine'] ?? null) === 'pgsql' ? 'PostgreSQL' : 'MySQL']),
+            default => $this->engineLabel($app['engine'] ?? null),
         };
     }
 

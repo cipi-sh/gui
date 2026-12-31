@@ -209,7 +209,7 @@ export function Engines({ s, ask }: SectionProps) {
             {data.local === false && (
                 // No MariaDB, MySQL or PostgreSQL on the machine: said by the server, never guessed.
                 <Notice type="info" title={t('No database server on this machine')}>
-                    {t('The apps of this server read their database elsewhere — Amazon RDS, another host. Nothing here listens on port 3306 or 5432.')}
+                    {t('The apps of this server are on SQLite or read a database elsewhere — a managed one, another server. Nothing here listens on port 3306 or 5432.')}
                     {d.canManage && ` ${t('Install one below when an app needs a database on this server.')}`}
                 </Notice>
             )}

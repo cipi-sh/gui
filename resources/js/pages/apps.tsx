@@ -96,6 +96,17 @@ type State = JobState & {
     symfonyScheduler: boolean;
     docroot: string;
     engine: string;
+    dbWhere: string;
+    extEngine: string;
+    extHost: string;
+    extPort: string;
+    extName: string;
+    extUser: string;
+    extPassword: string;
+    extSsl: boolean;
+    extCheck: boolean;
+    noLocalServer: boolean;
+    elsewhereSupported: boolean;
     octane: boolean;
     assetBuild: string;
     nodeMode: string;
@@ -140,6 +151,8 @@ type Data = {
     preset: { build: string; start: string; output: string };
     ownServer: boolean;
     engines: Engine[];
+    /** Where the new app's database can be: server, sqlite, external, none. Empty: not asked. */
+    dbPlaces: string[];
     buildPlaceholder: string;
     buildMaxLength: number;
     envSuggestions: string[];
@@ -299,7 +312,7 @@ function RowActions({ s, row, multi, ask }: { s: S; row: Row; multi: boolean; as
 }
 
 function DatabaseCell({ row }: { row: Row }) {
-    if (row.kind === 'laravel') {
+    if (row.kind === 'laravel' || row.engine_label) {
         return (
             <>
                 {row.engine_label}
@@ -323,6 +336,95 @@ function DatabaseCell({ row }: { row: Row }) {
     return <span className="text-muted-foreground">—</span>;
 }
 
+const DB_PLACES: Record<string, string> = {
+    server: 'On this server',
+    sqlite: 'SQLite: a file of the app',
+    external: 'Elsewhere: a managed one, another server',
+    none: 'None for now',
+};
+
+/**
+ * Where the new app's database is. On a server with a database server: one here,
+ * as always, unless said otherwise. Without: SQLite or one elsewhere, whose
+ * address and login go in the app's .env.
+ */
+function DatabasePlace({ s, text }: { s: S; text: (name: keyof State, props?: React.ComponentProps<typeof Input>) => ReactNode }) {
+    const st = s.state;
+    const d = s.data;
+    const kind = st.appKind;
+    const pgsql = kind !== 'wordpress' && st.extEngine === 'pgsql';
+
+    return (
+        <div className="grid gap-4">
+            <Field
+                label={t('Database')}
+                htmlFor="app-db-where"
+                error={s.error('dbWhere')}
+                hint={
+                    st.dbWhere === 'sqlite'
+                        ? t('A file in shared/, kept across deploys. Enough for a small app on one server.')
+                        : st.dbWhere === 'none'
+                          ? t('The app starts without one: set it later in its .env.')
+                          : st.dbWhere === 'external'
+                            ? t('It has to exist already, and let this server in: Cipi creates nothing there.')
+                            : undefined
+                }
+            >
+                <select id="app-db-where" className={selectClass} value={st.dbWhere} onChange={(e) => s.set('dbWhere', e.target.value, true)}>
+                    {d.dbPlaces.map((place) => (
+                        <option key={place} value={place}>
+                            {t(DB_PLACES[place] ?? place)}
+                        </option>
+                    ))}
+                </select>
+                {st.noLocalServer && <p className="text-xs text-muted-foreground">{t('This server has no database server of its own. One is installed from Server → Databases.')}</p>}
+            </Field>
+            {st.dbWhere === 'external' && (
+                <div className="grid gap-4 border border-border p-3">
+                    {kind !== 'wordpress' && (
+                        <Field label={t('Database engine')} htmlFor="app-ext-engine" error={s.error('extEngine')}>
+                            <select id="app-ext-engine" className={selectClass} value={st.extEngine} onChange={(e) => s.set('extEngine', e.target.value, true)}>
+                                <option value="mariadb">MySQL / MariaDB</option>
+                                <option value="pgsql">PostgreSQL</option>
+                            </select>
+                        </Field>
+                    )}
+                    <Fields cols="sm:grid-cols-[3fr_1fr]">
+                        <Field label={t('Host')} htmlFor="app-ext-host" error={s.error('extHost')}>
+                            {text('extHost', { id: 'app-ext-host', className: 'font-mono', placeholder: 'db.example.com', maxLength: 260 })}
+                        </Field>
+                        <Field label={t('Port')} htmlFor="app-ext-port" error={s.error('extPort')}>
+                            {text('extPort', { id: 'app-ext-port', className: 'font-mono', placeholder: pgsql ? '5432' : '3306', inputMode: 'numeric', maxLength: 5 })}
+                        </Field>
+                    </Fields>
+                    <Fields cols={3}>
+                        <Field label={t('Database name')} htmlFor="app-ext-name" error={s.error('extName')}>
+                            {text('extName', { id: 'app-ext-name', className: 'font-mono', placeholder: st.user || t('named like the app'), maxLength: 64 })}
+                        </Field>
+                        <Field label={t('User')} htmlFor="app-ext-user" error={s.error('extUser')}>
+                            {text('extUser', { id: 'app-ext-user', className: 'font-mono', placeholder: st.extName || st.user || t('named like the app'), maxLength: 128 })}
+                        </Field>
+                        <Field label={t('Password')} htmlFor="app-ext-password" error={s.error('extPassword')}>
+                            {text('extPassword', { id: 'app-ext-password', type: 'password', className: 'font-mono', autoComplete: 'new-password', maxLength: 256 })}
+                        </Field>
+                    </Fields>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{t("The password goes in the app's .env on the server. The panel does not keep it.")}</p>
+                    <div className="grid gap-2">
+                        {kind === 'laravel' && !pgsql && (
+                            <label className="flex items-center gap-2 text-sm">
+                                <Checkbox checked={st.extSsl} onCheckedChange={(v) => s.set('extSsl', v === true)} /> {t('Connect over TLS, checked against the public authorities')}
+                            </label>
+                        )}
+                        <label className="flex items-center gap-2 text-sm">
+                            <Checkbox checked={st.extCheck} onCheckedChange={(v) => s.set('extCheck', v === true)} /> {t('Try the connection from the server before creating the app')}
+                        </label>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
 function CreateDialog({ s }: { s: S }) {
     const st = s.state;
     const d = s.data;
@@ -331,8 +433,10 @@ function CreateDialog({ s }: { s: S }) {
     const text = (name: keyof State, props: React.ComponentProps<typeof Input> = {}) => (
         <Input value={String(st[name] ?? '')} onChange={(e) => s.set(name, e.target.value)} autoComplete="off" spellCheck={false} {...props} />
     );
-    const rustEngine = st.noDb ? '' : st.engine !== '' ? st.engine : (d.engines[0]?.engine ?? '');
-    const rustEngineLabel = d.engines.find((e) => e.engine === rustEngine)?.label ?? rustEngine;
+    // The app's database is one of this server's: the form asks for its name and its engine.
+    const here = d.dbPlaces.length === 0 || st.dbWhere === 'server';
+    const rustEngine = st.noDb ? '' : !here ? (st.dbWhere === 'external' ? st.extEngine : '') : st.engine !== '' ? st.engine : (d.engines[0]?.engine ?? '');
+    const rustEngineLabel = d.engines.find((e) => e.engine === rustEngine)?.label ?? (rustEngine === 'mariadb' ? 'MySQL' : rustEngine);
     const nodeVersions = (
         <>
             <option value="">{t('Server default')}</option>
@@ -629,7 +733,7 @@ function CreateDialog({ s }: { s: S }) {
                                         </p>
                                     )}
                                 </Field>
-                                {kind === 'laravel' && d.engines.length > 0 && (
+                                {kind === 'laravel' && here && d.engines.length > 0 && (
                                     <Field label={t('Database engine')} htmlFor="app-engine" error={s.error('engine')}>
                                         <select id="app-engine" className={selectClass} value={st.engine} onChange={(e) => s.set('engine', e.target.value)}>
                                             {d.engines.map((item) => (
@@ -737,7 +841,17 @@ function CreateDialog({ s }: { s: S }) {
                         </div>
                     )}
 
-                    {kind !== 'laravel' && (
+                    {d.dbPlaces.length > 0 && <DatabasePlace s={s} text={text} />}
+
+                    {st.noLocalServer && d.dbPlaces.length === 0 && (
+                        <Notice type="warn" title={t('No database server on this machine')}>
+                            {kind === 'node' || kind === 'custom'
+                                ? t('A database cannot be created with the app: write the address of one elsewhere in its configuration, or install one from Server → Databases.')
+                                : t('This version of Cipi writes a database of this server in the .env, and the app does not start on it. Update Cipi on the server first (6.3.0): the app can then be created on SQLite or on a database elsewhere.')}
+                        </Notice>
+                    )}
+
+                    {kind !== 'laravel' && here && !st.noLocalServer && (
                         <Fields cols={2}>
                             {['wordpress', 'symfony', 'rust', 'go'].includes(kind) ? (
                                 <Field label={t('Database')} htmlFor="app-db" error={s.error('dbName')}>

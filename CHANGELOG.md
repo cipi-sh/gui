@@ -4,6 +4,26 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [Unreleased]
 
+For Cipi 6.3.0 and cipi/api 1.67, where an app can have its database elsewhere. The Databases page is right with an older server too.
+
+### Added
+
+- **New app asks where the database is.** *On this server*, *SQLite* (a file of the app, kept across deploys) or *Elsewhere*: a managed database or another server's, with its address and login. For Laravel, WordPress, Symfony, Laravel Rust and Laravel Go. The server tries the connection before it creates the app. The password goes in the app's `.env` on the server: the panel sends it once and does not keep it.
+- **On a server without a database server the form starts from what works there**: SQLite, or for WordPress the address of a database elsewhere. On an older Cipi it says to update the server first: a Laravel app would be given a database that is not there.
+- **Where an app's database is**, in *Apps* and in the app's *Overview* and *Health*: SQLite, or MySQL or PostgreSQL elsewhere.
+
+### Fixed
+
+- **Databases said that a server without a database server "did not answer".** Installed with none, or after the last one was removed, its list is an error on Cipi 6.2.0 and before. The page now explains it: there is no MariaDB, MySQL or PostgreSQL on that machine, its apps are on SQLite or read a database elsewhere, and where to install one. *New database* is not offered for it.
+
+### Tests
+
+- PHPUnit: a server without a database server, on an API that answers with an error and on one that answers with an empty list; no database created there; a server that is down is still an error; New app on SQLite, on a database elsewhere, on an older server, with a wrong address, by type of app; the password sent once and gone from the form.
+
+### Developers
+
+- The demo: `CIPI_DEMO_NO_DB=fra1,staging ./dev/demo.sh` has those servers without a database server (*staging* is an older Cipi).
+
 ## [5.5.1] — 2026-12-28
 
 ### Fixed

@@ -568,7 +568,7 @@ class AppDetail extends Screen
         if ($this->prefetchDeployStatus) {
             $paths[] = ["/apps/{$this->appName}/deploy/status", ['tail' => self::DEPLOY_TAIL_LINES]];
         }
-        if (($this->app['engine'] ?? '') === 'mariadb' && $this->serverId !== null
+        if (($this->app['engine'] ?? '') === 'mariadb' && ($this->app['db_at'] ?? null) === null && $this->serverId !== null
             && ! \Illuminate\Support\Facades\Cache::has('cipi-gui.mysql-server.'.$this->serverId)) {
             $paths[] = '/dbs/engines'; // MariaDB or MySQL (ensureEngineServers)
         }
@@ -638,7 +638,7 @@ class AppDetail extends Screen
             // Asked at once instead of one after the other: each is a `sudo cipi …`
             // on the server, and the page waited for their sum.
             $this->client()->prefetch($this->overviewPaths());
-            if (($this->app['engine'] ?? '') === 'mariadb') {
+            if (($this->app['engine'] ?? '') === 'mariadb' && ($this->app['db_at'] ?? null) === null) {
                 // MariaDB or MySQL on port 3306 (Cipi 5.13.0): known once per server.
                 $this->ensureEngineServers();
             }
@@ -4105,7 +4105,7 @@ class AppDetail extends Screen
         foreach ((array) ($st['databases'] ?? []) as $db) {
             $databases[] = [
                 'name' => (string) ($db['name'] ?? '—'),
-                'engine' => $this->engineLabel($db['engine'] ?? null),
+                'engine' => $this->databaseLabel(['engine' => $db['engine'] ?? null, 'db_at' => in_array($db['at'] ?? null, ['sqlite', 'external'], true) ? $db['at'] : null]),
                 'size' => $this->statusBytes($db['bytes'] ?? null),
                 'tables' => isset($db['tables']) ? (int) $db['tables'] : null,
             ];
@@ -4343,7 +4343,8 @@ class AppDetail extends Screen
                 'kind_label' => $this->appKindLabel($app),
                 'runtime_label' => $this->appRuntimeLabel($app),
                 'runtime' => $kind === 'node' ? null : $this->runtimeLabel($app['octane'] ?? null, $app['octane_port'] ?? null),
-                'engine_label' => $this->engineLabel($app['engine'] ?? null),
+                'engine_label' => $this->databaseLabel($app),
+                'db_at' => $app['db_at'] ?? null,
                 'site_url' => $this->siteUrl(),
                 'repo_url' => $this->repositoryUrl(),
                 'app_user' => (string) ($app['user'] ?? ''),

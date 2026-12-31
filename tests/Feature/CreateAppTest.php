@@ -17,6 +17,9 @@ class CreateAppTest extends TestCase
     /** @var array<int, array<string, mixed>> The engines the server reports: MariaDB alone unless a test says otherwise. */
     private array $engines = [['engine' => 'mariadb', 'status' => 'running', 'default' => true]];
 
+    /** @var array<string, bool> What the server says of itself beside its engines: `local`, `apps_elsewhere`. */
+    private array $enginesSay = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -27,7 +30,7 @@ class CreateAppTest extends TestCase
             return match (true) {
                 $path === '/api/apps' && $request->method() === 'POST' => Http::response(['job_id' => 'job-1', 'status' => 'pending'], 202),
                 $path === '/api/apps' => Http::response(['data' => []]),
-                $path === '/api/dbs/engines' => Http::response(['data' => ['default' => 'mariadb', 'engines' => $this->engines]]),
+                $path === '/api/dbs/engines' => Http::response(['data' => ['default' => 'mariadb', 'engines' => $this->engines] + $this->enginesSay]),
                 $path === '/api/php' => Http::response(['data' => ['default' => '8.5', 'versions' => [['version' => '8.5']]]]),
                 str_starts_with($path, '/api/jobs/') => Http::response(['data' => [
                     'id' => 'job-1', 'type' => 'app-create', 'status' => 'completed', 'output' => '✓ App created', 'result' => $this->jobResult,
@@ -556,5 +559,124 @@ class CreateAppTest extends TestCase
             ->assertPageSays("t('Shown once: copy these now')")
             ->assertSet('activeJobResult.repository_access', null)
             ->assertSet('activeJobResult.build', null);
+    }
+
+    /** The server has no database server; `$new`: its Cipi makes apps on SQLite or on a database elsewhere. */
+    private function withoutDatabaseServer(bool $new = true): void
+    {
+        $this->engines = [['engine' => 'mariadb', 'status' => 'not_installed', 'default' => true]];
+        $this->enginesSay = ['local' => false] + ($new ? ['apps_elsewhere' => true] : []);
+    }
+
+    #[Test]
+    public function without_a_database_server_a_laravel_app_is_created_on_sqlite(): void
+    {
+        $this->withoutDatabaseServer();
+        $this->createForm()
+            ->assertData('dbPlaces', ['sqlite', 'external'])->assertSet('dbWhere', 'sqlite')
+            ->assertPageSays('This server has no database server of its own.')
+            ->call('createApp')->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertTrue($payload['sqlite']);
+        $this->assertArrayNotHasKey('engine', $payload);
+        $this->assertArrayNotHasKey('db_host', $payload);
+    }
+
+    #[Test]
+    public function without_a_database_server_a_wordpress_app_asks_for_the_one_elsewhere(): void
+    {
+        $this->withoutDatabaseServer();
+        $form = $this->createForm()->call('setAppKind', 'wordpress')
+            ->assertData('dbPlaces', ['external', 'none'])->assertSet('dbWhere', 'external')
+            ->call('createApp')->assertHasErrors(['extHost', 'extPassword']);
+        $this->assertNull($this->createPayload());
+
+        $form->set('extHost', ' db.example.com:3307 ')->set('extName', 'blog')->set('extUser', 'blog')->set('extPassword', "s3 cr'et")->set('extCheck', false)
+            ->call('createApp')->assertHasNoErrors()
+            // Sent once: the draft that is kept for a refused name does not have it.
+            ->assertSet('extPassword', '')->assertSet('extHost', 'db.example.com')->assertSet('createDraft', true);
+
+        $payload = $this->createPayload();
+        $this->assertSame(['mariadb', 'db.example.com', 3307, 'blog', 'blog', "s3 cr'et", false], [$payload['engine'], $payload['db_host'], $payload['db_port'], $payload['db_name'], $payload['db_user'], $payload['db_password'], $payload['db_check']]);
+        $this->assertArrayNotHasKey('no_db', $payload);
+        $this->assertArrayNotHasKey('db', $payload);
+    }
+
+    #[Test]
+    public function an_app_can_have_its_database_elsewhere_on_a_server_that_has_one(): void
+    {
+        $this->enginesSay = ['local' => true, 'apps_elsewhere' => true];
+        $this->createForm()
+            ->assertData('dbPlaces', ['server', 'sqlite', 'external'])->assertSet('dbWhere', 'server')
+            ->set('dbWhere', 'external')->set('extEngine', 'pgsql')->set('extHost', 'pg.example.com')->set('extPassword', 'x')->set('extSsl', true)
+            ->call('createApp')->assertHasNoErrors();
+
+        $payload = $this->createPayload();
+        $this->assertSame(['pgsql', 'pg.example.com'], [$payload['engine'], $payload['db_host']]);
+        // TLS is a setting of MySQL's driver only, and the attempt to connect is the default.
+        foreach (['db_ssl', 'db_check', 'db_port', 'db_name', 'db_user', 'sqlite'] as $absent) {
+            $this->assertArrayNotHasKey($absent, $payload);
+        }
+    }
+
+    #[Test]
+    public function the_place_of_the_database_follows_the_kind_of_app(): void
+    {
+        $this->withoutDatabaseServer();
+        $this->createForm()->assertSet('dbWhere', 'sqlite')
+            ->call('setAppKind', 'wordpress')->assertSet('dbWhere', 'external')
+            ->call('setAppKind', 'symfony')->assertSet('dbWhere', 'external')->assertData('dbPlaces', ['sqlite', 'external', 'none'])
+            ->set('dbWhere', 'none')->call('createApp')->assertHasNoErrors();
+        $this->assertTrue($this->createPayload()['no_db']);
+
+        $this->createForm()->call('setAppKind', 'custom')->assertData('dbPlaces', [])->assertSet('dbWhere', 'server');
+    }
+
+    #[Test]
+    public function an_older_server_is_not_asked_for_a_database_elsewhere(): void
+    {
+        // Its API would drop the fields and make the app on a database of its own.
+        $this->createForm()->assertData('dbPlaces', [])
+            ->set('dbWhere', 'external')->set('extHost', 'db.example.com')->set('extPassword', 'x')
+            ->call('createApp')->assertHasNoErrors();
+        $payload = $this->createPayload();
+        $this->assertSame('mariadb', $payload['engine']);
+        $this->assertArrayNotHasKey('db_host', $payload);
+        $this->assertArrayNotHasKey('db_password', $payload);
+    }
+
+    #[Test]
+    public function an_older_server_without_a_database_server_says_to_update_first(): void
+    {
+        $this->withoutDatabaseServer(new: false);
+        $this->createForm()->assertData('dbPlaces', [])->assertSet('noLocalServer', true)
+            ->assertPageSays(['st.noLocalServer && d.dbPlaces.length === 0 && (', 'Update Cipi on the server first (6.3.0)']);
+    }
+
+    #[Test]
+    public function a_wrong_address_is_said_in_the_form(): void
+    {
+        $this->withoutDatabaseServer();
+        $this->createForm()->set('dbWhere', 'external')
+            ->set('extHost', 'mysql://db.example.com')->set('extPort', '70000')->set('extName', 'a b')->set('extUser', "a'b")->set('extPassword', "a\nb")
+            ->call('createApp')->assertHasErrors(['extHost', 'extPort', 'extName', 'extUser', 'extPassword']);
+        $this->assertNull($this->createPayload());
+    }
+
+    #[Test]
+    public function the_list_says_where_the_database_of_an_app_is(): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(fn (Request $request) => Http::response(['data' => parse_url($request->url(), PHP_URL_PATH) === '/api/apps' ? [
+            ['app' => 'one', 'domain' => 'one.example.com', 'engine' => 'mariadb', 'db_at' => 'sqlite'],
+            ['app' => 'two', 'domain' => 'two.example.com', 'engine' => 'pgsql', 'db_at' => 'external'],
+            ['app' => 'three', 'domain' => 'three.example.com', 'engine' => 'mariadb', 'db_at' => null],
+        ] : []]));
+
+        TestableScreen::open(Apps::class)->call('loadApps')
+            ->assertListed('rows', ['app' => 'one', 'engine_label' => 'SQLite'])
+            ->assertListed('rows', ['app' => 'two', 'engine_label' => 'PostgreSQL elsewhere'])
+            ->assertListed('rows', ['app' => 'three', 'engine_label' => 'MariaDB']);
     }
 }
