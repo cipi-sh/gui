@@ -2,6 +2,7 @@
 
 namespace CipiGui\Screens;
 
+use CipiGui\Screens\Concerns\InstallsFromMarketplace;
 use CipiGui\Screens\Concerns\InteractsWithCipiServer;
 use CipiGui\Screens\Concerns\ManagesAsyncJobs;
 use CipiGui\Models\CipiServer;
@@ -21,6 +22,7 @@ use CipiGui\Support\PublicId;
 #[Title('Apps')]
 class Apps extends Screen
 {
+    use InstallsFromMarketplace;
     use InteractsWithCipiServer;
     use ManagesAsyncJobs;
 
@@ -127,6 +129,37 @@ class Apps extends Screen
 
     /** WordPress and Laravel Rust apps get a database named like the app: this says none. */
     public bool $noDb = false;
+
+    /** The kinds whose .env Cipi writes: their database can be somewhere else (API 1.67+ / Cipi 6.3.0+). */
+    public const DB_ELSEWHERE_KINDS = ['laravel', 'wordpress', 'symfony', 'rust', 'go'];
+
+    /** server | sqlite | external | none — where the new app's database is. */
+    public string $dbWhere = 'server';
+
+    /** A database elsewhere: mariadb (MySQL and MariaDB) or pgsql, its address and its login. */
+    public string $extEngine = 'mariadb';
+
+    public string $extHost = '';
+
+    public string $extPort = '';
+
+    public string $extName = '';
+
+    public string $extUser = '';
+
+    /** Sent once with the app and dropped here: the panel does not keep it. */
+    public string $extPassword = '';
+
+    public bool $extSsl = false;
+
+    /** The server tries the connection before it makes the app, unless told not to. */
+    public bool $extCheck = true;
+
+    /** The create form's server has no database server (Cipi 5.34.0+ says so). */
+    public bool $noLocalServer = false;
+
+    /** The create form's server takes an app on SQLite or on a database elsewhere. */
+    public bool $elsewhereSupported = false;
 
     /** Laravel Rust: its queue worker and its scheduler, on unless turned off. */
     public bool $rustQueue = true;
@@ -428,6 +461,8 @@ class Apps extends Screen
             'nodeOutput', 'nodeHealthPath', 'octane', 'assetBuild',
             'wordpressLayout', 'noDb', 'rustQueue', 'rustScheduler', 'rustSsr', 'goMain', 'symfonyWorker', 'symfonyScheduler', 'publicRepo',
             'createSharedDirs', 'createSwitch',
+            'dbWhere', 'extEngine', 'extHost', 'extPort', 'extName', 'extUser', 'extPassword', 'extSsl', 'extCheck',
+            ...self::MARKET_FIELDS,
         ]);
         $this->appKind = 'laravel';
         $this->createDraft = false;
@@ -435,7 +470,7 @@ class Apps extends Screen
 
     protected function hasCreateInput(): bool
     {
-        foreach (['user', 'domain', 'repository', 'docroot', 'dbName', 'assetBuild', 'nodeFramework', 'nodeBuild', 'nodeStart', 'nodeOutput', 'nodeHealthPath'] as $field) {
+        foreach (['user', 'domain', 'repository', 'docroot', 'dbName', 'assetBuild', 'nodeFramework', 'nodeBuild', 'nodeStart', 'nodeOutput', 'nodeHealthPath', 'extHost', 'extName', 'extUser'] as $field) {
             if (trim((string) $this->{$field}) !== '') {
                 return true;
             }
@@ -471,6 +506,10 @@ class Apps extends Screen
         $this->loadAvailableEngines();
         $this->loadInstalledPhpVersions();
         $this->loadNodeRuntimes();
+        $this->marketLoaded = false;
+        if ($this->appKind === 'marketplace') {
+            $this->loadMarket();
+        }
 
         if ($keepChoices && $engine !== '' && in_array($engine, array_column($this->availableEngines, 'engine'), true)) {
             $this->engine = $engine;
@@ -479,12 +518,129 @@ class Apps extends Screen
             $this->nodeVersion = $nodeVersion;
         }
         $this->php = $keepChoices && in_array($php, $this->installedPhpVersions, true) ? $php : $this->defaultPhpForNewApp();
+        $this->settleDbWhere();
+    }
+
+    /**
+     * Where the database of the kind chosen can be on the create server: here, a file, elsewhere, or none
+     * where there is no database server and the kind can do without. Empty: the form does not ask.
+     *
+     * @return list<string>
+     */
+    protected function dbPlaces(): array
+    {
+        if ($this->appKind === 'marketplace') {
+            return $this->marketDbPlaces();
+        }
+        if (! $this->elsewhereSupported || ! in_array($this->appKind, self::DB_ELSEWHERE_KINDS, true)) {
+            return [];
+        }
+
+        return array_values(array_filter([
+            $this->noLocalServer ? null : 'server',
+            $this->appKind === 'wordpress' ? null : 'sqlite',
+            'external',
+            $this->noLocalServer && $this->appKind !== 'laravel' ? 'none' : null,
+        ]));
+    }
+
+    /** Keep the place chosen while the server and the kind still have it; else the first: this server, or SQLite without one. */
+    protected function settleDbWhere(): void
+    {
+        $places = $this->dbPlaces();
+        if (! in_array($this->dbWhere, $places, true)) {
+            $this->dbWhere = $places[0] ?? 'server';
+        }
+    }
+
+    public function updatedDbWhere(): void
+    {
+        $this->settleDbWhere();
+        // "No database" is ticked for a database here: it does not follow to another place.
+        if ($this->dbWhere !== 'server') {
+            $this->noDb = false;
+        }
+    }
+
+    /** The create form says where the app's database is, and it is not this server. */
+    protected function dbIsElsewhere(): bool
+    {
+        return $this->dbWhere !== 'server' && in_array($this->dbWhere, $this->dbPlaces(), true);
+    }
+
+    /** @return array<string, mixed> */
+    protected function dbElsewhereRules(): array
+    {
+        if (! $this->dbIsElsewhere() || $this->dbWhere !== 'external') {
+            return [];
+        }
+        foreach (['extHost', 'extPort', 'extName', 'extUser'] as $field) {
+            $this->{$field} = trim($this->{$field});
+        }
+        // The address as providers show it: host:port.
+        if ($this->extPort === '' && preg_match('/^([^:]+):(\d{1,5})$/', $this->extHost, $m) === 1) {
+            [$this->extHost, $this->extPort] = [$m[1], $m[2]];
+        }
+
+        return [
+            'extEngine' => ['required', 'in:mariadb,pgsql'],
+            'extHost' => ['required', 'regex:/^[A-Za-z0-9_]([A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$/'],
+            'extPort' => ['nullable', 'integer', 'between:1,65535'],
+            'extName' => ['nullable', 'regex:/^[A-Za-z0-9_][A-Za-z0-9_$.-]{0,63}$/'],
+            'extUser' => ['nullable', 'regex:/^[^\s\'"\\\\`#]{1,128}$/'],
+            'extPassword' => ['required', 'string', 'max:256', 'not_regex:/[\x00-\x1f\x7f]/'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    protected function dbElsewhereMessages(): array
+    {
+        return [
+            'extHost.required' => 'The address of the database is required.',
+            'extHost.regex' => 'A name or an IPv4 address, such as db.example.com, without https:// or mysql://.',
+            'extPort.integer' => 'A port is a number between 1 and 65535.',
+            'extPort.between' => 'A port is a number between 1 and 65535.',
+            'extName.regex' => 'A database name: letters, digits, _, $, . and - (64 characters at most).',
+            'extUser.regex' => 'A user name without blanks, quotes, # or backslashes.',
+            'extPassword.required' => 'The password of the database user is required.',
+            'extPassword.max' => 'A password of 256 characters at most.',
+            'extPassword.not_regex' => 'A password on one line.',
+        ];
+    }
+
+    /** What the API is told of a database that is not this server's. @return array<string, mixed> */
+    protected function dbElsewherePayload(): array
+    {
+        if (! $this->dbIsElsewhere()) {
+            return [];
+        }
+        if ($this->dbWhere !== 'external') {
+            return $this->dbWhere === 'sqlite' ? ['sqlite' => true] : ['no_db' => true];
+        }
+        $engine = $this->appKind === 'wordpress' || $this->marketOnMysql() ? 'mariadb' : $this->extEngine;
+        $payload = ['engine' => $engine, 'db_host' => $this->extHost, 'db_password' => $this->extPassword];
+        foreach (['db_name' => $this->extName, 'db_user' => $this->extUser] as $key => $value) {
+            if ($value !== '') {
+                $payload[$key] = $value;
+            }
+        }
+        if ($this->extPort !== '') {
+            $payload['db_port'] = (int) $this->extPort;
+        }
+        if ($this->extSsl && $this->appKind === 'laravel' && $engine === 'mariadb') {
+            $payload['db_ssl'] = true;
+        }
+        if (! $this->extCheck) {
+            $payload['db_check'] = false;
+        }
+
+        return $payload;
     }
 
     public function setAppKind(string $kind): void
     {
         $previous = $this->appKind;
-        $this->appKind = in_array($kind, ['laravel', 'wordpress', 'symfony', 'rust', 'go', 'node', 'custom'], true) ? $kind : 'laravel';
+        $this->appKind = in_array($kind, ['laravel', 'wordpress', 'symfony', 'rust', 'go', 'node', 'custom', 'marketplace'], true) ? $kind : 'laravel';
         $this->resetErrorBag();
 
         // The engine a type starts from is its own: PostgreSQL for a Laravel Rust app where the server
@@ -517,6 +673,12 @@ class Apps extends Screen
         if ($this->appKind !== 'go') {
             $this->goMain = '';
         }
+        if ($this->appKind !== 'marketplace') {
+            $this->marketId = '';
+        } elseif (! $this->marketLoaded || $this->marketUnavailable !== null) {
+            $this->loadMarket();
+        }
+        $this->settleDbWhere();
 
         // A Laravel Rust app builds its frontend with one of the server's Node versions.
         if (in_array($this->appKind, ['node', 'rust', 'go'], true) && $this->nodeRuntimes === [] && ! $this->nodeUnsupported) {
@@ -600,9 +762,14 @@ class Apps extends Screen
     {
         $this->availableEngines = [];
         $this->engine = '';
+        $this->noLocalServer = false;
+        $this->elsewhereSupported = false;
 
         try {
             $data = $this->client()->listDatabaseEngines();
+            // Both said in so many words: an older server says nothing, and drops the fields it does not know.
+            $this->noLocalServer = ($data['local'] ?? null) === false;
+            $this->elsewhereSupported = ($data['apps_elsewhere'] ?? null) === true;
             $engines = is_array($data['engines'] ?? null) ? $data['engines'] : [];
             $this->rememberEngineServers($this->currentServer()?->id, $engines);
 
@@ -741,7 +908,8 @@ class Apps extends Screen
         $engines = array_column($this->availableEngines, 'engine');
 
         $this->env = trim($this->env);
-        $this->dbName = $this->noDb ? '' : trim($this->dbName);
+        $elsewhere = $this->dbIsElsewhere();
+        $this->dbName = $this->noDb || $elsewhere ? '' : trim($this->dbName);
         $this->assetBuild = trim($this->assetBuild);
 
         $rules = [
@@ -774,7 +942,7 @@ class Apps extends Screen
         }
         // An engine is chosen for the database of a Laravel Rust and of a Symfony app (each has one
         // unless told not to). WordPress runs on MySQL/MariaDB: nothing to choose.
-        $wantsEngine = $engines !== [] && ! $isWordPress && ! $this->noDb;
+        $wantsEngine = $engines !== [] && ! $isWordPress && ! $this->noDb && ! $elsewhere;
         if ($wantsEngine) {
             if ($this->engine === '') {
                 $this->engine = $this->preferredEngine();
@@ -786,7 +954,7 @@ class Apps extends Screen
             return;
         }
 
-        $this->validate($rules, [
+        $this->validate($rules + $this->dbElsewhereRules(), $this->dbElsewhereMessages() + [
             'repository.required' => 'A Git repository is required: each deploy is a release of it. A site uploaded over SFTP is a Custom PHP app.',
             'dbName.regex' => 'A database name: lowercase letters, digits and _, starting with a letter (2 to 64 characters).',
             'user.regex' => 'Use 3–32 lowercase letters or digits, starting with a letter.',
@@ -844,7 +1012,9 @@ class Apps extends Screen
                 $payload['node_build'] = $this->assetBuild;
             }
         }
-        if ($this->noDb) {
+        if ($elsewhere) {
+            $payload += $this->dbElsewherePayload();
+        } elseif ($this->noDb) {
             $payload['no_db'] = true;
         } elseif ($this->dbName !== '') {
             $payload['db'] = $this->dbName;
@@ -862,11 +1032,17 @@ class Apps extends Screen
         if ($this->startJob("Create {$label} app {$this->user}".$this->jobServerSuffix(), fn (CipiApiClient $api) => $api->createApp($payload))) {
             $this->showCreateModal = false;
             $this->createDraft = true;
+            $this->extPassword = '';
         }
     }
 
     public function createApp(): void
     {
+        if ($this->appKind === 'marketplace') {
+            $this->installFromMarket();
+
+            return;
+        }
         if (isset(self::FRAMEWORK_KINDS[$this->appKind])) {
             $this->createFrameworkApp();
 
@@ -904,7 +1080,7 @@ class Apps extends Screen
             if (! $isCustom) {
                 $rules['repository'] = ['required', 'string', 'max:512'];
                 $rules['branch'] = ['nullable', 'string', 'max:64'];
-                if ($this->availableEngines !== []) {
+                if ($this->availableEngines !== [] && ! $this->dbIsElsewhere()) {
                     $rules['engine'] = ['required', 'in:'.implode(',', array_column($this->availableEngines, 'engine'))];
                 }
                 $this->assetBuild = trim($this->assetBuild);
@@ -933,7 +1109,7 @@ class Apps extends Screen
             return;
         }
 
-        $this->validate($rules, [
+        $this->validate($rules + $this->dbElsewhereRules(), $this->dbElsewhereMessages() + [
             'dbName.regex' => 'A database name: lowercase letters, digits and _, starting with a letter (2 to 64 characters).',
             'user.regex' => 'Use 3–32 lowercase letters or digits, starting with a letter.',
             'user.not_in' => 'This name is reserved on Cipi servers.',
@@ -975,7 +1151,9 @@ class Apps extends Screen
             if ($isCustom) {
                 $payload['docroot'] = $this->docroot !== '' ? $this->docroot : '/';
             }
-            if (! $isCustom && $this->engine !== '') {
+            if (! $isCustom && $this->dbIsElsewhere()) {
+                $payload += $this->dbElsewherePayload();
+            } elseif (! $isCustom && $this->engine !== '') {
                 $payload['engine'] = $this->engine;
             }
             if (! $isCustom && $this->octane) {
@@ -1000,9 +1178,10 @@ class Apps extends Screen
         $payload += $extra;
 
         if ($this->startJob("Create app {$this->user}".$this->jobServerSuffix(), fn (CipiApiClient $api) => $api->createApp($payload))) {
-            // Kept until the job succeeds, so a refused name or domain can be fixed and resent.
+            // Kept until the job succeeds, so a refused name or domain can be fixed and resent. Not the password.
             $this->showCreateModal = false;
             $this->createDraft = true;
+            $this->extPassword = '';
         }
     }
 
@@ -1082,7 +1261,7 @@ class Apps extends Screen
 
     protected function onJobCompleted(array $data): void
     {
-        if (str_starts_with($this->jobLabel, 'Create app')) {
+        if (str_starts_with($this->jobLabel, 'Create app') || (str_starts_with($this->jobLabel, 'Install ') && $this->appKind === 'marketplace')) {
             $this->resetCreateFields();
         }
 
@@ -1181,7 +1360,7 @@ class Apps extends Screen
                 'runtime_label' => $this->appRuntimeLabel($app),
                 'runtime' => $kind === 'node' ? 'Node '.(($app['node_version'] ?? '') ?: 'default') : 'PHP '.(($app['php'] ?? '') ?: '—'),
                 'octane' => ! empty($app['octane']) ? $this->runtimeLabel($app['octane'], $app['octane_port'] ?? null) : null,
-                'engine_label' => $kind === 'laravel' ? $this->engineLabel($app['engine'] ?? null) : null,
+                'engine_label' => $kind === 'laravel' || ($app['db_at'] ?? null) !== null ? $this->databaseLabel($app) : null,
                 'linked' => array_map(fn (array $d) => ['name' => (string) ($d['name'] ?? ''), 'engine' => $this->engineLabel($d['engine'] ?? null)], $linked),
                 'has_repository' => ($app['repository'] ?? '') !== '',
                 'suspended' => (bool) ($app['suspended'] ?? false),
@@ -1243,6 +1422,10 @@ class Apps extends Screen
                 'default' => ! empty($item['default']),
                 'port' => $item['port'] ?? null,
             ], $this->availableEngines),
+            // Where the new app's database can be; empty where the server cannot be asked for another place.
+            'dbPlaces' => $this->dbPlaces(),
+            // The application of the marketplace runs on MySQL and MariaDB alone.
+            'marketOnMysql' => $this->marketOnMysql(),
             'buildPlaceholder' => BuildCommand::PLACEHOLDER,
             'buildMaxLength' => BuildCommand::MAX_LENGTH,
             'envSuggestions' => AppEnv::SUGGESTIONS,

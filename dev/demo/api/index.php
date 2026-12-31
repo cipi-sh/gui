@@ -130,7 +130,8 @@ function handle(string $method, string $route, array $body, array $query, string
 
     // Cipi 6: Shield and the WAF, and what follows (not on the staging profile)
     require_once __DIR__.'/six.php';
-    if (($answer = demoSixRoute($method, $route, $body, $query, $s, $state, $profile)) !== null) {
+    require_once __DIR__.'/marketplace.php';
+    if (($answer = demoMarketRoute($method, $route, $body, $s, $state, $profile) ?? demoSixRoute($method, $route, $body, $query, $s, $state, $profile)) !== null) {
         if ($answer[0] >= 400) {
             throw new DemoHttpError($answer[0], (string) ($answer[1]['error'] ?? 'Error'));
         }
@@ -305,6 +306,10 @@ function handle(string $method, string $route, array $body, array $query, string
         return [202, dispatchJob($state, $profile, 'db-install', ['engine' => $engine])];
     }
     if ($method === 'GET' && $r('/dbs')) {
+        if (! enginesView($s)['local']) {
+            // Installed without a database server (CIPI_DEMO_NO_DB): an API before 1.67 made it a 503.
+            return $profile === 'staging' ? [503, ['error' => 'No database engines installed. Run: cipi db install mariadb']] : [200, ['data' => []]];
+        }
         $engine = $query['engine'] ?? null;
         $dbs = array_values(array_filter($s['dbs'], fn ($d) => $engine === null || $d['engine'] === $engine));
 
@@ -2454,6 +2459,11 @@ function runJob(array &$s, string $type, array $p): array
     $domain = $a['info']['domain'] ?? '';
     $ts = gmdate('Y-m-d H:i:s');
 
+    if (str_starts_with($type, 'marketplace-')) {
+        require_once __DIR__.'/marketplace.php';
+
+        return demoMarketJob($type, $p, $s);
+    }
     if (str_starts_with($type, 'six:')) {
         require_once __DIR__.'/six.php';
 
@@ -3152,6 +3162,7 @@ function createApp(array &$s, array &$state, string $profile, array $body): arra
         'app' => $user, 'domain' => $domain, 'php' => $php, 'branch' => $body['branch'] ?? 'main', 'env' => $env,
         'repository' => $body['repository'] ?? null, 'aliases' => [], 'suspended' => false, 'basic_auth' => false,
         'custom' => $custom, 'engine' => (! $node && ! $custom) ? ($body['engine'] ?? $s['engines']['default']) : null,
+        'db_at' => ! empty($body['sqlite']) ? 'sqlite' : (! empty($body['db_host']) ? 'external' : null),
         'www_redirect' => null, 'force_https' => false,
         'octane' => ! empty($body['octane']) ? 'frankenphp' : null, 'octane_port' => ! empty($body['octane']) ? 8100 + count($s['apps']) : null,
         'node' => (bool) $node, 'node_mode' => $node ?: null,
@@ -3259,6 +3270,10 @@ function enginesView(array $s): array
 {
     $installed = fn (array $e): bool => in_array($e['status'] ?? '', ['installed', 'running'], true);
     $data = $s['engines'];
+    // CIPI_DEMO_NO_DB=fra1,staging: servers installed without a database server.
+    if (in_array($GLOBALS['profile'] ?? '', explode(',', (string) getenv('CIPI_DEMO_NO_DB')), true)) {
+        $data['engines'] = array_map(fn (array $e): array => ['status' => 'not_installed'] + $e, $data['engines']);
+    }
     $data['engines'] = array_map(function (array $e) use ($installed): array {
         if ($e['engine'] === 'mariadb') {
             $e['server'] ??= 'mariadb';
@@ -3267,6 +3282,10 @@ function enginesView(array $s): array
         return $e + ['label' => match (true) { $e['engine'] === 'pgsql' => 'PostgreSQL', ($e['server'] ?? '') === 'mysql' => 'MySQL', default => 'MariaDB' }];
     }, $data['engines']);
     $data['local'] = array_filter($data['engines'], $installed) !== [];
+    // An app on SQLite or on a database elsewhere (Cipi 6.3.0+): staging is an older one.
+    if (($GLOBALS['profile'] ?? '') !== 'staging') {
+        $data['apps_elsewhere'] = true;
+    }
 
     return $data;
 }
@@ -3347,6 +3366,8 @@ function publicApp(array $info, bool $show): array
     $out['preview_of'] = $info['preview_of'] ?? null;
     $out['public_repository'] = ! empty($info['public_repository']);
     $out['webhook_auto'] = (bool) ($info['webhook_auto'] ?? true);
+    $out['db_at'] = $info['db_at'] ?? null;
+    $out['marketplace'] = $info['marketplace'] ?? null;
     $out['php'] ??= '';
     $out['branch'] ??= '';
     $out['env'] ??= 'production';

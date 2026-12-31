@@ -666,6 +666,16 @@ return [
                 'basic_auth' => ['enabled' => false, 'users' => []],
                 'health' => ['enabled' => true, 'url' => 'https://journal.example.org/', 'expect' => 200, 'state' => 'ok', 'failcount' => 0],
             ],
+            // One installed from the marketplace (cipi marketplace install kimai).
+            'hours' => [
+                'info' => $app([
+                    'app' => 'hours', 'domain' => 'hours.example.org', 'custom' => true, 'php' => '8.5', 'created_at' => '2026-12-20', 'docroot' => 'public',
+                    'marketplace' => ['id' => 'kimai', 'login' => 'admin'], 'force_https' => true,
+                ]),
+                'audit' => [],
+                'basic_auth' => ['enabled' => false, 'users' => []],
+                'health' => ['enabled' => false, 'url' => null, 'expect' => null, 'state' => null, 'failcount' => 0],
+            ],
             'portfolio' => [
                 'info' => $app([
                     'app' => 'portfolio', 'domain' => 'studio.example.net', 'repository' => 'git@github.com:example-agency/portfolio.git',

@@ -8,6 +8,7 @@ use Cipi\Connectors\Connectors\Azure;
 use Cipi\Connectors\Connectors\Backblaze;
 use Cipi\Connectors\Connectors\BetterStack;
 use Cipi\Connectors\Connectors\Boogle;
+use Cipi\Connectors\Connectors\Brevo;
 use Cipi\Connectors\Connectors\Cloudflare;
 use Cipi\Connectors\Connectors\Contabo;
 use Cipi\Connectors\Connectors\Datadog;
@@ -69,6 +70,7 @@ final class Connectors
         'postmark' => Postmark::class,
         'mailgun' => Mailgun::class,
         'resend' => Resend::class,
+        'brevo' => Brevo::class,
         'newsletter' => Newsletter::class,
         'boogle' => Boogle::class,
         'ohdear' => OhDear::class,

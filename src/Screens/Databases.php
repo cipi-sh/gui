@@ -40,7 +40,8 @@ class Databases extends Screen
 
     /**
      * Servers that say they have no database server on the machine (Cipi
-     * 5.34.0+): their apps read theirs elsewhere — Amazon RDS, another host.
+     * 5.34.0+): their apps are on SQLite, or read theirs elsewhere — Amazon
+     * RDS, another host. Nothing to list there, and nothing to create.
      *
      * @var array<int, bool>
      */
@@ -183,6 +184,11 @@ class Databases extends Screen
             }
 
             if (! is_array($listResult['data'])) {
+                // No database server, so no list: before Cipi 6.3.0 it is a 503 ("No database
+                // engines installed"). It is what the page explains, not a server that is down.
+                if (isset($this->noLocalServer[$id])) {
+                    continue;
+                }
                 $this->serverErrors[$id] = $this->friendlyApiError(new CipiApiException((string) ($listResult['error'] ?: 'No response'), (int) ($listResult['status'] ?? 500)));
 
                 continue;
@@ -272,9 +278,15 @@ class Databases extends Screen
         $this->selectCreateServer((int) $value);
     }
 
+    /** The servers a database can be created on: managed by the user, and with a database server. */
+    protected function creatableServers(): \Illuminate\Support\Collection
+    {
+        return $this->manageableServers()->reject(fn ($server) => isset($this->noLocalServer[$server->id]))->values();
+    }
+
     protected function selectCreateServer(int $id): void
     {
-        $servers = $this->manageableServers();
+        $servers = $this->creatableServers();
         $server = $servers->firstWhere('id', $id) ?? $servers->first();
 
         if (! $server) {
@@ -373,6 +385,9 @@ class Databases extends Screen
                 fn ($item) => is_array($item) && is_string($item['engine'] ?? null) && in_array($item['status'] ?? '', ['installed', 'running'], true),
             ));
             $this->enginesByServer[$serverId] = $installed;
+            if (($data['local'] ?? null) === false) {
+                $this->noLocalServer[$serverId] = true;
+            }
             $default = $data['default'] ?? null;
             $this->defaultEngineByServer[$serverId] = is_string($default) && $default !== '' ? $default : (string) ($installed[0]['engine'] ?? '');
         } catch (CipiApiException $e) {
@@ -388,6 +403,11 @@ class Databases extends Screen
     public function createDatabase(): void
     {
         if ($this->createServerId === 0 || ! $this->useServer($this->createServerId) || ! $this->serverAllowed(Access::MANAGE, $this->createServerId)) {
+            return;
+        }
+        if (isset($this->noLocalServer[$this->createServerId])) {
+            $this->addError('dbName', 'This server has no database server: install one from Server → Databases first.');
+
             return;
         }
 
@@ -766,7 +786,7 @@ class Databases extends Screen
         foreach ($engineCards as $card) {
             $engineOptions[] = ['value' => $card['engine'], 'label' => $card['label'], 'count' => $counts[$card['engine']] ?? 0];
         }
-        $createServers = $this->manageableServers();
+        $createServers = $this->creatableServers();
         $backups = [];
         foreach ((array) session('cipi_gui_db_backups', []) as $serverId => $files) {
             $backups[(int) $serverId] = (array) $files;

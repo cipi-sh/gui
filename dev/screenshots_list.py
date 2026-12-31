@@ -48,6 +48,10 @@ SHOTS = {
         ('click', 'New app', 1500), ('css', '[role=dialog] button:has-text("WordPress")'), ('fill', '#app-user', 'journal'), ('fill', '#app-domain', 'journal.example.org'),
         ('fill', '#app-repo', 'git@github.com:example-agency/journal.git'),
     ], frame=dict(dialog=True), vh=1500, pad=0),
+    'create-app-marketplace': dict(path='/apps', vw=1180, steps=[
+        ('click', 'New app', 1500), ('css', '[role=dialog] button:has-text("Marketplace")'), ('wait', 'Snipe-IT'), ('css', '[aria-labelledby=market-label] button:has-text("Kimai")'),
+        ('fill', '#app-domain', 'hours.example.com'), ('fill', '#market-email', 'alice@example.com'),
+    ], frame=dict(dialog=True), vh=1500, pad=0),
 
     # ── An app ──
     'app-overview': dict(path='/apps/shop?server=1', frame=dict(head=True, cards=['Details', 'Configuration', 'HTTP healthcheck'])),

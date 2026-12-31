@@ -4,6 +4,34 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [Unreleased]
 
+## [5.6.0] — 2026-12-31
+
+For Cipi 6.3.0 and cipi/api 1.67: a marketplace of ready-made applications, and an app can have its database elsewhere. The Databases page is right with an older server too.
+
+### Added
+
+- **Marketplace, in New app.** 26 open source applications, installed and configured by Cipi: Boogle, BookStack, Checkin, Flarum, FreeScout, Grocy, Hackly, IndieStats, Jirafeau, Kanboard, Kimai, Matomo, MediaWiki, Moodle, Newsletter, osTicket, PHP Server Monitor, phpMyAdmin, phpMyFAQ, PrivateBin, Roundcube, Shlink, SnappyMail, Snipe-IT, Tiny File Manager and WordPress. Choose one and the form says what it is for, its licence, and what it needs on the server: what is there already and what will be installed with it. Then a name, a domain and, if you like, the administrator's email or login.
+- **How to sign in comes with the result.** The job shows the address, the administrator and the password Cipi made, once: the panel does not keep them. An app from the marketplace has a box in its *Overview* with *New password* (for Shlink, *New API key*) and, for an application that is files and not a repository, *Update*.
+- **Brevo, among the integrations** (34 now; Resend was there already). Its sending domains with their DNS records, published on Cloudflare in one click (a DMARC policy the domain already has is kept), *Authenticate*, and the SMTP `.env` of an app; the senders, confirmed with the code Brevo mails them; the log of the last seven days, by event; the blocked addresses, to send to again. Brevo has no API for SMTP keys: the `.env` says where to make one.
+- **New app asks where the database is.** *On this server*, *SQLite* (a file of the app, kept across deploys) or *Elsewhere*: a managed database or another server's, with its address and login. For Laravel, WordPress, Symfony, Laravel Rust and Laravel Go. The server tries the connection before it creates the app. The password goes in the app's `.env` on the server: the panel sends it once and does not keep it.
+- **On a server without a database server the form starts from what works there**: SQLite, or for WordPress the address of a database elsewhere. On an older Cipi it says to update the server first: a Laravel app would be given a database that is not there.
+- **Where an app's database is**, in *Apps* and in the app's *Overview* and *Health*: SQLite, or MySQL or PostgreSQL elsewhere.
+
+### Fixed
+
+- **Databases said that a server without a database server "did not answer".** Installed with none, or after the last one was removed, its list is an error on Cipi 6.2.0 and before. The page now explains it: there is no MariaDB, MySQL or PostgreSQL on that machine, its apps are on SQLite or read a database elsewhere, and where to install one. *New database* is not offered for it.
+
+### Tests
+
+- `tests/standalone-infrastructure.php` (215): Brevo's records, `.env`, log and blocked addresses, and a DMARC policy that is there already. `tests/Feature/InfrastructureTest.php`: its account and its page.
+- `tests/Feature/MarketplaceTest.php` (15): what is sent to the server for each kind of application, the database here, on SQLite and elsewhere, wrong input, an older server, someone who does not manage the server, the result, the box in the Overview.
+- PHPUnit: a server without a database server, on an API that answers with an error and on one that answers with an empty list; no database created there; a server that is down is still an error; New app on SQLite, on a database elsewhere, on an older server, with a wrong address, by type of app; the password sent once and gone from the form.
+
+### Developers
+
+- The demo has the marketplace, and `hours`, an app that came from it.
+- The demo: `CIPI_DEMO_NO_DB=fra1,staging ./dev/demo.sh` has those servers without a database server (*staging* is an older Cipi).
+
 ## [5.5.1] — 2026-12-28
 
 ### Fixed

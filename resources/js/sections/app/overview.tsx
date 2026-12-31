@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { bind } from '@/lib/bind';
 import { t } from '@/lib/i18n';
 
+import { MarketplaceCard } from './marketplace';
 import type { SectionProps } from './types';
 
 export function Overview({ s, ask }: SectionProps) {
@@ -44,10 +45,19 @@ export function Overview({ s, ask }: SectionProps) {
                         {head.is_node && nodeInfo?.framework ? ` · ${String(nodeInfo.framework).charAt(0).toUpperCase()}${String(nodeInfo.framework).slice(1)}` : ''}
                     </Detail>
                     <Detail label={t('Runtime')}>{head.is_node ? `Node ${app.node_version || t('server default')}` : `PHP ${app.php} · ${head.runtime}`}</Detail>
+                    {!head.is_laravel && head.db_at && <Detail label={t('Database')}>{head.engine_label}</Detail>}
                     {head.is_laravel && (
                         <>
                             <Detail label={t('Database')}>
-                                {head.engine_label} · <span className="font-mono text-[0.8125rem]">{app.app}</span>
+                                {head.db_at === 'sqlite' ? (
+                                    t('SQLite, a file in shared/ kept across deploys')
+                                ) : head.db_at === 'external' ? (
+                                    head.engine_label
+                                ) : (
+                                    <>
+                                        {head.engine_label} · <span className="font-mono text-[0.8125rem]">{app.app}</span>
+                                    </>
+                                )}
                             </Detail>
                             {app.node_version && <Detail label={t('Asset build')}>{t('Node :version (pinned)', { version: app.node_version })}</Detail>}
                         </>
@@ -275,6 +285,8 @@ export function Overview({ s, ask }: SectionProps) {
                     </form>
                 </Section>
             )}
+
+            {app.marketplace && <MarketplaceCard s={s} ask={ask} />}
 
             <Section
                 className="lg:col-span-2"
