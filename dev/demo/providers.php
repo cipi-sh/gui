@@ -2,7 +2,7 @@
 
 /**
  * The providers of the panel's integrations, for the demo: Cloudflare, DigitalOcean, AWS, Webdock, Sentry,
- * Oh Dear, Aikido, Mailgun, Hub, Mario, IndieStats and Newsletter answer here with invented data in the shapes of their APIs, so the Infrastructure pages
+ * Oh Dear, Aikido, Mailgun, Brevo, Hub, Mario, IndieStats and Newsletter answer here with invented data in the shapes of their APIs, so the Infrastructure pages
  * show what they show for real (and the screenshots of cipi.sh can be taken from them).
  *
  * Loaded by the demo host when CIPI_DEMO_PROVIDERS=1 (dev/demo.sh --providers): Http::fake() for those hosts
@@ -156,6 +156,23 @@ return function (): void {
         ],
     ];
 
+    // ── Brevo ──
+    $brDomains = [
+        ['id' => '67e57b40130375f045064c45', 'domain_name' => 'example.com', 'authenticated' => true, 'verified' => true, 'provider' => 'Cloudflare', 'creator' => ['creationDate' => $iso(300 * 86400)]],
+        ['id' => '67f778570dd65f97c70910ed', 'domain_name' => 'example.org', 'authenticated' => false, 'verified' => false, 'provider' => 'Cloudflare', 'creator' => ['creationDate' => $iso(86400)]],
+    ];
+    $brRecords = fn (string $d) => ['domain' => $d, 'verified' => $d === 'example.com', 'authenticated' => $d === 'example.com', 'dns_records' => [
+        'dkim_record' => ['type' => 'TXT', 'host_name' => 'mail._domainkey', 'value' => 'k=rsa;p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDdemoKey', 'status' => $d === 'example.com'],
+        'brevo_code' => ['type' => 'TXT', 'host_name' => '@', 'value' => 'brevo-code:5f2d0c9a7e4b1836d0a9c4e7b2f51d68', 'status' => $d === 'example.com'],
+        'dmarc_record' => ['type' => 'TXT', 'host_name' => '_dmarc', 'value' => 'v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com', 'status' => $d === 'example.com'],
+    ]];
+    $brEvent = fn (int $ago, string $event, string $email, string $subject, string $reason = '') => ['date' => $iso($ago), 'event' => $event, 'email' => $email, 'subject' => $subject, 'reason' => $reason, 'from' => 'shop@example.com', 'messageId' => '<'.$ago.'@smtp-relay.mailin.fr>', 'tag' => ''];
+    $brEvents = [
+        $brEvent(340, 'delivered', 'mia@example.net', 'Your order #1048'), $brEvent(345, 'requests', 'mia@example.net', 'Your order #1048'),
+        $brEvent(5200, 'opened', 'leo@example.net', 'Your order #1047'), $brEvent(7100, 'delivered', 'leo@example.net', 'Your order #1047'),
+        $brEvent(9000, 'hardBounces', 'old.address@example.net', 'Your invoice', '550 5.1.1 user unknown'), $brEvent(15000, 'deferred', 'sam@example.net', 'Your order #1046', '451 4.7.1 try again later'),
+    ];
+
     Http::fake([
         // Cloudflare: zones, their DNS records (a new one is taken), accounts.
         'api.cloudflare.com/client/v4/accounts*' => $json($cf([['id' => 'a1', 'name' => 'Example Agency']])),
@@ -258,6 +275,16 @@ return function (): void {
         // Mailgun
         'api.eu.mailgun.net/v4/domains/*' => fn (Request $r) => $json($mgRecords(rawurldecode(explode('/', (string) parse_url($r->url(), PHP_URL_PATH))[3] ?? ''))),
         'api.eu.mailgun.net/v4/domains*' => $json(['total_count' => count($mgDomains), 'items' => $mgDomains]),
+
+        // Brevo
+        'api.brevo.com/v3/account' => $json(['email' => 'admin@example.com', 'companyName' => 'Example Agency', 'plan' => [['type' => 'free', 'credits' => 300, 'creditsType' => 'sendLimit']],
+            'relay' => ['enabled' => true, 'data' => ['userName' => '7a1b2c001@smtp-brevo.com', 'relay' => 'smtp-relay.brevo.com', 'port' => 587]]]),
+        'api.brevo.com/v3/senders/domains/*' => fn (Request $r) => $json(str_ends_with($r->url(), '/authenticate') ? ['message' => 'Domain has been authenticated successfully.'] : $brRecords(rawurldecode(explode('/', (string) parse_url($r->url(), PHP_URL_PATH))[4] ?? ''))),
+        'api.brevo.com/v3/senders/domains' => fn (Request $r) => $json($r->method() === 'POST' ? $brRecords((string) $r['name']) : ['domains' => $brDomains, 'count' => 2]),
+        'api.brevo.com/v3/senders*' => $json(['senders' => [['id' => 1, 'name' => 'Shop', 'email' => 'shop@example.com', 'active' => true], ['id' => 2, 'name' => 'Billing', 'email' => 'billing@example.org', 'active' => false]]]),
+        'api.brevo.com/v3/smtp/statistics/events*' => fn (Request $r) => $json(['events' => array_values(array_filter($brEvents, fn ($e) => in_array($r->data()['event'] ?? '', ['', $e['event']], true)))]),
+        'api.brevo.com/v3/smtp/statistics/aggregatedReport*' => $json(['requests' => 1987, 'delivered' => 1954, 'hardBounces' => 9, 'softBounces' => 21, 'blocked' => 3, 'invalid' => 0, 'spamReports' => 0, 'opens' => 1302, 'uniqueOpens' => 981, 'clicks' => 410, 'uniqueClicks' => 366, 'unsubscribed' => 2]),
+        'api.brevo.com/v3/smtp/blockedContacts*' => $json(['count' => 1, 'contacts' => [['email' => 'old.address@example.net', 'senderEmail' => 'shop@example.com', 'reason' => ['code' => 'hardBounce', 'message' => 'Hard bounce'], 'blockedAt' => $iso(9000)]]]),
 
         // Hub: a Git host of one's own, at the address its account was given
         'hub.example.com/api/v1/*' => function (Request $r) use ($json, $iso, $hubRepositories) {

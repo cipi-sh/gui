@@ -8,8 +8,8 @@ use Closure;
  * The DNS records a provider asks for (an email domain's DKIM and return
  * path, a scanner's ownership TXT) written straight into the Cloudflare zone
  * that holds the domain, on whichever Cloudflare account of the panel has
- * it. A record already there is left alone; a CNAME that points elsewhere is
- * reported, never overwritten.
+ * it. A record already there is left alone, and so is a DMARC policy; a CNAME
+ * that points elsewhere is reported, never overwritten.
  */
 final class DnsPublisher
 {
@@ -88,6 +88,13 @@ final class DnsPublisher
 
             if ($type === 'CNAME' && $existing !== []) {
                 $lines[] = '! '.$type.' '.$name.' — '.__('points to :other: change it by hand if this one should win', ['other' => (string) ($existing[0]['content'] ?? '?')]);
+
+                continue;
+            }
+
+            // Two DMARC policies count as none: the one that is there stays.
+            if ($type === 'TXT' && str_starts_with($name, '_dmarc.') && $existing !== []) {
+                $lines[] = '= '.$type.' '.$name.' — '.__('there is a policy already: kept');
 
                 continue;
             }

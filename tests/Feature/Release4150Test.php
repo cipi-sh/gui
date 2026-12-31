@@ -201,7 +201,7 @@ class Release4150Test extends TestCase
     {
         $this->assertSame('email', $this->screenOf($this->get(route('cipi-gui.integrations', ['category' => 'email'])), 'integrations')['data']['category']);
         TestableScreen::open(ConnectorAccounts::class, ['category' => 'email'])
-            ->assertSee('Postmark')->assertSee('Mailgun')->assertSee('Resend')
+            ->assertSee('Postmark')->assertSee('Mailgun')->assertSee('Resend')->assertSee('Brevo')
             ->assertDontSee('Hetzner')->assertDontSee('Aikido')->assertDontSee('Porkbun');
 
         TestableScreen::open(ConnectorAccounts::class, ['category' => 'security'])

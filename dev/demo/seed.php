@@ -81,6 +81,7 @@ if (in_array('--providers', $argv, true)) {
         ['ohdear', 'Example Agency', ['token' => 'demo-ohdear-token'], 'ok · Ops · Example Agency'],
         ['aikido', 'Example Agency', ['region' => 'eu', 'client_id' => 'demo', 'client_secret' => 'demo'], 'ok · Example Agency · 5 open'],
         ['mailgun', 'EU', ['region' => 'eu', 'api_key' => 'demo-mailgun-key'], 'ok · 2 domains · api.eu.mailgun.net'],
+        ['brevo', 'Example Agency', ['api_key' => 'demo-brevo-key'], 'ok · Example Agency · free'],
         ['hub', 'Example Agency', ['url' => 'https://hub.example.com', 'token' => 'demo-hub-token'], 'ok · Alice Admin · 4 repositories'],
         ['mario', 'Example Agency', ['url' => 'https://db.example.com', 'token' => 'demo-mario-token'], 'ok · 3 databases'],
         ['indiestats', 'Example Agency', ['url' => 'https://stats.example.com', 'token' => 'demo-indiestats-token'], 'ok · Alice Admin · 2 sites'],
@@ -93,7 +94,7 @@ if (in_array('--providers', $argv, true)) {
     }
 } else {
     // Without it, none of the accounts it adds: a demo seeded for the screenshots, then plainly, is plain again.
-    $removed = \CipiGui\Models\CipiConnectorAccount::query()->whereIn('connector', ['cloudflare', 'digitalocean', 'aws', 'webdock', 'sentry', 'ohdear', 'aikido', 'mailgun', 'hub', 'mario', 'indiestats', 'newsletter'])
+    $removed = \CipiGui\Models\CipiConnectorAccount::query()->whereIn('connector', ['cloudflare', 'digitalocean', 'aws', 'webdock', 'sentry', 'ohdear', 'aikido', 'mailgun', 'brevo', 'hub', 'mario', 'indiestats', 'newsletter'])
         ->whereIn('name', ['Example Agency', 'Frankfurt', 'EU', 'Example ApS'])->delete();
     if ($removed > 0) {
         echo "  ✓ the integrations' demo accounts removed ({$removed})\n";

@@ -131,11 +131,11 @@ namespace {
 
     echo "--- every connector\n";
     $all = Connectors::all();
-    $check(array_keys($all) === ['cloudflare', 'digitalocean', 'hetzner', 'aws', 'gcp', 'azure', 'ovh', 'vultr', 'linode', 'scaleway', 'contabo', 'upcloud', 'webdock', 'mario', 'porkbun', 'gandi', 'namecheap', 'johnny', 'backblaze', 'wasabi', 'postmark', 'mailgun', 'resend', 'newsletter', 'boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'indiestats', 'aikido', 'hackly', 'hub'], '33 connectors, Cloudflare first');
+    $check(array_keys($all) === ['cloudflare', 'digitalocean', 'hetzner', 'aws', 'gcp', 'azure', 'ovh', 'vultr', 'linode', 'scaleway', 'contabo', 'upcloud', 'webdock', 'mario', 'porkbun', 'gandi', 'namecheap', 'johnny', 'backblaze', 'wasabi', 'postmark', 'mailgun', 'resend', 'brevo', 'newsletter', 'boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'indiestats', 'aikido', 'hackly', 'hub'], '34 connectors, Cloudflare first');
     $groups = Connectors::grouped();
     $in = fn (string $cat) => array_map(fn ($e) => $e['connector']->key(), $groups[$cat] ?? []);
     $check(array_keys($groups) === array_keys(Connectors::CATEGORIES), 'Integrations in seven groups: clouds, domains, storage, email, monitoring, security, code');
-    $check($in('storage') === ['johnny', 'backblaze', 'wasabi', 'cloudflare', 'digitalocean', 'aws'] && $in('email') === ['postmark', 'mailgun', 'resend', 'newsletter', 'aws'] && $in('monitoring') === ['boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'indiestats', 'aws'] && $in('security') === ['aikido', 'hackly'] && $in('code') === ['hub'], 'R2, Spaces and S3 under storage, SES under email, CloudWatch under monitoring, next to the providers of their own');
+    $check($in('storage') === ['johnny', 'backblaze', 'wasabi', 'cloudflare', 'digitalocean', 'aws'] && $in('email') === ['postmark', 'mailgun', 'resend', 'brevo', 'newsletter', 'aws'] && $in('monitoring') === ['boogle', 'ohdear', 'betterstack', 'sentry', 'datadog', 'indiestats', 'aws'] && $in('security') === ['aikido', 'hackly'] && $in('code') === ['hub'], 'R2, Spaces and S3 under storage, SES under email, CloudWatch under monitoring, next to the providers of their own');
     $check(in_array('cloudflare', $in('dns'), true) && ! in_array('cloudflare', $in('cloud'), true) && str_contains((string) ($groups['storage'][3]['blurb'] ?? ''), 'R2'), 'Cloudflare is a DNS provider, listed with storage for R2 with what it does there');
     foreach ($all as $key => $c) {
         $sections = $c->sections();
@@ -393,6 +393,7 @@ namespace {
         'GET /zones' => fn ($o) => ($o['query']['name'] ?? '') === 'example.com' ? ['result' => [['id' => 'z1', 'name' => 'example.com', 'name_servers' => ['ada.ns.cloudflare.com', 'bob.ns.cloudflare.com']]]] : ['result' => []],
         'GET /zones/z1/dns_records' => fn ($o) => match ($o['query']['name'] ?? '') {
             'pm-bounces.example.com' => ['result' => [['type' => 'CNAME', 'content' => 'other.example.net']]],
+            '_dmarc.example.com' => ['result' => [['type' => 'TXT', 'content' => '"v=DMARC1; p=reject"']]],
             '20261101pm._domainkey.example.com' => ['result' => [['type' => 'TXT', 'content' => '"k=rsa; p=MIGf"']]],
             default => ['result' => []],
         },
@@ -405,11 +406,13 @@ namespace {
     ]);
     $created = $cfApi->sent('POST', '/zones/z1/dns_records')['json'] ?? [];
     $check(str_contains($summary, '= TXT') && str_contains($summary, '! CNAME pm-bounces.example.com') && str_contains($summary, '+ MX mg.example.com') && $created === ['type' => 'MX', 'name' => 'mg.example.com', 'content' => 'mxa.eu.mailgun.org', 'ttl' => 1, 'priority' => 10], 'found the zone of a subdomain; kept a record already there, reported a CNAME pointing elsewhere, added the MX');
+    $before = count($cfApi->calls);
+    $check(str_contains(Cipi\Connectors\DnsPublisher::publish('example.com', [['type' => 'TXT', 'name' => '_dmarc.example.com', 'content' => 'v=DMARC1; p=none']]), '= TXT _dmarc.example.com — there is a policy already') && ! in_array('POST', array_column(array_slice($cfApi->calls, $before), 0), true), 'a DMARC policy that is there is kept: never a second one');
     $check(Cipi\Connectors\DnsPublisher::cloudflareNameservers('example.com') === ['ada.ns.cloudflare.com', 'bob.ns.cloudflare.com'] && Cipi\Connectors\DnsPublisher::cloudflareNameservers('other.org') === null, 'a registrar can point a domain to its Cloudflare zone\'s nameservers');
     $check(str_contains((string) $threw(fn () => Cipi\Connectors\DnsPublisher::publish('other.org', [['type' => 'TXT', 'name' => 'other.org', 'content' => 'x']])), "Add these records at its DNS:\nTXT"), 'no zone of the panel: the records to add by hand');
     $check(Cipi\Connectors\DnsPublisher::fqdn('send', 'example.com') === 'send.example.com' && Cipi\Connectors\DnsPublisher::fqdn('@', 'example.com') === 'example.com' && Cipi\Connectors\DnsPublisher::fqdn('a.example.com.', 'example.com') === 'a.example.com', 'record names made whole');
 
-    echo "--- Email: Postmark, Mailgun, Resend, SES\n";
+    echo "--- Email: Postmark, Mailgun, Resend, Brevo, SES\n";
     $pm = Cipi\Connectors\Connectors\Postmark::records(['Name' => 'example.com', 'DKIMHost' => 'old._domainkey', 'DKIMTextValue' => 'k=rsa; p=OLD', 'DKIMPendingHost' => '20261101pm._domainkey', 'DKIMPendingTextValue' => 'k=rsa; p=NEW', 'ReturnPathDomain' => 'pm-bounces.example.com', 'ReturnPathDomainCNAMEValue' => 'pm.mtasv.net']);
     $check($pm === [['type' => 'TXT', 'name' => '20261101pm._domainkey.example.com', 'content' => 'k=rsa; p=NEW'], ['type' => 'CNAME', 'name' => 'pm-bounces.example.com', 'content' => 'pm.mtasv.net']], 'Postmark: the pending DKIM while it rotates, and the Return-Path');
     $mg = Cipi\Connectors\Connectors\Mailgun::records('mg.example.com', ['sending_dns_records' => [['record_type' => 'TXT', 'name' => 'mg.example.com', 'value' => 'v=spf1 include:mailgun.org ~all'], ['record_type' => 'CNAME', 'name' => 'email.mg.example.com', 'value' => 'eu.mailgun.org']], 'receiving_dns_records' => [['record_type' => 'MX', 'value' => 'mxa.eu.mailgun.org', 'priority' => '10']]]);
@@ -419,6 +422,38 @@ namespace {
     $check(($api->sent('POST', '/v4/domains')['form_params'] ?? null) === ['name' => 'mg.example.com', 'dkim_key_size' => '2048'], 'Mailgun: a new domain is a form, as its API wants');
     $rs = Cipi\Connectors\Connectors\Resend::records(['name' => 'example.com', 'records' => [['record' => 'SPF', 'name' => 'send', 'type' => 'MX', 'value' => 'feedback-smtp.eu-west-1.amazonses.com', 'priority' => 10], ['record' => 'DKIM', 'name' => 'resend._domainkey', 'type' => 'TXT', 'value' => 'p=MIGf']]]);
     $check($rs[0]['name'] === 'send.example.com' && $rs[0]['priority'] === 10 && $rs[1]['name'] === 'resend._domainkey.example.com', 'Resend: its relative names made whole');
+    $brevo = Connectors::make('brevo');
+    $brDns = ['dns_records' => ['dkim_record' => ['type' => 'TXT', 'host_name' => 'mail._domainkey', 'value' => 'k=rsa;p=MIGf', 'status' => false], 'brevo_code' => ['type' => 'TXT', 'host_name' => '@', 'value' => 'brevo-code:abc', 'status' => true], 'dmarc_record' => ['type' => 'TXT', 'host_name' => '_dmarc', 'value' => 'v=DMARC1; p=none', 'status' => false]]];
+    $br = Cipi\Connectors\Connectors\Brevo::records('example.com', $brDns);
+    $check($br === [['type' => 'TXT', 'name' => 'mail._domainkey.example.com', 'content' => 'k=rsa;p=MIGf'], ['type' => 'TXT', 'name' => 'example.com', 'content' => 'brevo-code:abc'], ['type' => 'TXT', 'name' => '_dmarc.example.com', 'content' => 'v=DMARC1; p=none']]
+        && Cipi\Connectors\Connectors\Brevo::records('example.com', ['dns_records' => ['dkim1Record' => ['type' => 'CNAME', 'host_name' => 'brevo1._domainkey', 'value' => 'b1.example-com.dkim.brevo.com'], 'dkim2Record' => null]]) === [['type' => 'CNAME', 'name' => 'brevo1._domainkey.example.com', 'content' => 'b1.example-com.dkim.brevo.com']], 'Brevo: its code, DKIM and DMARC with whole names, the DKIM as a TXT or as CNAMEs');
+    $api = new FakeApi([
+        'GET /account' => ['email' => 'ada@example.com', 'companyName' => 'Acme', 'plan' => [['type' => 'sms', 'credits' => 5], ['type' => 'free', 'credits' => 300]], 'relay' => ['enabled' => true, 'data' => ['userName' => '7a1b2c001@smtp-brevo.com', 'relay' => 'smtp-relay.brevo.com', 'port' => 587]]],
+        'POST /senders/domains' => ['id' => 5, 'domain_name' => 'example.com'] + $brDns,
+        'PUT /senders/domains/example.com/authenticate' => ['domain_name' => 'example.com', 'message' => 'Domain has been authenticated successfully.'],
+        'PUT /senders/3/validate' => [],
+        'DELETE /smtp/blockedContacts/ada%2Bx%40example.com' => [],
+    ]);
+    $check($brevo->verify($api) === 'ok · Acme · free', 'Brevo: the account by its company, and its email plan');
+    $made = ($brevo->section('domains')->toolbarAction('create')->run)($api, [], ['name' => ' Example.COM '], []);
+    $check(($api->sent('POST', '/senders/domains')['json'] ?? null) === ['name' => 'example.com'] && str_contains((string) $made->data, 'TXT    mail._domainkey.example.com'), 'Brevo: a new domain, and what to publish for it');
+    $brRow = ['domain_name' => 'example.com', 'authenticated' => false];
+    $env = (string) ($brevo->section('domains')->action('env')->run)($api, $brRow, [], [])->data;
+    $check(str_contains($env, "MAIL_HOST=smtp-relay.brevo.com\nMAIL_PORT=587\nMAIL_USERNAME=7a1b2c001@smtp-brevo.com\nMAIL_PASSWORD=\nMAIL_FROM_ADDRESS=hello@example.com") && str_contains($env, 'Generate a new SMTP key') && ! str_contains($env, 'not active'), 'Brevo: the .env of an app, with the login of the account; the SMTP key is made at Brevo, and it says where');
+    $check(($brevo->section('domains')->action('authenticate')->run)($api, $brRow, [], []) === 'Domain has been authenticated successfully.' && ! isset($api->sent('PUT', '/senders/domains/example.com/authenticate')['json']) && ! $brevo->section('domains')->action('authenticate')->appliesTo(['authenticated' => true] + $brRow), 'Brevo: authenticate, with no body, while the domain is not');
+    ($brevo->section('senders')->action('confirm')->run)($api, ['id' => 3, 'email' => 'hi@example.com', 'active' => false], ['otp' => '012345'], []);
+    $check(($api->sent('PUT', '/senders/3/validate')['json'] ?? null) === ['otp' => 12345] && ! $brevo->section('senders')->action('confirm')->appliesTo(['active' => true]), 'Brevo: a sender is confirmed with the code it was mailed');
+    ($brevo->section('blocked')->action('unblock')->run)($api, ['email' => 'ada+x@example.com'], [], []);
+    $check($api->sent('DELETE', '/smtp/blockedContacts/ada%2Bx%40example.com') !== null, 'Brevo: an address off the blocked list');
+    $api = new FakeApi([
+        'GET /smtp/blockedContacts' => fn ($o) => ['count' => 101, 'contacts' => ($o['query']['offset'] ?? 0) === 0 ? array_fill(0, 100, ['email' => 'a@example.com', 'reason' => ['code' => 'hardBounce'], 'blockedAt' => '2026-12-01T12:30:00Z']) : [['email' => 'b@example.com', 'reason' => ['code' => 'adminBlocked']]]],
+        'GET /smtp/statistics/events' => ['events' => [['email' => 'a@example.com', 'date' => '2026-12-01T12:30:00Z', 'subject' => 'Hi', 'messageId' => '<1@x>', 'event' => 'deferred', 'reason' => 'timeout', 'from' => 'hi@example.com', 'tag' => '']]],
+    ]);
+    $rows = ($brevo->section('blocked')->list)($api, []);
+    $check(count($rows) === 101 && $render($brevo->section('blocked'), $rows)[100]['reason.code'] === 'adminBlocked', 'Brevo: the blocked addresses, every page of them');
+    $rows = ($brevo->section('log')->list)($api, ['event' => 'deferred']);
+    $check(($api->sent('GET', '/smtp/statistics/events')['query'] ?? null) === ['days' => 7, 'limit' => 500, 'sort' => 'desc', 'event' => 'deferred'] && $render($brevo->section('log'), $rows)[0]['email'] === 'a@example.com'
+        && ($brevo->section('log')->action('details')->run)($api, $rows[0], [], [])->data['reason'] === 'timeout', 'Brevo: the log of a week, by event, with the reason');
     $ses = (new ReflectionMethod(Cipi\Connectors\Connectors\Aws::class, 'sesRecords'))->invoke(null, 'example.com', ['DkimAttributes' => ['Tokens' => ['t1', 't2', 't3']]]);
     $check(count($ses) === 3 && $ses[0] === ['type' => 'CNAME', 'name' => 't1._domainkey.example.com', 'content' => 't1.dkim.amazonses.com'], 'SES: three DKIM CNAMEs');
     $aws = Connectors::make('aws');
@@ -809,7 +844,7 @@ namespace {
     $hostApi = new FakeApi($cfAnswers);
     $host = new Cipi\Connectors\Host\Host(fn ($connector, array $credentials) => $credentials['token'] === 'ok' ? $hostApi : throw new Cipi\Connectors\ConnectorException('Invalid token.'));
     $catalog = $host->handle(['id' => 1, 'method' => 'catalog'])['result'] ?? [];
-    $check(count($catalog) === 33 && $catalog[0]['key'] === 'cloudflare' && $catalog[0]['fields'] !== [] && json_encode($catalog) !== false, 'catalog: the 33 connectors as JSON, with the fields of an account');
+    $check(count($catalog) === 34 && $catalog[0]['key'] === 'cloudflare' && $catalog[0]['fields'] !== [] && json_encode($catalog) !== false, 'catalog: the 34 connectors as JSON, with the fields of an account');
     $sections = $host->handle(['id' => 2, 'method' => 'sections', 'params' => ['connector' => 'cloudflare']])['result'] ?? [];
     $byKey = array_column($sections, null, 'key');
     $check(isset($byKey['zones'], $byKey['records']) && $byKey['records']['parent'] === 'zones' && ($byKey['records']['toolbar'][0]['key'] ?? null) === 'create' && json_encode($sections) !== false, 'sections: tabs, child tabs and their forms as data');

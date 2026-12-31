@@ -212,6 +212,38 @@ class InfrastructureTest extends TestCase
     }
 
     #[Test]
+    public function brevo_shows_its_domains_and_the_smtp_env_of_an_app(): void
+    {
+        $this->actingAs($this->admin());
+        Http::fake([
+            'api.brevo.com/v3/account' => Http::response(['email' => 'ada@example.com', 'companyName' => 'Acme', 'plan' => [['type' => 'free', 'credits' => 300]],
+                'relay' => ['enabled' => true, 'data' => ['userName' => '7a1b2c001@smtp-brevo.com', 'relay' => 'smtp-relay.brevo.com', 'port' => 587]]]),
+            'api.brevo.com/v3/senders/domains/example.org/authenticate' => Http::response(['code' => 'invalid_parameter', 'message' => 'DNS records are missing'], 400),
+            'api.brevo.com/v3/senders/domains' => Http::response(['domains' => [
+                ['id' => '1', 'domain_name' => 'example.com', 'authenticated' => true, 'verified' => true, 'provider' => 'Cloudflare', 'creator' => ['creationDate' => '2026-03-27T16:22:24Z']],
+                ['id' => '2', 'domain_name' => 'example.org', 'authenticated' => false, 'verified' => false, 'provider' => 'Other'],
+            ]]),
+        ]);
+
+        TestableScreen::open(ConnectorAccounts::class)
+            ->call('open', 'brevo')
+            ->assertSee('Generate a new API key')
+            ->set('accountName', 'Ours')
+            ->set('credentials.api_key', 'xkeysib-test')
+            ->call('save')
+            ->assertHasNoErrors();
+        $this->assertSame('ok · Acme · free', CipiConnectorAccount::query()->where('connector', 'brevo')->firstOrFail()->status);
+        Http::assertSent(fn (Request $r) => $r->hasHeader('api-key', 'xkeysib-test') && $r->url() === 'https://api.brevo.com/v3/account');
+
+        TestableScreen::open(Infrastructure::class, ['connector' => 'brevo'])
+            ->assertSee('example.com')->assertSee('example.org')
+            ->call('start', 'env', 'example.com')
+            ->assertSee('MAIL_USERNAME=7a1b2c001@smtp-brevo.com')
+            ->call('start', 'authenticate', 'example.org')
+            ->assertDispatched('notify', type: 'error');
+    }
+
+    #[Test]
     public function hub_shows_its_repositories_and_a_repository_its_webhooks_and_deploy_tokens(): void
     {
         $this->actingAs($this->admin());
