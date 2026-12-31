@@ -4,6 +4,8 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [Unreleased]
 
+## [5.6.0] — 2026-12-31
+
 For Cipi 6.3.0 and cipi/api 1.67, where an app can have its database elsewhere. The Databases page is right with an older server too.
 
 ### Added
