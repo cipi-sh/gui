@@ -68,7 +68,7 @@ python3 dev/screenshots.py --list              # the names, with what each frame
 python3 dev/screenshots.py --clips             # the whole pages the clips of cipi.sh play (dev/clips_list.py)
 ```
 
-The sign-in's second step takes a code of the demo's authenticator secret, computed by the script. Some shots change the demo (an app made, a deploy, a channel edited): run them on a fresh one, and `./dev/demo.sh --reset` afterwards. `CIPI_SHOTS_CHROME` points at another Chrome, `CIPI_SHOTS_OUT` at another folder. On cipi.sh, the images go to `img/gui`; with `--clips`, `clips.json` goes to `_source/clips.json` and `python3 scripts/clips.py` writes the clips from it.
+The sign-in's second step takes a code of the demo's authenticator secret, computed by the script. Some shots change the demo (an app made, a deploy, a channel edited): run them on a fresh one, and `./dev/demo.sh --reset` afterwards. `databases-none` and `clip-databases-none` need a server without a database server: start the demo API with `CIPI_DEMO_NO_DB=staging`. `CIPI_SHOTS_CHROME` points at another Chrome, `CIPI_SHOTS_OUT` at another folder. On cipi.sh, the images go to `img/gui`; with `--clips`, `clips.json` goes to `_source/clips.json` and `python3 scripts/clips.py` writes the clips from it.
 
 Without a Chrome at hand, GitHub does it: the **screenshots** workflow (Actions → screenshots → Run workflow, on any branch; an empty list is every shot) sets the demo up on a runner, takes the shots and commits the changed files to `docs/screenshots` on that branch. A push whose commit message has `[screenshots]` — or `[screenshots mesh-join mesh-joined]` for some of them — runs it too.
 

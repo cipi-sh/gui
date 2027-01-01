@@ -4,6 +4,10 @@ Versions 2.2.2 and earlier are not listed here: see the Git history.
 
 ## [Unreleased]
 
+### Developers
+
+- Screenshots and clips of what 5.6.0 added, for cipi.sh and `docs/screenshots`: the marketplace (the list, the result, the box in *Overview*), a database elsewhere, a server without a database server, Brevo. `dev/README.md` says which ones need `CIPI_DEMO_NO_DB=staging`.
+
 ## [5.6.0] — 2026-12-31
 
 For Cipi 6.3.0 and cipi/api 1.67: a marketplace of ready-made applications, and an app can have its database elsewhere. The Databases page is right with an older server too.
